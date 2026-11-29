@@ -14,6 +14,7 @@ import '../../activity/presentation/activity_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/presentation/media_list_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../wrapped/presentation/wrapped_screen.dart';
 import '../data/profile_repository.dart';
 import 'user_follows_screen.dart';
 import 'widgets/profile_favorites_tab.dart';
@@ -798,6 +799,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               ),
             ),
 
+          // Personal Mankai Wrapped entry banner (own profile only)
+          if (isOwn && profileId != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: _buildPersonalWrappedBanner(
+                  context,
+                  accent: accentColor,
+                  profileId: profileId,
+                  userName: userName,
+                  userAvatar: userAvatar,
+                  userBanner: userBanner,
+                ),
+              ),
+            ),
+
           // Pinned Modern Pill Tabs Bar (Consistently styled with Home, MediaList & Search)
           SliverPersistentHeader(
             pinned: true,
@@ -1022,6 +1039,116 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 Icons.chevron_right_rounded,
                 size: 17,
                 color: context.appTextMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPersonalWrappedBanner(
+    BuildContext context, {
+    required Color accent,
+    required int profileId,
+    String? userName,
+    String? userAvatar,
+    String? userBanner,
+  }) {
+    final activeHero = ref.watch(yuyuyuHeroineProvider);
+    final isYuYuYu = context.isYuYuYu;
+    final bannerColor = isYuYuYu ? YuYuYuAssets.twilightCard : context.appSurface;
+    final borderColor = isYuYuYu
+        ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.55)
+        : accent.withValues(alpha: 0.35);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          Navigator.of(context).push(
+            AppPageRoute(
+              page: WrappedScreen(
+                userId: profileId,
+                userName: userName,
+                userAvatar: userAvatar,
+                userBanner: userBanner,
+              ),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor, width: 1.2),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                accent.withValues(alpha: 0.22),
+                bannerColor,
+                YuYuYuAssets.shinjuGold.withValues(alpha: 0.14),
+              ],
+            ),
+          ),
+          child: Row(
+            children: [
+              Image.asset(
+                activeHero.chibiAsset,
+                width: 44,
+                height: 44,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mankai Wrapped ${DateTime.now().year}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                        color: context.appTextPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Personal recap, charts & 22 Hero posters',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Open →',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                  ),
+                ),
               ),
             ],
           ),

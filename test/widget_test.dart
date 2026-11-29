@@ -43,6 +43,9 @@ import 'package:anilist_app/features/profile/presentation/profile_screen.dart';
 import 'package:anilist_app/features/profile/presentation/widgets/profile_favorites_tab.dart';
 import 'package:anilist_app/features/search/data/search_repository.dart';
 import 'package:anilist_app/features/search/presentation/search_screen.dart';
+import 'package:anilist_app/features/wrapped/data/wrapped_models.dart';
+import 'package:anilist_app/features/wrapped/data/wrapped_repository.dart';
+import 'package:anilist_app/features/wrapped/presentation/wrapped_screen.dart';
 import 'package:anilist_app/shared/image/app_network_image.dart';
 import 'package:anilist_app/shared/state/favourite_sync_store.dart';
 import 'package:anilist_app/shared/widgets/mankai_cute_companion.dart';
@@ -1639,6 +1642,103 @@ void main() {
       expect(fetchCalls, 2);
     });
   });
+
+  group('Mankai AniList Wrapped Tests', () {
+    test('WrappedCalculator.compute computes YoY stats, Hot Take, social pulse & 22-Hero match',
+        () {
+      expect(WrappedCalculator.normalizeScore(8.5, 'POINT_10_DECIMAL'), 85.0);
+      expect(WrappedCalculator.normalizeScore(4.0, 'POINT_5'), 80.0);
+
+      final raw = _buildSampleWrappedRaw();
+      final summary = WrappedCalculator.compute(raw, year: 2026, referenceYear: 2026);
+
+      expect(summary.animeCompleted, 2);
+      expect(summary.animeCompletedDelta, 1); // 2 in 2026 vs 1 in 2025
+      expect(summary.episodesWatched, 36); // Yuuki Yuuna (12 + 1*12 = 24) + Gochuumon (12) = 36
+      expect(summary.mangaCompleted, 1);
+      expect(summary.chaptersRead, 45);
+      expect(summary.firstCompleted?.titleRomaji, 'Yuuki Yuuna wa Yuusha de Aru');
+      expect(summary.lastCompleted?.titleRomaji, 'Gochuumon wa Usagi desu ka?');
+      expect(summary.hottestTake?.scoreDiff, 20); // 95 - 75
+      expect(summary.biggestFanName, 'CrossRein');
+      expect(summary.daysActive, 2);
+      expect(summary.statusPostsCount, 1);
+      expect(summary.listActivityCount, 2);
+      expect(summary.monthlyActivityCurrent.length, 12);
+      expect(summary.monthlyActivityPrev.length, 12);
+      expect(summary.genreRadarCurrent.length, 12);
+      expect(summary.topTags.any((t) => t.name == 'Magic'), isTrue);
+      expect(
+        YuYuYuAssets.heroines.any((h) => h.id == summary.matchedHeroId),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'WrappedScreen renders 9 slides, Bento Poster & 22 YuYuYu Hero themes without overflow',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeRepo = _FakeWrappedRepository(_buildSampleWrappedRaw());
+
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            wrappedRepositoryProvider.overrideWithValue(fakeRepo),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticGuestController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const WrappedScreen(userId: 1001, userName: 'PdBear'),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Verify Story Mode Slide 1
+      expect(find.text('Mankai Wrapped 2026'), findsWidgets);
+      expect(find.text('1 / 9'), findsOneWidget);
+
+      // Navigate to Slide 2
+      await tester.tap(find.text('Next →'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('2 / 9'), findsOneWidget);
+      expect(find.text('Total Petualanganmu'), findsOneWidget);
+
+      // Switch to Bento Poster view
+      await tester.tap(find.text('Bento'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Top Anime'), findsOneWidget);
+      expect(find.text('Top Manga'), findsOneWidget);
+      expect(find.text('Genre Stats Radar'), findsOneWidget);
+
+      // Open 22 YuYuYu Heroes picker sheet & select Mimori
+      await tester.tap(find.text('Heroes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('22 YuYuYu Hero Themes'), findsOneWidget);
+      expect(YuYuYuAssets.heroines.length, 22);
+
+      await tester.ensureVisible(find.text('Mimori').last);
+      await tester.tap(find.text('Mimori').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.textContaining('Mimori'), findsWidgets);
+    });
+  });
 }
 
 class _StaticUnauthController extends AuthController {
@@ -2072,5 +2172,146 @@ class _MockRandomSearchApiClient extends ApiClient {
         ],
       },
     };
+  }
+}
+
+WrappedRawData _buildSampleWrappedRaw() {
+  return WrappedRawData(
+    userId: 1001,
+    userName: 'PdBear',
+    scoreFormat: 'POINT_100',
+    animeEntries: [
+      WrappedMediaEntry(
+        mediaId: 20800,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Yuuki Yuuna wa Yuusha de Aru',
+        rawScore: 95,
+        normalizedScore: 95,
+        globalAverageScore: 75,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 1,
+        isAdult: false,
+        releaseYear: 2014,
+        startedAt: DateTime(2026, 2, 1),
+        completedAt: DateTime(2026, 2, 1),
+        updatedAt: DateTime(2026, 2, 1),
+        genres: const ['Drama', 'Mahou Shoujo', 'Fantasy'],
+        tags: const ['Magic', 'Female Protagonist'],
+        studios: const ['Studio Gokumi'],
+      ),
+      WrappedMediaEntry(
+        mediaId: 20517,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Gochuumon wa Usagi desu ka?',
+        rawScore: 90,
+        normalizedScore: 90,
+        globalAverageScore: 79,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        releaseYear: 2014,
+        startedAt: DateTime(2026, 7, 10),
+        completedAt: DateTime(2026, 8, 12),
+        updatedAt: DateTime(2026, 8, 12),
+        genres: const ['Comedy', 'Slice of Life'],
+        tags: const ['Cute Girls', 'Magic'],
+        studios: const ['White Fox'],
+      ),
+      WrappedMediaEntry(
+        mediaId: 1001,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Older Year Entry',
+        rawScore: 80,
+        normalizedScore: 80,
+        globalAverageScore: 80,
+        progress: 24,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 24,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        releaseYear: 2023,
+        completedAt: DateTime(2025, 3, 6),
+        updatedAt: DateTime(2025, 3, 6),
+        genres: const ['Action'],
+        tags: const ['Action'],
+        studios: const ['A-1 Pictures'],
+      ),
+    ],
+    mangaEntries: [
+      WrappedMediaEntry(
+        mediaId: 86001,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Yagate Kimi ni Naru',
+        rawScore: 92,
+        normalizedScore: 92,
+        globalAverageScore: 85,
+        progress: 45,
+        progressVolumes: 8,
+        totalEpisodesOrChapters: 45,
+        durationMinutes: 0,
+        repeat: 0,
+        isAdult: false,
+        releaseYear: 2015,
+        completedAt: DateTime(2026, 5, 14),
+        updatedAt: DateTime(2026, 5, 14),
+        genres: const ['Drama', 'Romance'],
+        tags: const ['School Club'],
+        studios: const [],
+      ),
+    ],
+    activities: [
+      WrappedActivitySample(
+        id: 1,
+        kind: 'ANIME_LIST',
+        createdAt: DateTime(2026, 8, 12, 10),
+        replyCount: 1,
+        likedByNames: const ['CrossRein', 'PdBear'],
+      ),
+      WrappedActivitySample(
+        id: 2,
+        kind: 'ANIME_LIST',
+        createdAt: DateTime(2026, 8, 12, 14),
+        replyCount: 0,
+        likedByNames: const ['CrossRein'],
+      ),
+      WrappedActivitySample(
+        id: 3,
+        kind: 'TEXT',
+        createdAt: DateTime(2026, 5, 14, 21),
+        replyCount: 2,
+        likedByNames: const ['MimoriFan'],
+      ),
+    ],
+  );
+}
+
+class _FakeWrappedRepository extends WrappedRepository {
+  final WrappedRawData data;
+  _FakeWrappedRepository(this.data) : super(ApiClient(SecureStorageService()));
+
+  @override
+  Future<WrappedRawData> fetchWrappedData({
+    required int userId,
+    String? fallbackUserName,
+    String? fallbackAvatarUrl,
+    String? fallbackBannerUrl,
+    bool forceRefresh = false,
+  }) async {
+    return data;
   }
 }
