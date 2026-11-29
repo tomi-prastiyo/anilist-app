@@ -10,6 +10,7 @@ import '../../profile/presentation/profile_screen.dart';
 import '../data/activity_repository.dart';
 import 'widgets/activity_actions.dart';
 import 'widgets/activity_card.dart';
+import 'widgets/activity_filter_toolbar.dart';
 
 class ActivityScreen extends ConsumerStatefulWidget {
   final int? userId;
@@ -27,17 +28,21 @@ class ActivityScreen extends ConsumerStatefulWidget {
 
 class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   bool _isFollowing = true; // Default: Friends Only
+  String? _activityType; // null = All, 'MEDIA_LIST', 'TEXT'
   List<Map<String, dynamic>> _activities = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
   int _currentPage = 1;
   bool _hasNextPage = true;
   final Set<int> _togglingLikeIds = {};
+  final Set<int> _togglingSubIds = {};
+  int _lastSeenMutationRev = 0;
 
   @override
   void initState() {
     super.initState();
     _isFollowing = ref.read(authControllerProvider) is Authenticated;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
     _load(page: 1);
   }
 
@@ -68,6 +73,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         page: page,
         userId: widget.userId,
         isFollowing: widget.userId == null ? effectiveFollowing : null,
+        activityType: _activityType,
         includeAdult: ref.read(adultContentProvider),
       );
       final pageInfo = pageData['pageInfo'] as Map<String, dynamic>?;
@@ -106,7 +112,10 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       ref: ref,
       activityId: id,
       isMounted: () => mounted,
-      onOptimisticRemove: () => setState(() => _activities.removeAt(index)),
+      onOptimisticRemove: () {
+        _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider) + 1;
+        setState(() => _activities.removeAt(index));
+      },
       onRevert: () => setState(
         () => _activities.insert(index.clamp(0, _activities.length), activity),
       ),
@@ -130,6 +139,61 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     );
   }
 
+  Future<void> _toggleSubscription(int index) async {
+    final activity = _activities[index];
+    await ActivityActions.toggleSubscription(
+      context: context,
+      ref: ref,
+      activity: activity,
+      inFlightIds: _togglingSubIds,
+      isMounted: () => mounted,
+      applyUpdate: (isSubscribed) {
+        setState(() {
+          activity['isSubscribed'] = isSubscribed;
+        });
+      },
+    );
+  }
+
+  Future<void> _openCreateStatus(Color accentColor) async {
+    final created = await ActivityActions.openComposer(
+      context: context,
+      ref: ref,
+      accentColor: accentColor,
+    );
+    if (created == null || !mounted) return;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
+    if (_activityType == null || _activityType == 'TEXT') {
+      setState(() {
+        _activities.insert(0, created);
+      });
+    } else {
+      setState(() => _activityType = 'TEXT');
+      _load(page: 1);
+    }
+  }
+
+  Future<void> _openEditStatus(int index, Color accentColor) async {
+    final activity = _activities[index];
+    final id = activity['id'] as int?;
+    if (id == null) return;
+    final updated = await ActivityActions.openComposer(
+      context: context,
+      ref: ref,
+      accentColor: accentColor,
+      initialActivityId: id,
+      initialText: activity['text'] as String? ?? '',
+    );
+    if (updated == null || !mounted) return;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
+    setState(() {
+      _activities[index] = {
+        ...activity,
+        ...updated,
+      };
+    });
+  }
+
   void _openUserProfile(int? authorId) {
     if (authorId == null) return;
     if (widget.userId == authorId) return;
@@ -145,6 +209,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       _load(page: 1);
     });
     final auth = ref.watch(authControllerProvider);
+    final titleLang = ref.watch(titleLanguageProvider);
     final accentColor = context.isYuYuYu
         ? context.appAccent
         : (auth is Authenticated
@@ -168,131 +233,205 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       },
     );
 
+    ref.listen<({int id, bool isSubscribed})?>(
+      activitySubscriptionSyncProvider,
+      (_, next) {
+        if (next == null || !mounted) return;
+        final idx = _activities.indexWhere((a) => a['id'] == next.id);
+        if (idx != -1 && _activities[idx]['isSubscribed'] != next.isSubscribed) {
+          setState(() {
+            _activities[idx]['isSubscribed'] = next.isSubscribed;
+          });
+        }
+      },
+    );
+
+    ref.listen<int>(activityMutatedRevisionProvider, (_, next) {
+      if (!mounted || next == _lastSeenMutationRev) return;
+      _lastSeenMutationRev = next;
+      _load(page: 1);
+    });
+
     final isAuthenticated = auth is Authenticated;
     final effectiveFollowing = isAuthenticated && _isFollowing;
+    final canPostHere = isAuthenticated &&
+        (widget.userId == null || widget.userId == currentViewerId);
 
-    final content = _isLoading
-        ? const ShimmerMediaGrid(count: 6)
-        : RefreshIndicator(
-            onRefresh: () => _load(page: 1),
-            color: accentColor,
-            backgroundColor: context.appSurface,
-            child: _activities.isEmpty
-                ? EmptyView(
-                    title: widget.userId != null
-                        ? 'No Activity Yet'
-                        : (effectiveFollowing ? 'No Friends Activity Yet' : 'No Activity Found'),
-                    subtitle: widget.userId != null
-                        ? 'This user has not posted any status or list updates yet.'
-                        : (effectiveFollowing
-                            ? 'Follow people on AniList or switch to Global to see updates!'
-                            : 'Check back later for recent updates.'),
-                    icon: Icons.people_outline_rounded,
-                    action: (widget.userId == null && effectiveFollowing)
-                        ? TextButton(
-                            onPressed: () {
-                              setState(() => _isFollowing = false);
-                              _load(page: 1);
-                            },
-                            child: const Text('Switch to Global Feed'),
-                          )
-                        : null,
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    itemCount: _activities.length + (_hasNextPage || _activities.isNotEmpty ? 1 : 0),
-                    separatorBuilder: (context, index) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      if (index == _activities.length) {
-                        if (_hasNextPage) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton(
-                                onPressed: _isLoadingMore
-                                    ? null
-                                    : () => _load(page: _currentPage + 1, reset: false),
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: context.appSurface,
-                                  side: BorderSide(color: accentColor.withValues(alpha: 0.3)),
+    final feedBody = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: ActivityFilterToolbar(
+            selectedType: _activityType,
+            accentColor: accentColor,
+            canPost: canPostHere,
+            onSelectType: (nextType) {
+              setState(() => _activityType = nextType);
+              _load(page: 1);
+            },
+            onPostTap: () => _openCreateStatus(accentColor),
+          ),
+        ),
+        Expanded(
+          child: _isLoading
+              ? const ShimmerMediaGrid(count: 6)
+              : RefreshIndicator(
+                  onRefresh: () => _load(page: 1),
+                  color: accentColor,
+                  backgroundColor: context.appSurface,
+                  child: _activities.isEmpty
+                      ? EmptyView(
+                          title: widget.userId != null
+                              ? 'No Activity Yet'
+                              : (effectiveFollowing
+                                  ? 'No Friends Activity Yet'
+                                  : 'No Activity Found'),
+                          subtitle: _activityType != null
+                              ? 'Try switching back to All to see other activity updates.'
+                              : (widget.userId != null
+                                  ? 'This user has not posted any status or list updates yet.'
+                                  : (effectiveFollowing
+                                      ? 'Follow people on AniList or switch to Global to see updates!'
+                                      : 'Check back later for recent updates.')),
+                          icon: Icons.people_outline_rounded,
+                          action: _activityType != null
+                              ? TextButton(
+                                  onPressed: () {
+                                    setState(() => _activityType = null);
+                                    _load(page: 1);
+                                  },
+                                  child: const Text('Show All Activities'),
+                                )
+                              : (widget.userId == null && effectiveFollowing)
+                                  ? TextButton(
+                                      onPressed: () {
+                                        setState(() => _isFollowing = false);
+                                        _load(page: 1);
+                                      },
+                                      child: const Text('Switch to Global Feed'),
+                                    )
+                                  : null,
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                          itemCount: _activities.length +
+                              (_hasNextPage || _activities.isNotEmpty ? 1 : 0),
+                          separatorBuilder: (context, index) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            if (index == _activities.length) {
+                              if (_hasNextPage) {
+                                return Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: _isLoadingMore
-                                    ? SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: accentColor,
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton(
+                                      onPressed: _isLoadingMore
+                                          ? null
+                                          : () => _load(page: _currentPage + 1, reset: false),
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor: context.appSurface,
+                                        side: BorderSide(
+                                          color: accentColor.withValues(alpha: 0.3),
                                         ),
-                                      )
-                                    : Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.expand_more_rounded, size: 18, color: accentColor),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Load More Activities',
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: accentColor,
-                                            ),
-                                          ),
-                                        ],
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
                                       ),
-                              ),
-                            ),
-                          );
-                        }
-                        return Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Text(
-                              'No more activities ✨',
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: context.appTextSecondary.withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ),
-                        );
-                      }
+                                      child: _isLoadingMore
+                                          ? SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: accentColor,
+                                              ),
+                                            )
+                                          : Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.expand_more_rounded,
+                                                  size: 18,
+                                                  color: accentColor,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'Load More Activities',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Overpass',
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: accentColor,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 16),
+                                  child: Text(
+                                    'No more activities ✨',
+                                    style: TextStyle(
+                                      fontFamily: 'Overpass',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.appTextSecondary.withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
 
-                      final item = _activities[index];
-                      final authorId = (item['user'] as Map<String, dynamic>?)?['id'] as int?;
+                            final item = _activities[index];
+                            final activityId = item['id'] as int?;
+                            final authorId =
+                                (item['user'] as Map<String, dynamic>?)?['id'] as int?;
 
-                      return ActivityCard(
-                        activity: item,
-                        accentColor: accentColor,
-                        currentViewerId: currentViewerId,
-                        compact: false,
-                        onUserTap: () => _openUserProfile(authorId),
-                        onLikeTap: () => _toggleLike(index),
-                        onLikesCountTap: () => ActivityActions.openLikes(
-                          context: context,
-                          activity: item,
+                            return ActivityCard(
+                              activity: item,
+                              accentColor: accentColor,
+                              currentViewerId: currentViewerId,
+                              titleLanguage: titleLang,
+                              onUserTap: () => _openUserProfile(authorId),
+                              onLikeTap: () => _toggleLike(index),
+                              onLikesCountTap: () => ActivityActions.openLikes(
+                                context: context,
+                                activity: item,
+                              ),
+                              onCommentsTap: () => ActivityActions.openComments(
+                                context: context,
+                                activity: item,
+                                onReplyAdded: () => setState(() {
+                                  item['replyCount'] =
+                                      (item['replyCount'] as int? ?? 0) + 1;
+                                }),
+                              ),
+                              onSubscribeTap: isAuthenticated
+                                  ? () => _toggleSubscription(index)
+                                  : null,
+                              onEditTap: () => _openEditStatus(index, accentColor),
+                              onDeleteTap: () => _deleteActivity(index),
+                              onCopyLinkTap: activityId != null
+                                  ? () => ActivityActions.copyLink(context, activityId)
+                                  : null,
+                              onOpenWebTap: activityId != null
+                                  ? () => ActivityActions.openInBrowser(activityId)
+                                  : null,
+                            ).animateEntrance(index: index);
+                          },
                         ),
-                        onCommentsTap: () => ActivityActions.openComments(
-                          context: context,
-                          activity: item,
-                          onReplyAdded: () => setState(() {
-                            item['replyCount'] = (item['replyCount'] as int? ?? 0) + 1;
-                          }),
-                        ),
-                        onDeleteTap: () => _deleteActivity(index),
-                      ).animateEntrance(index: index);
-                    },
-                  ),
-          );
+                ),
+        ),
+      ],
+    );
 
     if (widget.isEmbedded) {
-      return content;
+      return feedBody;
     }
 
     return Scaffold(
@@ -350,7 +489,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                 ),
               ),
       ),
-      body: content,
+      body: feedBody,
     );
   }
 

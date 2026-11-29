@@ -250,9 +250,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final userName = _userProfile?['name'] as String? ?? (isOwn ? authUser?.name : (widget.userName ?? 'User'));
     final userAvatar = _userProfile?['avatar']?['large'] as String? ?? (isOwn ? authUser?.avatarUrl : null);
     final userBanner = _userProfile?['bannerImage'] as String? ?? (isOwn ? authUser?.bannerUrl : null);
-    final accentColor = isOwn
-        ? AppColors.getProfileAccentColor(authUser?.profileColor)
-        : AppColors.brandBlue;
+    final accentColor = context.isYuYuYu
+        ? context.appAccent
+        : (isOwn
+            ? AppColors.getProfileAccentColor(authUser?.profileColor)
+            : AppColors.brandBlue);
     final profileId = _userProfile?['id'] as int? ?? (isOwn ? authUser?.id : widget.userId);
 
     // Stats
@@ -931,6 +933,8 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
 
   Widget _buildPill(BuildContext context, int index, String title, IconData icon) {
     final isSelected = tabController.index == index;
+    final fgOnAccent =
+        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -964,7 +968,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
               Icon(
                 icon,
                 size: 13,
-                color: isSelected ? Colors.white : context.appTextSecondary,
+                color: isSelected ? fgOnAccent : context.appTextSecondary,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -976,7 +980,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
                     fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: isSelected ? Colors.white : context.appTextSecondary,
+                    color: isSelected ? fgOnAccent : context.appTextSecondary,
                   ),
                 ),
               ),
