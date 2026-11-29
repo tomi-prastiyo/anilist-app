@@ -2,10 +2,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../shared/widgets/in_app_video_dialog.dart';
+import '../../shared/widgets/mankai_motifs.dart';
 import '../constants/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../utils/youtube_url_util.dart';
 import 'anilist_bio_parser.dart';
 
 class AniListBioWidget extends StatefulWidget {
@@ -43,16 +44,11 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       _openVideoModal(href, isYoutube: false);
       return;
     }
-    if (lower.contains('youtube.com/watch') || lower.contains('youtu.be/')) {
+    if (YoutubeUrlUtil.isYoutubeUrl(href)) {
       _openVideoModal(href, isYoutube: true);
       return;
     }
-    try {
-      final uri = Uri.parse(href);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {}
+    await launchExternalVideoOrWebUrl(href);
   }
 
   void _openVideoModal(String url, {required bool isYoutube}) {
@@ -65,7 +61,7 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
     );
   }
 
-  void _openBioEditor() {
+  void _openBioEditor({String? initialTemplate}) {
     if (widget.onSaveBio == null) return;
     HapticFeedback.lightImpact();
     showModalBottomSheet(
@@ -73,9 +69,92 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _EditBioBottomSheet(
-        initialBio: widget.bio ?? '',
+        initialBio: initialTemplate ?? widget.bio ?? '',
         accentColor: widget.accentColor,
         onSave: widget.onSaveBio!,
+      ),
+    );
+  }
+
+  void _openFullBioSheet(BuildContext context) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.78,
+        minChildSize: 0.5,
+        maxChildSize: 0.94,
+        expand: false,
+        builder: (_, scrollCtrl) => Container(
+          decoration: BoxDecoration(
+            color: context.appSurface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(color: widget.accentColor.withValues(alpha: 0.4)),
+            ),
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: context.appBorder,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 14, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: widget.accentColor.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: context.isYuYuYu
+                          ? MankaiBlossomGlyph(size: 15, color: widget.accentColor)
+                          : Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        'About & Bio',
+                        style: AppTypography.style(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: context.appTextPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: context.appTextSecondary),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(color: context.appBorder, height: 1),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: scrollCtrl,
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+                  child: AniListBioWidget(
+                    bio: widget.bio,
+                    bioHtml: widget.bioHtml,
+                    accentColor: widget.accentColor,
+                    isOwn: false,
+                    alwaysExpanded: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -123,60 +202,113 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
     final isDark = context.isDark;
 
     if (!hasBio) {
+      final fgOnAccent =
+          widget.accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
       return Container(
         margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: context.appSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: context.appBorder),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              widget.accentColor.withValues(alpha: 0.14),
+              context.appSurface,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: widget.accentColor.withValues(alpha: 0.32)),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: widget.accentColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'No bio added yet on AniList.',
-                style: AppTypography.style(
-                  fontSize: 12.5,
-                  color: context.appTextSecondary,
-                ),
-              ),
-            ),
-            if (widget.isOwn && widget.onSaveBio != null)
-              GestureDetector(
-                onTap: _openBioEditor,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    color: widget.accentColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
+                    color: widget.accentColor.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: widget.accentColor.withValues(alpha: 0.4),
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  alignment: Alignment.center,
+                  child: context.isYuYuYu
+                      ? MankaiBlossomGlyph(size: 16, color: widget.accentColor)
+                      : Icon(Icons.format_quote_rounded, size: 17, color: widget.accentColor),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.edit_rounded, size: 13, color: widget.accentColor),
-                      const SizedBox(width: 4),
                       Text(
-                        'Edit Bio',
+                        'Express Yourself',
                         style: AppTypography.style(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: widget.accentColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: context.appTextPrimary,
+                        ),
+                      ),
+                      Text(
+                        'Add an intro, favorite quotes, or anime videos to your AniList bio.',
+                        style: AppTypography.style(
+                          fontSize: 11.5,
+                          color: context.appTextSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
+              ],
+            ),
+            if (widget.isOwn && widget.onSaveBio != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _openBioEditor(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.accentColor,
+                        foregroundColor: fgOnAccent,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.edit_rounded, size: 15),
+                      label: const Text(
+                        'Write Bio',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _openBioEditor(
+                      initialTemplate: _EditBioBottomSheet.heroClubTemplate,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: widget.accentColor,
+                      side: BorderSide(color: widget.accentColor.withValues(alpha: 0.45)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 14),
+                    label: const Text(
+                      'Use Template',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
               ),
+            ],
           ],
         ),
       );
@@ -212,51 +344,95 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: context.appSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.appBorder),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: widget.accentColor.withValues(alpha: 0.28),
+        ),
         boxShadow: [
           BoxShadow(
             color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header Bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          // Redesigned Header Banner
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 13, 14, 11),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  widget.accentColor.withValues(alpha: 0.14),
+                  context.appSurface,
+                ],
+              ),
+              border: Border(
+                bottom: BorderSide(
+                  color: context.appBorder.withValues(alpha: 0.7),
+                ),
+              ),
+            ),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
-                    color: widget.accentColor.withValues(alpha: 0.12),
+                    color: widget.accentColor.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
+                    border: Border.all(
+                      color: widget.accentColor.withValues(alpha: 0.35),
+                    ),
                   ),
-                  child: Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
+                  alignment: Alignment.center,
+                  child: context.isYuYuYu
+                      ? MankaiBlossomGlyph(size: 14, color: widget.accentColor)
+                      : Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  'About & Bio',
-                  style: AppTypography.style(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: context.appTextPrimary,
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'About & Bio',
+                    style: AppTypography.style(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                      color: context.appTextPrimary,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                if (isLong)
+                  IconButton(
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(30, 30),
+                      padding: EdgeInsets.zero,
+                    ),
+                    tooltip: 'Open reader mode',
+                    icon: Icon(
+                      Icons.open_in_full_rounded,
+                      size: 15.5,
+                      color: widget.accentColor,
+                    ),
+                    onPressed: () => _openFullBioSheet(context),
+                  ),
                 if (widget.isOwn && widget.onSaveBio != null) ...[
+                  const SizedBox(width: 4),
                   GestureDetector(
-                    onTap: _openBioEditor,
+                    onTap: () => _openBioEditor(),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: context.appInputSurface,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: context.appBorder),
+                        border: Border.all(
+                          color: widget.accentColor.withValues(alpha: 0.35),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -267,7 +443,7 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                             'Edit',
                             style: AppTypography.style(
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                               color: context.appTextPrimary,
                             ),
                           ),
@@ -275,53 +451,14 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
                 ],
-                if (isLong)
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _isExpanded = !_isExpanded;
-                        if (!_isExpanded) {
-                          _activeInlineVideos.clear();
-                        }
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: widget.accentColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _isExpanded ? 'Show Less' : 'Read More',
-                            style: AppTypography.style(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: widget.accentColor,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            _isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                            size: 14,
-                            color: widget.accentColor,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
 
           // Body Blocks with Non-Destructive Smooth Height Clamping
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: AnimatedSize(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
@@ -343,7 +480,7 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                               left: 0,
                               right: 0,
                               bottom: 0,
-                              height: 64,
+                              height: 68,
                               child: IgnorePointer(
                                 child: Container(
                                   decoration: BoxDecoration(
@@ -366,7 +503,56 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
             ),
           ),
 
-          const SizedBox(height: 14),
+          if (isLong)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+              child: Center(
+                child: GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _isExpanded = !_isExpanded;
+                      if (!_isExpanded) {
+                        _activeInlineVideos.clear();
+                      }
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: widget.accentColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: widget.accentColor.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _isExpanded ? 'Show Less' : 'Expand Full Bio',
+                          style: AppTypography.style(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: widget.accentColor,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _isExpanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: widget.accentColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 12),
         ],
       ),
     );
@@ -542,12 +728,15 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       final isPlayingInline = !isCollapsedPreview && _activeInlineVideos.contains(videoIdKey);
       final pathSegs = Uri.tryParse(block.url)?.pathSegments ?? const <String>[];
       final fileName = pathSegs.isNotEmpty ? pathSegs.last : 'Video';
+      final ytThumbUrl = block.isYoutube ? YoutubeUrlUtil.thumbnailUrl(block.url) : null;
+      final ytExternalUrl =
+          block.isYoutube ? (YoutubeUrlUtil.watchUrl(block.url) ?? block.url) : block.url;
 
       return Container(
         decoration: BoxDecoration(
           color: const Color(0xFF0C121D),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: widget.accentColor.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: widget.accentColor.withValues(alpha: 0.38)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -577,82 +766,101 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                 },
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          widget.accentColor.withValues(alpha: 0.22),
-                          const Color(0xFF0C121D),
-                          const Color(0xFF141B29),
-                        ],
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (ytThumbUrl != null)
+                        CachedNetworkImage(
+                          imageUrl: ytThumbUrl,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              widget.accentColor.withValues(alpha: ytThumbUrl != null ? 0.25 : 0.22),
+                              Colors.black.withValues(alpha: ytThumbUrl != null ? 0.58 : 0.92),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Column(
+                      Center(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 48,
-                              height: 48,
+                              width: 50,
+                              height: 50,
                               decoration: BoxDecoration(
-                                color: widget.accentColor,
+                                color: block.isYoutube ? const Color(0xFFFF0033) : widget.accentColor,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: widget.accentColor.withValues(alpha: 0.45),
-                                    blurRadius: 14,
+                                    color: (block.isYoutube
+                                            ? const Color(0xFFFF0033)
+                                            : widget.accentColor)
+                                        .withValues(alpha: 0.5),
+                                    blurRadius: 16,
                                   ),
                                 ],
                               ),
-                              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 30),
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 32,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              block.isYoutube ? 'Play YouTube Video Inline' : 'Play WebM Video Inline',
+                              block.isYoutube ? 'Play YouTube Video' : 'Play WebM Video',
                               style: AppTypography.style(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
                                 color: Colors.white,
+                                shadows: const [
+                                  Shadow(color: Colors.black87, blurRadius: 6),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              child: Text(
-                                fileName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.style(
-                                  fontSize: 10.5,
-                                  color: Colors.white60,
+                            if (!block.isYoutube) ...[
+                              const SizedBox(height: 2),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(
+                                  fileName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.style(
+                                    fontSize: 10.5,
+                                    color: Colors.white70,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             Container(
-              color: Colors.black.withValues(alpha: 0.45),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              color: Colors.black.withValues(alpha: 0.52),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(
                 children: [
                   Icon(
                     block.isYoutube ? Icons.smart_display_rounded : Icons.videocam_rounded,
-                    size: 14,
-                    color: widget.accentColor,
+                    size: 14.5,
+                    color: block.isYoutube ? const Color(0xFFFF4D6D) : widget.accentColor,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      block.isYoutube ? 'YouTube Embed' : 'WebM Audio/Video ($fileName)',
+                      block.isYoutube ? 'YouTube Video' : 'WebM ($fileName)',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.style(
@@ -680,18 +888,44 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                   GestureDetector(
                     onTap: () => _openVideoModal(block.url, isYoutube: block.isYoutube),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                       decoration: BoxDecoration(
                         color: widget.accentColor.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
-                        'Fullscreen',
+                        'Popup',
                         style: AppTypography.style(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           color: widget.accentColor,
                         ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: () => launchExternalVideoOrWebUrl(ytExternalUrl),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            block.isYoutube ? 'YouTube' : 'Open',
+                            style: AppTypography.style(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const Icon(Icons.open_in_new_rounded, size: 11, color: Colors.white),
+                        ],
                       ),
                     ),
                   ),
@@ -875,6 +1109,21 @@ class _EditBioBottomSheet extends StatefulWidget {
   final Color accentColor;
   final Future<bool> Function(String newBio) onSave;
 
+  static const String heroClubTemplate = '''~~~### 🌸 Welcome to My AniList Profile 🌸~~~
+> **"Even in full bloom, we walk together!"**
+
+__Now Watching / Reading:__
+- Favorite Genre: Drama, Slice of Life, Magical Girl
+- Check out my top picks in the **Favorites** tab!''';
+
+  static const String animeCardTemplate = '''~~~__Currently Obsessed With__~~~
+img220(https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx20800-7IAW762FbSFU.png)
+
+> Feel free to drop a comment or follow!''';
+
+  static const String minimalTemplate = '''Hi there! Thanks for visiting my profile.
+~!Current favorite quote goes here!~''';
+
   const _EditBioBottomSheet({
     required this.initialBio,
     required this.accentColor,
@@ -889,6 +1138,9 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
   late final TextEditingController _controller;
   bool _isPreview = false;
   bool _isSaving = false;
+
+  Color get _fgOnAccent =>
+      widget.accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
 
   @override
   void initState() {
@@ -989,58 +1241,118 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
     required String urlHint,
     required String Function(String url, String label) formatBuilder,
     bool askLabel = false,
+    bool isYoutube = false,
   }) async {
     final urlCtrl = TextEditingController();
     final labelCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text(title, style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (askLabel) ...[
-              TextField(
-                controller: labelCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Link Text',
-                  hintText: 'My Link',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final detectedYtId =
+              isYoutube ? YoutubeUrlUtil.extractVideoId(urlCtrl.text) : null;
+          return AlertDialog(
+            backgroundColor: context.appSurface,
+            title: Text(title, style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (askLabel) ...[
+                  TextField(
+                    controller: labelCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Link Text',
+                      hintText: 'My Link',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: urlCtrl,
+                  autofocus: true,
+                  onChanged: (_) {
+                    if (isYoutube) setDialogState(() {});
+                  },
+                  decoration: InputDecoration(
+                    labelText: isYoutube ? 'YouTube URL or Video ID' : 'URL',
+                    hintText: urlHint,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            TextField(
-              controller: urlCtrl,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: 'URL',
-                hintText: urlHint,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-              ),
+                if (isYoutube && detectedYtId != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '✓ Detected Video ID: $detectedYtId',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: widget.accentColor,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: widget.accentColor, foregroundColor: Colors.white),
-            child: const Text('Insert'),
-          ),
-        ],
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.accentColor,
+                  foregroundColor: _fgOnAccent,
+                ),
+                child: const Text('Insert', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (ok == true && urlCtrl.text.trim().isNotEmpty) {
+      final rawInput = urlCtrl.text.trim();
+      final resolvedUrl = isYoutube
+          ? (YoutubeUrlUtil.extractVideoId(rawInput) ?? rawInput)
+          : rawInput;
       final snippet = formatBuilder(
-        urlCtrl.text.trim(),
+        resolvedUrl,
         labelCtrl.text.trim().isEmpty ? 'Link' : labelCtrl.text.trim(),
       );
       _wrapSelection(snippet, '', placeholder: '');
     }
     urlCtrl.dispose();
     labelCtrl.dispose();
+  }
+
+  Future<void> _applyStarterTemplate(String template) async {
+    HapticFeedback.selectionClick();
+    if (_controller.text.trim().isEmpty) {
+      setState(() => _controller.text = template);
+      return;
+    }
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.appSurface,
+        title: const Text('Apply Starter Template?', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: const Text('Replace your current draft with this template?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: widget.accentColor,
+              foregroundColor: _fgOnAccent,
+            ),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (replace == true && mounted) {
+      setState(() => _controller.text = template);
+    }
   }
 
   Widget _buildFormatToolChip({
@@ -1237,8 +1549,49 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
                       icon: Icons.smart_display_outlined,
                       onTap: () => _promptInsertMedia(
                         title: 'Insert YouTube Video',
-                        urlHint: 'https://youtube.com/watch?v=...',
+                        urlHint: 'https://youtu.be/... or Video ID',
+                        isYoutube: true,
                         formatBuilder: (url, _) => 'youtube($url)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 28,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    Center(
+                      child: Text(
+                        'Templates: ',
+                        style: AppTypography.style(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: context.appTextMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    _buildFormatToolChip(
+                      label: '🌸 Hero Club',
+                      onTap: () => _applyStarterTemplate(
+                        _EditBioBottomSheet.heroClubTemplate,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _buildFormatToolChip(
+                      label: '🎴 Anime Card',
+                      onTap: () => _applyStarterTemplate(
+                        _EditBioBottomSheet.animeCardTemplate,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _buildFormatToolChip(
+                      label: '✨ Minimal',
+                      onTap: () => _applyStarterTemplate(
+                        _EditBioBottomSheet.minimalTemplate,
                       ),
                     ),
                   ],
@@ -1280,6 +1633,7 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
                       controller: _controller,
                       maxLines: 8,
                       minLines: 5,
+                      onChanged: (_) => setState(() {}),
                       style: AppTypography.style(
                         fontSize: 13,
                         color: context.appTextPrimary,
@@ -1299,21 +1653,52 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
                       ),
                     ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text(
+                  '${_controller.text.length} chars',
+                  style: AppTypography.style(
+                    fontSize: 11,
+                    color: context.appTextMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                if (_controller.text.isNotEmpty)
+                  TextButton(
+                    onPressed: _isSaving ? null : () => setState(() => _controller.clear()),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      'Clear',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
             SizedBox(
               height: 46,
               child: ElevatedButton.icon(
                 onPressed: _isSaving ? null : _submit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: widget.accentColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: _fgOnAccent,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 icon: _isSaving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: _fgOnAccent),
                       )
                     : const Icon(Icons.check_rounded, size: 18),
                 label: Text(
@@ -1321,7 +1706,7 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
                   style: AppTypography.style(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: _fgOnAccent,
                   ),
                 ),
               ),

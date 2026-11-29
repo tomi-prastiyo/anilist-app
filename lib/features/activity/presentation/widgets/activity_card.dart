@@ -58,6 +58,7 @@ class ActivityCard extends StatelessWidget {
     final isLiked = activity['isLiked'] as bool? ?? false;
     final isSubscribed = activity['isSubscribed'] as bool? ?? false;
     final likeCount = activity['likeCount'] as int? ?? 0;
+    final likes = (activity['likes'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final replyCount = activity['replyCount'] as int? ?? 0;
     final createdAt = activity['createdAt'] as int?;
     final isOwner =
@@ -78,7 +79,9 @@ class ActivityCard extends StatelessWidget {
         ? TextUtil.getPreferredTitle(media['title'], preference: titleLanguage)
         : '';
 
+    final showLikesPreview = likeCount > 0 || likes.isNotEmpty;
     final hasMenu = activityId != null ||
+        showLikesPreview ||
         onSubscribeTap != null ||
         (isOwner && isText && onEditTap != null) ||
         (isOwner && onDeleteTap != null);
@@ -244,6 +247,9 @@ class ActivityCard extends StatelessWidget {
                   ),
                   onSelected: (value) {
                     switch (value) {
+                      case 'likes':
+                        onLikesCountTap();
+                        break;
                       case 'subscribe':
                         onSubscribeTap?.call();
                         break;
@@ -262,6 +268,27 @@ class ActivityCard extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => [
+                    if (showLikesPreview)
+                      PopupMenuItem(
+                        value: 'likes',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.favorite_rounded,
+                              size: 16,
+                              color: AppColors.favoritePink,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'View likes (${likeCount > 0 ? likeCount : likes.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (onSubscribeTap != null)
                       PopupMenuItem(
                         value: 'subscribe',
@@ -619,7 +646,113 @@ class ActivityCard extends StatelessWidget {
               ],
             ],
           ),
+
+          // 4. Tappable "Liked by ..." preview strip with liker avatars & names
+          if (showLikesPreview) ...[
+            const SizedBox(height: 8),
+            _buildLikesPreviewStrip(context, likes, likeCount),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildLikesPreviewStrip(
+    BuildContext context,
+    List<Map<String, dynamic>> likes,
+    int likeCount,
+  ) {
+    final total = likeCount > likes.length ? likeCount : likes.length;
+    final visibleLikers = likes.take(3).toList();
+    final firstName =
+        visibleLikers.isNotEmpty ? (visibleLikers[0]['name'] as String?) : null;
+    final secondName =
+        visibleLikers.length >= 2 ? (visibleLikers[1]['name'] as String?) : null;
+
+    final String summaryText;
+    if (firstName != null && firstName.isNotEmpty) {
+      if (total == 1) {
+        summaryText = 'Liked by $firstName';
+      } else if (total == 2 && secondName != null && secondName.isNotEmpty) {
+        summaryText = 'Liked by $firstName & $secondName';
+      } else {
+        final others = total - 1;
+        summaryText = 'Liked by $firstName & $others ${others == 1 ? 'other' : 'others'}';
+      }
+    } else {
+      summaryText = 'Liked by $total ${total == 1 ? 'person' : 'people'} • Tap to view';
+    }
+
+    return InkWell(
+      key: const ValueKey('activity_likes_preview'),
+      onTap: onLikesCountTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5.5),
+        decoration: BoxDecoration(
+          color: AppColors.favoritePink.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: AppColors.favoritePink.withValues(alpha: 0.2),
+          ),
+        ),
+        child: Row(
+          children: [
+            if (visibleLikers.isNotEmpty) ...[
+              SizedBox(
+                width: 20.0 + (visibleLikers.length - 1) * 13.0,
+                height: 20,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < visibleLikers.length; i++)
+                      Positioned(
+                        left: i * 13.0,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: context.appSurface,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: AppAvatar(
+                            imageUrl: visibleLikers[i]['avatar']?['medium'] as String?,
+                            size: 17,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 7),
+            ] else ...[
+              const Icon(
+                Icons.favorite_rounded,
+                size: 13,
+                color: AppColors.favoritePink,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Text(
+                summaryText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: context.appTextSecondary,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: context.appTextMuted,
+            ),
+          ],
+        ),
       ),
     );
   }

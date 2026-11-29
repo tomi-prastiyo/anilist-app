@@ -98,6 +98,7 @@ class ActivityActions {
         activityStatus: activity['status'] as String?,
         activityProgress:
             activity['progress'] != null ? '${activity['progress']}' : null,
+        activityText: activity['text'] as String?,
         activityUserName: user?['name'] as String?,
         initialLikes: initialLikes,
       ),

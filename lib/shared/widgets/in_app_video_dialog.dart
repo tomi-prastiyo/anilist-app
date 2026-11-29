@@ -3,6 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/youtube_url_util.dart';
+
+/// Launches a URL externally (YouTube app / browser) without failing on strict
+/// package visibility checks, falling back to platformDefault if needed.
+Future<void> launchExternalVideoOrWebUrl(String rawUrl) async {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return;
+  final canonical = YoutubeUrlUtil.isYoutubeUrl(trimmed)
+      ? (YoutubeUrlUtil.watchUrl(trimmed) ?? trimmed)
+      : trimmed;
+  final uri = Uri.tryParse(canonical);
+  if (uri == null) return;
+  try {
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok) {
+      await launchUrl(uri, mode: LaunchMode.platformDefault);
+    }
+  } catch (_) {
+    try {
+      await launchUrl(uri, mode: LaunchMode.platformDefault);
+    } catch (_) {}
+  }
+}
 
 /// Reusable modal video player supporting HTML5 WebM/MP4 videos and YouTube embeds.
 class InAppVideoDialog {
@@ -16,6 +39,9 @@ class InAppVideoDialog {
     String? title,
   }) {
     HapticFeedback.lightImpact();
+    final externalTarget =
+        isYoutube ? (YoutubeUrlUtil.watchUrl(url) ?? url) : url;
+
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
@@ -52,12 +78,7 @@ class InAppVideoDialog {
                   IconButton(
                     icon: const Icon(Icons.open_in_new_rounded, color: Colors.white70, size: 18),
                     tooltip: 'Open externally',
-                    onPressed: () async {
-                      final uri = Uri.parse(url);
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      }
-                    },
+                    onPressed: () => launchExternalVideoOrWebUrl(externalTarget),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
@@ -74,6 +95,41 @@ class InAppVideoDialog {
                 autoplayWithSound: true,
               ),
             ),
+            if (isYoutube)
+              Container(
+                color: const Color(0xFF111827),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Playback restricted on some YouTube videos?',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.white60,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: () => launchExternalVideoOrWebUrl(externalTarget),
+                      style: TextButton.styleFrom(
+                        foregroundColor: accentColor,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                      label: const Text(
+                        'Watch on YouTube',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -99,17 +155,64 @@ class InlineVideoWebView extends StatefulWidget {
 }
 
 class _InlineVideoWebViewState extends State<InlineVideoWebView> {
+  static const String _chromeMobileUserAgent =
+      'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
   late final WebViewController _controller;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black);
+      ..setUserAgent(_chromeMobileUserAgent)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (mounted) setState(() => _isLoading = false);
+          },
+          onNavigationRequest: (request) {
+            final dest = request.url;
+            if (widget.isYoutube &&
+                (dest.contains('youtube.com/watch') || dest.contains('youtu.be/'))) {
+              launchExternalVideoOrWebUrl(dest);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
+        ),
+      );
 
     if (widget.isYoutube) {
-      _controller.loadRequest(Uri.parse(_toYoutubeEmbedUrl(widget.url)));
+      final embedSrc =
+          YoutubeUrlUtil.embedUrl(widget.url, autoplay: true) ?? widget.url;
+      final escapedEmbed = _htmlEscapeAttr(embedSrc);
+      final iframeHtml = '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe
+    src="$escapedEmbed"
+    referrerpolicy="strict-origin-when-cross-origin"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+</body>
+</html>
+''';
+      _controller.loadHtmlString(
+        iframeHtml,
+        baseUrl: 'https://www.youtube-nocookie.com',
+      );
     } else {
       final escaped = _htmlEscapeAttr(widget.url);
       final mutedAttr = widget.autoplayWithSound ? '' : 'muted';
@@ -134,12 +237,6 @@ class _InlineVideoWebViewState extends State<InlineVideoWebView> {
     }
   }
 
-  static String _toYoutubeEmbedUrl(String url) {
-    final m = RegExp(r'(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})').firstMatch(url);
-    final id = m?.group(1);
-    return id != null ? 'https://www.youtube.com/embed/$id?autoplay=1&playsinline=1' : url;
-  }
-
   static String _htmlEscapeAttr(String s) => s
       .replaceAll('&', '&amp;')
       .replaceAll('"', '&quot;')
@@ -149,6 +246,17 @@ class _InlineVideoWebViewState extends State<InlineVideoWebView> {
 
   @override
   Widget build(BuildContext context) {
-    return WebViewWidget(controller: _controller);
+    return Stack(
+      children: [
+        Positioned.fill(child: WebViewWidget(controller: _controller)),
+        if (_isLoading)
+          const Center(
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: Colors.white70,
+            ),
+          ),
+      ],
+    );
   }
 }

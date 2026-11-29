@@ -16,7 +16,9 @@ import 'package:anilist_app/core/utils/date_util.dart';
 import 'package:anilist_app/core/utils/media_progress_util.dart';
 import 'package:anilist_app/core/utils/score_util.dart';
 import 'package:anilist_app/core/utils/text_util.dart';
+import 'package:anilist_app/core/utils/youtube_url_util.dart';
 import 'package:anilist_app/core/widgets/anilist_bio_parser.dart';
+import 'package:anilist_app/core/widgets/anilist_bio_widget.dart';
 import 'package:anilist_app/features/activity/data/activity_repository.dart';
 import 'package:anilist_app/features/activity/presentation/activity_screen.dart';
 import 'package:anilist_app/features/activity/presentation/widgets/activity_card.dart';
@@ -1352,6 +1354,129 @@ void main() {
       await tester.tap(find.text('Chars (1)'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Yuuna Yuuki'), findsOneWidget);
+    });
+  });
+
+  group('Activity Likes Viewer, Redesigned Bio & YouTube Playback Tests', () {
+    test('YoutubeUrlUtil extracts video IDs across all formats and builds nocookie embeds', () {
+      const id = 'dQw4w9WgXcQ';
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/watch?v=$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://youtu.be/$id?t=12'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/shorts/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/live/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/embed/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://music.youtube.com/watch?v=$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId(id), id);
+      expect(
+        YoutubeUrlUtil.embedUrl('https://youtu.be/$id', autoplay: true),
+        'https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&modestbranding=1',
+      );
+      expect(
+        YoutubeUrlUtil.thumbnailUrl('https://www.youtube.com/shorts/$id'),
+        'https://img.youtube.com/vi/$id/hqdefault.jpg',
+      );
+    });
+
+    test('AniListBioParser parses youtu.be and shorts inside youtube(...) into BioVideoBlock', () {
+      const raw = 'youtube(https://youtu.be/6ICda9fc6oA)\n\nyoutube(https://www.youtube.com/shorts/dQw4w9WgXcQ)';
+      final blocks = AniListBioParser.parse(rawBio: raw);
+      final videos = blocks.whereType<BioVideoBlock>().toList();
+      expect(videos.length, 2);
+      expect(videos[0].isYoutube, isTrue);
+      expect(videos[0].url, 'https://www.youtube.com/watch?v=6ICda9fc6oA');
+      expect(videos[1].isYoutube, isTrue);
+      expect(videos[1].url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    });
+
+    testWidgets('ActivityCard shows Liked-by preview strip with names and opens Likes callback',
+        (tester) async {
+      var likesTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: ActivityCard(
+              activity: {
+                '__typename': 'TextActivity',
+                'id': 50,
+                'text': 'YuYuYu rewatch night!',
+                'likeCount': 3,
+                'replyCount': 0,
+                'isLiked': false,
+                'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                'user': {'id': 1, 'name': 'PdBear', 'avatar': {}},
+                'likes': [
+                  {'id': 2, 'name': 'Yuuna', 'avatar': {}},
+                  {'id': 3, 'name': 'Mimori', 'avatar': {}},
+                ],
+              },
+              accentColor: YuYuYuAssets.heroines.first.accentColor,
+              currentViewerId: 1,
+              onUserTap: () {},
+              onLikeTap: () {},
+              onLikesCountTap: () => likesTapped = true,
+              onCommentsTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Liked by Yuuna & 2 others'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('activity_likes_preview')));
+      await tester.pump();
+      expect(likesTapped, isTrue);
+    });
+
+    testWidgets(
+        'AniListBioWidget renders redesigned header, YouTube preview card, and empty template CTA',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      // 1. Populated Bio with YouTube link
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AniListBioWidget(
+                bio: 'Hello! youtube(https://youtu.be/6ICda9fc6oA)',
+                accentColor: YuYuYuAssets.heroines.first.accentColor,
+                isOwn: true,
+                onSaveBio: (_) async => true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('About & Bio'), findsOneWidget);
+      expect(find.text('Play YouTube Video'), findsOneWidget);
+      expect(find.text('YouTube'), findsOneWidget);
+      expect(find.text('Popup'), findsOneWidget);
+
+      // 2. Empty own Bio renders invitation with Write Bio & Use Template
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: AniListBioWidget(
+              bio: '',
+              accentColor: YuYuYuAssets.heroines.first.accentColor,
+              isOwn: true,
+              onSaveBio: (_) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Express Yourself'), findsOneWidget);
+      expect(find.text('Write Bio'), findsOneWidget);
+      expect(find.text('Use Template'), findsOneWidget);
     });
   });
 }
