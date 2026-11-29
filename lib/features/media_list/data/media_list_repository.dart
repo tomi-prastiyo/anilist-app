@@ -52,6 +52,12 @@ class MediaListRepository {
               episodes
               chapters
               volumes
+              seasonYear
+              startDate {
+                year
+                month
+                day
+              }
               averageScore
               bannerImage
               coverImage {

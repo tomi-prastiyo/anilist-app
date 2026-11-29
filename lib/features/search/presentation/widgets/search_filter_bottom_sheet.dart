@@ -96,7 +96,8 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
     'POPULARITY_DESC': 'Most Popular',
     'SCORE_DESC': 'Highest Rated',
     'TRENDING_DESC': 'Trending Now',
-    'START_DATE_DESC': 'Release Date',
+    'START_DATE_DESC': 'Release Date (Newest)',
+    'START_DATE': 'Release Date (Oldest)',
     'TITLE_ROMAJI': 'Title (A-Z)',
   };
 

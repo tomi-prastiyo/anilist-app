@@ -46,6 +46,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   bool _isLoadingMore = false;
   int _currentPage = 1;
   bool _hasNextPage = true;
+  int? _lastSearchLastPage;
   String? _errorMessage;
 
   // Search Sequence ID to discard out-of-order race responses
@@ -104,6 +105,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 300), () async {
       if (_searchQuery != query) {
+        _lastSearchLastPage = null;
         setState(() => _searchQuery = query);
         final trimmed = query.trim();
         if (trimmed.isNotEmpty) {
@@ -124,6 +126,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     _debounceTimer?.cancel();
     _searchController.text = query;
     _searchController.selection = TextSelection.collapsed(offset: query.length);
+    _lastSearchLastPage = null;
     setState(() => _searchQuery = query);
     _performSearch(reset: true);
   }
@@ -131,6 +134,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   void _updateFilters(SearchFilterData next) {
     _searchCache.clear();
     _hasNextPageCache.clear();
+    _lastSearchLastPage = null;
     setState(() => _filterData = next);
     _performSearch(reset: true);
   }
@@ -215,6 +219,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
       final pageInfo = pageData['pageInfo'] as Map<String, dynamic>?;
       final hasNext = pageInfo?['hasNextPage'] as bool? ?? false;
+      final lastPage = pageInfo?['lastPage'] as int?;
+      if (lastPage != null && lastPage > 0) {
+        _lastSearchLastPage = lastPage;
+      }
 
       List<Map<String, dynamic>> newItems = [];
       if (activeTab == 'Anime' || activeTab == 'Manga') {
@@ -402,8 +410,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   ),
               ],
             ),
-          // 2. Random Pick from current search/discover results
-          if (isMediaTab && _results.isNotEmpty)
+          // 2. Random Pick across entire filtered AniList catalog (or matching query results)
+          if (isMediaTab)
             IconButton(
               style: IconButton.styleFrom(
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -414,12 +422,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               padding: EdgeInsets.zero,
               icon: const Icon(Icons.casino_rounded, size: 20),
               tooltip: 'Random Pick',
-              onPressed: () => RandomPickSheet.show(
-                context,
-                mediaList: _results.whereType<Map<String, dynamic>>().toList(),
-                titlePreference: titleLang,
-                contextTitle: _selectedTabIndex == 0 ? 'Random Anime Pick' : 'Random Manga Pick',
-              ),
+              onPressed: () {
+                final query = _searchQuery.trim();
+                final isAnimeTab = _selectedTabIndex == 0;
+                if (query.isNotEmpty && _results.isNotEmpty) {
+                  RandomPickSheet.show(
+                    context,
+                    mediaList: _results.whereType<Map<String, dynamic>>().toList(),
+                    titlePreference: titleLang,
+                    contextTitle: 'Random Pick: "$query"',
+                  );
+                  return;
+                }
+                final mediaType = isAnimeTab ? 'ANIME' : 'MANGA';
+                RandomPickSheet.show(
+                  context,
+                  mediaList: const [],
+                  titlePreference: titleLang,
+                  contextTitle: isAnimeTab ? 'Random Anime Pick' : 'Random Manga Pick',
+                  onFetchMore: () async {
+                    final batch =
+                        await ref.read(searchRepositoryProvider).fetchRandomMediaBatch(
+                              type: mediaType,
+                              genreIn: _filterData.includedGenres.isEmpty
+                                  ? null
+                                  : _filterData.includedGenres,
+                              genreNotIn: _filterData.excludedGenres.isEmpty
+                                  ? null
+                                  : _filterData.excludedGenres,
+                              formatIn: _filterData.formats.isEmpty
+                                  ? null
+                                  : _filterData.formats,
+                              statusIn: _filterData.statuses.isEmpty
+                                  ? null
+                                  : _filterData.statuses,
+                              seasonYear: _filterData.seasonYear,
+                              includeAdult: ref.read(adultContentProvider),
+                              knownLastPage: _lastSearchLastPage,
+                            );
+                    if (mounted) {
+                      _lastSearchLastPage = batch.lastPage;
+                    }
+                    return batch.media;
+                  },
+                );
+              },
             ),
           // 3. Layout Mode Toggle (Grid vs Detailed List)
           if (isMediaTab)
@@ -501,6 +548,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   onTap: () {
                     if (_selectedTabIndex != index) {
                       HapticFeedback.lightImpact();
+                      _lastSearchLastPage = null;
                       setState(() => _selectedTabIndex = index);
                       _tabController.animateTo(index);
                       _performSearch(reset: true);
@@ -786,8 +834,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
 
     if (_filterData.sortBy != 'POPULARITY_DESC') {
+      const sortLabels = {
+        'SCORE_DESC': 'Highest Rated',
+        'TRENDING_DESC': 'Trending Now',
+        'START_DATE_DESC': 'Release Date (Newest)',
+        'START_DATE': 'Release Date (Oldest)',
+        'TITLE_ROMAJI': 'Title (A-Z)',
+      };
+      final friendlySort =
+          sortLabels[_filterData.sortBy] ?? _filterData.sortBy.replaceAll('_', ' ');
       chips.add(_buildRemovableFilterChip(
-        label: 'Sort: ${_filterData.sortBy.replaceAll('_', ' ')}',
+        label: 'Sort: $friendlySort',
         color: activeAccent,
         onRemove: () => _updateFilters(SearchFilterData(
           genres: _filterData.genres,
