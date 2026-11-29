@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -11,6 +12,7 @@ import '../../../shared/state/favourite_sync_store.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../activity/presentation/activity_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../media_list/presentation/media_list_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../data/profile_repository.dart';
 import 'user_follows_screen.dart';
@@ -250,9 +252,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final userName = _userProfile?['name'] as String? ?? (isOwn ? authUser?.name : (widget.userName ?? 'User'));
     final userAvatar = _userProfile?['avatar']?['large'] as String? ?? (isOwn ? authUser?.avatarUrl : null);
     final userBanner = _userProfile?['bannerImage'] as String? ?? (isOwn ? authUser?.bannerUrl : null);
-    final accentColor = isOwn
-        ? AppColors.getProfileAccentColor(authUser?.profileColor)
-        : AppColors.brandBlue;
+    final accentColor = context.isYuYuYu
+        ? context.appAccent
+        : (isOwn
+            ? AppColors.getProfileAccentColor(authUser?.profileColor)
+            : AppColors.brandBlue);
     final profileId = _userProfile?['id'] as int? ?? (isOwn ? authUser?.id : widget.userId);
 
     // Stats
@@ -737,6 +741,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             ),
           ),
 
+          // Quick Shortcuts to Anime & Manga Lists (works for own profile & friends!)
+          if (profileId != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildListShortcutCard(
+                        context,
+                        icon: Icons.movie_rounded,
+                        title: isOwn ? 'Anime List' : 'Their Anime',
+                        count: count,
+                        accent: accentColor,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).push(
+                            AppPageRoute(
+                              page: MediaListScreen(
+                                type: 'ANIME',
+                                userId: isOwn ? null : profileId,
+                                userName: isOwn ? null : userName,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildListShortcutCard(
+                        context,
+                        icon: Icons.menu_book_rounded,
+                        title: isOwn ? 'Manga List' : 'Their Manga',
+                        count: mangaCount,
+                        accent: context.isYuYuYu
+                            ? YuYuYuAssets.shinjuGold
+                            : const Color(0xFF7C57E8),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).push(
+                            AppPageRoute(
+                              page: MediaListScreen(
+                                type: 'MANGA',
+                                userId: isOwn ? null : profileId,
+                                userName: isOwn ? null : userName,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
           // Pinned Modern Pill Tabs Bar (Consistently styled with Home, MediaList & Search)
           SliverPersistentHeader(
             pinned: true,
@@ -885,6 +946,89 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       ),
     );
   }
+
+  Widget _buildListShortcutCard(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required int count,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: context.appSurface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: accent.withValues(alpha: 0.35)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                accent.withValues(alpha: 0.14),
+                context.appSurface,
+              ],
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 16, color: accent),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: context.appTextPrimary,
+                      ),
+                    ),
+                    Text(
+                      '$count entries',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: context.appTextMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
@@ -931,6 +1075,8 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
 
   Widget _buildPill(BuildContext context, int index, String title, IconData icon) {
     final isSelected = tabController.index == index;
+    final fgOnAccent =
+        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -964,7 +1110,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
               Icon(
                 icon,
                 size: 13,
-                color: isSelected ? Colors.white : context.appTextSecondary,
+                color: isSelected ? fgOnAccent : context.appTextSecondary,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -976,7 +1122,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
                     fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: isSelected ? Colors.white : context.appTextSecondary,
+                    color: isSelected ? fgOnAccent : context.appTextSecondary,
                   ),
                 ),
               ),

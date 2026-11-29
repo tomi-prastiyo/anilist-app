@@ -3,21 +3,28 @@ import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/utils/date_util.dart';
+import '../../../../core/utils/text_util.dart';
+import '../../../../core/widgets/anilist_bio_widget.dart';
 import '../../../../shared/image/app_avatar.dart';
 import '../../../../shared/image/app_network_image.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
 
-/// Shared activity card used across both [HomeActivityFeed] and [ActivityScreen].
+/// Unified activity card used across both [HomeActivityFeed] and [ActivityScreen].
 class ActivityCard extends StatelessWidget {
   final Map<String, dynamic> activity;
   final Color accentColor;
   final int? currentViewerId;
   final bool compact;
+  final String titleLanguage;
   final VoidCallback onUserTap;
   final VoidCallback onLikeTap;
   final VoidCallback onLikesCountTap;
   final VoidCallback onCommentsTap;
+  final VoidCallback? onSubscribeTap;
+  final VoidCallback? onEditTap;
   final VoidCallback? onDeleteTap;
+  final VoidCallback? onCopyLinkTap;
+  final VoidCallback? onOpenWebTap;
 
   const ActivityCard({
     super.key,
@@ -28,162 +35,373 @@ class ActivityCard extends StatelessWidget {
     required this.onLikeTap,
     required this.onLikesCountTap,
     required this.onCommentsTap,
+    this.onSubscribeTap,
+    this.onEditTap,
     this.onDeleteTap,
+    this.onCopyLinkTap,
+    this.onOpenWebTap,
     this.compact = false,
+    this.titleLanguage = 'ROMAJI',
   });
 
   @override
   Widget build(BuildContext context) {
+    final activityId = activity['id'] as int?;
     final user = activity['user'] as Map<String, dynamic>?;
     final userId = user?['id'] as int?;
     final avatarUrl = user?['avatar']?['medium'] as String?;
     final userName = user?['name'] as String? ?? 'Anonymous';
     final type = activity['__typename'] as String?;
-    final isText = type == 'TextActivity';
+    final isText = type == 'TextActivity' ||
+        (activity['media'] == null &&
+            (activity['text'] != null || activity['textHtml'] != null));
     final isLiked = activity['isLiked'] as bool? ?? false;
+    final isSubscribed = activity['isSubscribed'] as bool? ?? false;
     final likeCount = activity['likeCount'] as int? ?? 0;
+    final likes = (activity['likes'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final replyCount = activity['replyCount'] as int? ?? 0;
     final createdAt = activity['createdAt'] as int?;
     final isOwner =
         currentViewerId != null && userId != null && userId == currentViewerId;
 
+    final rawText = activity['text'] as String? ?? '';
+    final rawHtml = activity['textHtml'] as String?;
+
     final media = activity['media'] as Map<String, dynamic>?;
     final mediaId = media?['id'] as int?;
+    final mediaFormat = media?['format'] as String?;
     final bannerOrCover =
         (media?['bannerImage'] ?? media?['coverImage']?['large']) as String?;
     final coverImage =
         (media?['coverImage']?['large'] ?? media?['coverImage']?['medium'])
             as String?;
-    final mediaTitle = media?['title']?['userPreferred'] as String? ?? '';
+    final mediaTitle = media != null
+        ? TextUtil.getPreferredTitle(media['title'], preference: titleLanguage)
+        : '';
+
+    final showLikesPreview = likeCount > 0 || likes.isNotEmpty;
+    final hasMenu = activityId != null ||
+        showLikesPreview ||
+        onSubscribeTap != null ||
+        (isOwner && isText && onEditTap != null) ||
+        (isOwner && onDeleteTap != null);
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: context.appSurface,
-        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: compact
-              ? Colors.white.withValues(alpha: 0.05)
+          color: context.isYuYuYu
+              ? accentColor.withValues(alpha: 0.22)
               : context.appBorder,
         ),
-        boxShadow: compact
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: onUserTap,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  AppAvatar(imageUrl: avatarUrl, size: compact ? 32 : 36),
-                  SizedBox(width: compact ? 9 : 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          // 1. Author Header + Action Menu
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onUserTap,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
                       children: [
-                        Text.rich(
-                          TextSpan(
+                        Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: accentColor.withValues(alpha: 0.45),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: AppAvatar(imageUrl: avatarUrl, size: 34),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              TextSpan(
-                                text: userName,
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: compact ? 12.5 : 13.5,
-                                  color: compact
-                                      ? accentColor
-                                      : context.appTextPrimary,
-                                ),
-                              ),
-                              if (!isText) ...[
-                                TextSpan(
-                                  text: ' ${activity['status'] ?? 'updated'}',
-                                  style: TextStyle(
-                                    fontFamily: compact ? 'Overpass' : null,
-                                    fontSize: 12,
-                                    color: context.appTextSecondary,
-                                  ),
-                                ),
-                                if (activity['progress'] != null)
-                                  TextSpan(
-                                    text: ' ${activity['progress']}',
-                                    style: TextStyle(
-                                      fontFamily: compact ? 'Overpass' : null,
-                                      fontSize: 12,
-                                      fontWeight: compact
-                                          ? FontWeight.w800
-                                          : FontWeight.bold,
-                                      color: compact
-                                          ? (context.isYuYuYu
-                                              ? YuYuYuAssets.shinjuGold
-                                              : AppColors.brandBlue)
-                                          : accentColor,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(
+                                            text: userName,
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
+                                              color: accentColor,
+                                            ),
+                                          ),
+                                          if (!isText) ...[
+                                            TextSpan(
+                                              text:
+                                                  ' ${activity['status'] ?? 'updated'}',
+                                              style: TextStyle(
+                                                fontFamily: 'Overpass',
+                                                fontSize: 12.2,
+                                                color: context.appTextSecondary,
+                                              ),
+                                            ),
+                                            if (activity['progress'] != null)
+                                              TextSpan(
+                                                text: ' ${activity['progress']}',
+                                                style: TextStyle(
+                                                  fontFamily: 'Overpass',
+                                                  fontSize: 12.2,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: context.isYuYuYu
+                                                      ? YuYuYuAssets.shinjuGold
+                                                      : accentColor,
+                                                ),
+                                              ),
+                                          ],
+                                        ],
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                              ],
+                                  if (isText) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accentColor.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(5),
+                                        border: Border.all(
+                                          color: accentColor.withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Status',
+                                        style: TextStyle(
+                                          fontFamily: 'Overpass',
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: accentColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Text(
+                                    DateUtil.timeAgo(createdAt),
+                                    style: TextStyle(
+                                      fontFamily: 'Overpass',
+                                      fontSize: 10.5,
+                                      color: context.appTextMuted,
+                                    ),
+                                  ),
+                                  if (isSubscribed) ...[
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.notifications_active_rounded,
+                                      size: 11.5,
+                                      color: accentColor,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (compact) const SizedBox(height: 1),
-                        Text(
-                          DateUtil.timeAgo(createdAt),
-                          style: TextStyle(
-                            fontFamily: compact ? 'Overpass' : null,
-                            fontSize: compact ? 10 : 10.5,
-                            color: context.appTextMuted,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (isOwner && onDeleteTap != null)
-                    IconButton(
-                      style: IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(28, 28),
-                        padding: EdgeInsets.zero,
-                      ),
-                      constraints:
-                          const BoxConstraints.tightFor(width: 28, height: 28),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 16,
-                        color: context.appTextMuted,
-                      ),
-                      tooltip: 'Delete activity',
-                      onPressed: onDeleteTap,
-                    ),
-                ],
+                ),
               ),
-            ),
+              if (hasMenu)
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 165),
+                  iconSize: 18,
+                  color: context.appSurface,
+                  icon: Icon(
+                    Icons.more_horiz_rounded,
+                    color: context.appTextMuted,
+                  ),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'likes':
+                        onLikesCountTap();
+                        break;
+                      case 'subscribe':
+                        onSubscribeTap?.call();
+                        break;
+                      case 'edit':
+                        onEditTap?.call();
+                        break;
+                      case 'copy':
+                        onCopyLinkTap?.call();
+                        break;
+                      case 'web':
+                        onOpenWebTap?.call();
+                        break;
+                      case 'delete':
+                        onDeleteTap?.call();
+                        break;
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (showLikesPreview)
+                      PopupMenuItem(
+                        value: 'likes',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.favorite_rounded,
+                              size: 16,
+                              color: AppColors.favoritePink,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'View likes (${likeCount > 0 ? likeCount : likes.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (onSubscribeTap != null)
+                      PopupMenuItem(
+                        value: 'subscribe',
+                        child: Row(
+                          children: [
+                            Icon(
+                              isSubscribed
+                                  ? Icons.notifications_off_outlined
+                                  : Icons.notifications_active_outlined,
+                              size: 16,
+                              color: accentColor,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              isSubscribed ? 'Unsubscribe replies' : 'Subscribe replies',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isOwner && isText && onEditTap != null)
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 16, color: accentColor),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Edit status',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (onCopyLinkTap != null)
+                      PopupMenuItem(
+                        value: 'copy',
+                        child: Row(
+                          children: [
+                            Icon(Icons.copy_rounded, size: 16, color: context.appTextSecondary),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Copy AniList link',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (onOpenWebTap != null)
+                      PopupMenuItem(
+                        value: 'web',
+                        child: Row(
+                          children: [
+                            Icon(Icons.open_in_new_rounded, size: 16, color: context.appTextSecondary),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Open on AniList',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isOwner && onDeleteTap != null)
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: AppColors.statusDropped,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Delete activity',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.statusDropped,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+            ],
           ),
 
+          // 2. Activity Body (Rich Status Markdown / HTML or Media Card)
           if (isText) ...[
-            const SizedBox(height: 8),
-            Text(
-              activity['text'] as String? ?? '',
-              style: TextStyle(
-                fontFamily: compact ? 'Overpass' : null,
-                fontSize: compact ? 12.5 : 13,
-                height: compact ? 1.35 : 1.4,
-                color: context.appTextPrimary,
+            if (rawText.trim().isNotEmpty || (rawHtml?.trim().isNotEmpty ?? false)) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.appInputSurface.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: context.appBorder.withValues(alpha: 0.85),
+                  ),
+                ),
+                child: AniListBioWidget(
+                  bio: rawText,
+                  bioHtml: rawHtml,
+                  accentColor: accentColor,
+                  alwaysExpanded: true,
+                ),
               ),
-            ),
+            ],
           ] else if (media != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             InkWell(
               onTap: mediaId == null
                   ? null
@@ -194,13 +412,13 @@ class ActivityCard extends StatelessWidget {
                         ),
                       );
                     },
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(11),
               child: Container(
-                height: compact ? 76 : 74,
+                height: 78,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: context.appBackground,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(11),
                   border: Border.all(color: context.appBorder),
                 ),
                 child: Stack(
@@ -208,7 +426,7 @@ class ActivityCard extends StatelessWidget {
                   children: [
                     if (bannerOrCover != null)
                       Opacity(
-                        opacity: context.isDark ? 0.22 : 0.12,
+                        opacity: context.isDark ? 0.24 : 0.14,
                         child: AppNetworkImage(
                           imageUrl: bannerOrCover,
                           fit: BoxFit.cover,
@@ -221,45 +439,74 @@ class ActivityCard extends StatelessWidget {
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
                           colors: [
-                            context.appBackground.withValues(alpha: 0.92),
-                            context.appBackground.withValues(alpha: 0.65),
+                            context.appBackground.withValues(alpha: 0.93),
+                            context.appBackground.withValues(alpha: 0.62),
                           ],
                         ),
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(7),
                       child: Row(
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(7),
                             child: AppNetworkImage(
                               imageUrl: coverImage,
-                              width: 44,
-                              height: compact ? 64 : 62,
+                              width: 46,
+                              height: 64,
                               fit: BoxFit.cover,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 11),
                           Expanded(
-                            child: Text(
-                              mediaTitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
-                                color: context.appTextPrimary,
-                              ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (mediaFormat != null && mediaFormat.isNotEmpty) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accentColor.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      mediaFormat.replaceAll('_', ' '),
+                                      style: TextStyle(
+                                        fontFamily: 'Overpass',
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                ],
+                                Text(
+                                  mediaTitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'Overpass',
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.8,
+                                    height: 1.18,
+                                    color: context.appTextPrimary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          if (!compact)
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: context.appTextMuted,
-                            ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: context.appTextMuted,
+                          ),
                         ],
                       ),
                     ),
@@ -269,38 +516,37 @@ class ActivityCard extends StatelessWidget {
             ),
           ],
 
-          SizedBox(height: compact ? 8 : 10),
+          const SizedBox(height: 10),
 
+          // 3. Unified Footer Action Pills
           Row(
             children: [
               Container(
-                decoration: compact
-                    ? null
-                    : BoxDecoration(
-                        color: isLiked
-                            ? AppColors.statusBehind.withValues(alpha: 0.12)
-                            : Colors.white.withValues(alpha: 0.03),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                decoration: BoxDecoration(
+                  color: isLiked
+                      ? AppColors.statusBehind.withValues(alpha: 0.14)
+                      : context.appInputSurface.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isLiked
+                        ? AppColors.statusBehind.withValues(alpha: 0.4)
+                        : context.appBorder.withValues(alpha: 0.7),
+                  ),
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     InkWell(
                       onTap: onLikeTap,
-                      borderRadius: compact
-                          ? BorderRadius.circular(4)
-                          : const BorderRadius.horizontal(
-                              left: Radius.circular(6)),
+                      borderRadius:
+                          const BorderRadius.horizontal(left: Radius.circular(8)),
                       child: Padding(
-                        padding: compact
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 2)
-                            : const EdgeInsets.fromLTRB(8, 4, 4, 4),
+                        padding: const EdgeInsets.fromLTRB(9, 5, 4, 5),
                         child: Icon(
                           isLiked
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
-                          size: compact ? 15 : 16,
+                          size: 15,
                           color: isLiked
                               ? AppColors.statusBehind
                               : context.appTextSecondary,
@@ -309,22 +555,16 @@ class ActivityCard extends StatelessWidget {
                     ),
                     InkWell(
                       onTap: onLikesCountTap,
-                      borderRadius: compact
-                          ? BorderRadius.circular(4)
-                          : const BorderRadius.horizontal(
-                              right: Radius.circular(6)),
+                      borderRadius:
+                          const BorderRadius.horizontal(right: Radius.circular(8)),
                       child: Padding(
-                        padding: compact
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 4, vertical: 2)
-                            : const EdgeInsets.fromLTRB(2, 4, 8, 4),
+                        padding: const EdgeInsets.fromLTRB(3, 5, 9, 5),
                         child: Text(
                           '$likeCount',
                           style: TextStyle(
-                            fontFamily: compact ? 'Overpass' : null,
-                            fontSize: compact ? 11 : 12,
-                            fontWeight:
-                                compact ? FontWeight.w700 : FontWeight.bold,
+                            fontFamily: 'Overpass',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
                             color: isLiked
                                 ? AppColors.statusBehind
                                 : context.appTextSecondary,
@@ -335,33 +575,36 @@ class ActivityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: compact ? 14 : 8),
+              const SizedBox(width: 8),
               Material(
-                color: Colors.transparent,
+                color: context.appInputSurface.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(8),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(compact ? 4 : 16),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: onCommentsTap,
-                  child: Padding(
-                    padding: compact
-                        ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
-                        : const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: context.appBorder.withValues(alpha: 0.7),
+                      ),
+                    ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.chat_bubble_outline_rounded,
-                          size: compact ? 14 : 15,
+                          size: 14.5,
                           color: context.appTextSecondary,
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 5),
                         Text(
-                          compact
-                              ? '$replyCount'
-                              : (replyCount > 0 ? '$replyCount' : 'Reply'),
+                          replyCount > 0 ? '$replyCount' : 'Reply',
                           style: TextStyle(
-                            fontFamily: compact ? 'Overpass' : null,
-                            fontSize: compact ? 11 : 12,
-                            fontWeight: FontWeight.w600,
+                            fontFamily: 'Overpass',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
                             color: context.appTextSecondary,
                           ),
                         ),
@@ -370,9 +613,146 @@ class ActivityCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onSubscribeTap != null) ...[
+                const Spacer(),
+                Material(
+                  color: isSubscribed
+                      ? accentColor.withValues(alpha: 0.14)
+                      : context.appInputSurface.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: onSubscribeTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSubscribed
+                              ? accentColor.withValues(alpha: 0.45)
+                              : context.appBorder.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Icon(
+                        isSubscribed
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_none_rounded,
+                        size: 14.5,
+                        color: isSubscribed ? accentColor : context.appTextMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
+
+          // 4. Tappable "Liked by ..." preview strip with liker avatars & names
+          if (showLikesPreview) ...[
+            const SizedBox(height: 8),
+            _buildLikesPreviewStrip(context, likes, likeCount),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildLikesPreviewStrip(
+    BuildContext context,
+    List<Map<String, dynamic>> likes,
+    int likeCount,
+  ) {
+    final total = likeCount > likes.length ? likeCount : likes.length;
+    final visibleLikers = likes.take(3).toList();
+    final firstName =
+        visibleLikers.isNotEmpty ? (visibleLikers[0]['name'] as String?) : null;
+    final secondName =
+        visibleLikers.length >= 2 ? (visibleLikers[1]['name'] as String?) : null;
+
+    final String summaryText;
+    if (firstName != null && firstName.isNotEmpty) {
+      if (total == 1) {
+        summaryText = 'Liked by $firstName';
+      } else if (total == 2 && secondName != null && secondName.isNotEmpty) {
+        summaryText = 'Liked by $firstName & $secondName';
+      } else {
+        final others = total - 1;
+        summaryText = 'Liked by $firstName & $others ${others == 1 ? 'other' : 'others'}';
+      }
+    } else {
+      summaryText = 'Liked by $total ${total == 1 ? 'person' : 'people'} • Tap to view';
+    }
+
+    return InkWell(
+      key: const ValueKey('activity_likes_preview'),
+      onTap: onLikesCountTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5.5),
+        decoration: BoxDecoration(
+          color: AppColors.favoritePink.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: AppColors.favoritePink.withValues(alpha: 0.2),
+          ),
+        ),
+        child: Row(
+          children: [
+            if (visibleLikers.isNotEmpty) ...[
+              SizedBox(
+                width: 20.0 + (visibleLikers.length - 1) * 13.0,
+                height: 20,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < visibleLikers.length; i++)
+                      Positioned(
+                        left: i * 13.0,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: context.appSurface,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: AppAvatar(
+                            imageUrl: visibleLikers[i]['avatar']?['medium'] as String?,
+                            size: 17,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 7),
+            ] else ...[
+              const Icon(
+                Icons.favorite_rounded,
+                size: 13,
+                color: AppColors.favoritePink,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Text(
+                summaryText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: context.appTextSecondary,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: context.appTextMuted,
+            ),
+          ],
+        ),
       ),
     );
   }

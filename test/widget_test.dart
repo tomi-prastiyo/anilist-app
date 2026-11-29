@@ -16,9 +16,12 @@ import 'package:anilist_app/core/utils/date_util.dart';
 import 'package:anilist_app/core/utils/media_progress_util.dart';
 import 'package:anilist_app/core/utils/score_util.dart';
 import 'package:anilist_app/core/utils/text_util.dart';
+import 'package:anilist_app/core/utils/youtube_url_util.dart';
 import 'package:anilist_app/core/widgets/anilist_bio_parser.dart';
+import 'package:anilist_app/core/widgets/anilist_bio_widget.dart';
 import 'package:anilist_app/features/activity/data/activity_repository.dart';
 import 'package:anilist_app/features/activity/presentation/activity_screen.dart';
+import 'package:anilist_app/features/activity/presentation/widgets/activity_card.dart';
 import 'package:anilist_app/features/auth/data/auth_repository.dart';
 import 'package:anilist_app/features/auth/domain/models/user_model.dart';
 import 'package:anilist_app/features/auth/presentation/auth_controller.dart';
@@ -37,6 +40,7 @@ import 'package:anilist_app/features/navigation/presentation/main_shell_screen.d
 import 'package:anilist_app/features/notifications/data/notifications_repository.dart';
 import 'package:anilist_app/features/notifications/presentation/notification_read_controller.dart';
 import 'package:anilist_app/features/profile/presentation/profile_screen.dart';
+import 'package:anilist_app/features/profile/presentation/widgets/profile_favorites_tab.dart';
 import 'package:anilist_app/features/search/data/search_repository.dart';
 import 'package:anilist_app/features/search/presentation/search_screen.dart';
 import 'package:anilist_app/shared/image/app_network_image.dart';
@@ -45,6 +49,7 @@ import 'package:anilist_app/shared/widgets/mankai_cute_companion.dart';
 import 'package:anilist_app/shared/widgets/mankai_logo_emblem.dart';
 import 'package:anilist_app/shared/widgets/mankai_motifs.dart';
 import 'package:anilist_app/shared/widgets/progress_increment_pills.dart';
+import 'package:anilist_app/shared/widgets/random_pick_sheet.dart';
 
 void main() {
   group('ScoreUtil Tests', () {
@@ -1170,6 +1175,470 @@ void main() {
       expect(YuYuYuAssets.byChapter('YuYuYui').length, 3);
     });
   });
+
+  group('Unified Activity & Profile Favorites Redesign Tests', () {
+    test('ActivityRepository passes activityType filter and mutations send expected variables',
+        () async {
+      final spyApi = _SpyApiClient();
+      final repo = ActivityRepository(spyApi);
+
+      await repo.fetchActivities(page: 1, activityType: 'TEXT', includeAdult: true);
+      expect(spyApi.lastVariables?['type'], 'TEXT');
+      expect(spyApi.lastVariables?['page'], 1);
+
+      await repo.saveTextActivity(id: 42, text: 'Mankai episode 12 was peak!');
+      expect(spyApi.lastVariables?['id'], 42);
+      expect(spyApi.lastVariables?['text'], 'Mankai episode 12 was peak!');
+
+      await repo.toggleActivitySubscription(activityId: 99, subscribe: true);
+      expect(spyApi.lastVariables?['activityId'], 99);
+      expect(spyApi.lastVariables?['subscribe'], isTrue);
+    });
+
+    testWidgets('ActivityCard renders unified Status & List cards with preferred titles and actions',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: ListView(
+              children: [
+                ActivityCard(
+                  activity: {
+                    '__typename': 'TextActivity',
+                    'id': 1,
+                    'text': 'Finished rewatching **YuYuYu** tonight!',
+                    'likeCount': 4,
+                    'replyCount': 2,
+                    'isLiked': true,
+                    'isSubscribed': true,
+                    'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                    'user': {'id': 7, 'name': 'HeroUser', 'avatar': {}},
+                  },
+                  accentColor: YuYuYuAssets.heroines.first.accentColor,
+                  currentViewerId: 7,
+                  onUserTap: () {},
+                  onLikeTap: () {},
+                  onLikesCountTap: () {},
+                  onCommentsTap: () {},
+                  onSubscribeTap: () {},
+                  onEditTap: () {},
+                  onDeleteTap: () {},
+                ),
+                ActivityCard(
+                  activity: {
+                    '__typename': 'ListActivity',
+                    'id': 2,
+                    'status': 'watched episode',
+                    'progress': '12',
+                    'likeCount': 1,
+                    'replyCount': 0,
+                    'isLiked': false,
+                    'isSubscribed': false,
+                    'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                    'user': {'id': 8, 'name': 'FriendUser', 'avatar': {}},
+                    'media': {
+                      'id': 20800,
+                      'type': 'ANIME',
+                      'format': 'TV',
+                      'title': {
+                        'romaji': 'Yuuki Yuuna wa Yuusha de Aru',
+                        'english': 'Yuki Yuna is a Hero',
+                      },
+                      'coverImage': {},
+                    },
+                  },
+                  titleLanguage: 'ENGLISH',
+                  accentColor: YuYuYuAssets.heroines.first.accentColor,
+                  currentViewerId: 7,
+                  onUserTap: () {},
+                  onLikeTap: () {},
+                  onLikesCountTap: () {},
+                  onCommentsTap: () {},
+                  onSubscribeTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Status'), findsOneWidget);
+      expect(find.text('Yuki Yuna is a Hero'), findsOneWidget);
+      expect(find.text('TV'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Reply'), findsOneWidget);
+      expect(find.byIcon(Icons.notifications_active_rounded), findsAtLeastNWidgets(1));
+    });
+
+    testWidgets(
+        'ProfileFavoritesTab renders Favorites Showcase, rank badges, face framing & category filters',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: Scaffold(
+              body: ProfileFavoritesTab(
+                favAnime: const [
+                  {
+                    'id': 20800,
+                    'format': 'TV',
+                    'averageScore': 76,
+                    'title': {'romaji': 'Yuuki Yuuna wa Yuusha de Aru'},
+                    'coverImage': {},
+                  },
+                ],
+                favManga: const [],
+                favCharacters: const [
+                  {
+                    'id': 88636,
+                    'name': {'userPreferred': 'Yuuna Yuuki'},
+                    'image': {'large': 'https://example.com/yuuna.jpg'},
+                  },
+                ],
+                favStaff: const [
+                  {
+                    'id': 1,
+                    'name': {'userPreferred': 'Haruka Terui'},
+                    'image': {'large': 'https://example.com/haruka.jpg'},
+                    'primaryOccupations': ['Voice Actor'],
+                  },
+                ],
+                favStudios: const [
+                  {'id': 418, 'name': 'Studio Gokumi'},
+                ],
+                accentColor: YuYuYuAssets.heroines.first.accentColor,
+                canReorder: true,
+                onOpenReorder: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Favorites Showcase'), findsOneWidget);
+      expect(find.text('4 curated picks across your hall of fame'), findsOneWidget);
+      expect(find.text('Reorder'), findsOneWidget);
+      expect(find.text('#1'), findsAtLeastNWidgets(2));
+      expect(find.text('Yuuki Yuuna wa Yuusha de Aru'), findsOneWidget);
+      expect(find.text('Yuuna Yuuki'), findsOneWidget);
+
+      // Verify face framing on favorite character portrait before scrolling
+      final cached = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage).first);
+      expect(cached.alignment, const Alignment(0, -0.35));
+
+      // Scroll down to Studios showcase pill
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Studio Gokumi'), findsOneWidget);
+
+      // Switch to Chars filter tab cleanly (scroll back up & ensure chip is in view)
+      await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.ensureVisible(find.text('Chars (1)'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Chars (1)'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Yuuna Yuuki'), findsOneWidget);
+    });
+  });
+
+  group('Activity Likes Viewer, Redesigned Bio & YouTube Playback Tests', () {
+    test('YoutubeUrlUtil extracts video IDs across all formats and builds nocookie embeds', () {
+      const id = 'dQw4w9WgXcQ';
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/watch?v=$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://youtu.be/$id?t=12'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/shorts/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/live/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://www.youtube.com/embed/$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId('https://music.youtube.com/watch?v=$id'), id);
+      expect(YoutubeUrlUtil.extractVideoId(id), id);
+      expect(
+        YoutubeUrlUtil.embedUrl('https://youtu.be/$id', autoplay: true),
+        'https://www.youtube-nocookie.com/embed/$id?autoplay=1&playsinline=1&rel=0&modestbranding=1',
+      );
+      expect(
+        YoutubeUrlUtil.thumbnailUrl('https://www.youtube.com/shorts/$id'),
+        'https://img.youtube.com/vi/$id/hqdefault.jpg',
+      );
+    });
+
+    test('AniListBioParser parses youtu.be and shorts inside youtube(...) into BioVideoBlock', () {
+      const raw = 'youtube(https://youtu.be/6ICda9fc6oA)\n\nyoutube(https://www.youtube.com/shorts/dQw4w9WgXcQ)';
+      final blocks = AniListBioParser.parse(rawBio: raw);
+      final videos = blocks.whereType<BioVideoBlock>().toList();
+      expect(videos.length, 2);
+      expect(videos[0].isYoutube, isTrue);
+      expect(videos[0].url, 'https://www.youtube.com/watch?v=6ICda9fc6oA');
+      expect(videos[1].isYoutube, isTrue);
+      expect(videos[1].url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    });
+
+    testWidgets('ActivityCard shows Liked-by preview strip with names and opens Likes callback',
+        (tester) async {
+      var likesTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: ActivityCard(
+              activity: {
+                '__typename': 'TextActivity',
+                'id': 50,
+                'text': 'YuYuYu rewatch night!',
+                'likeCount': 3,
+                'replyCount': 0,
+                'isLiked': false,
+                'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                'user': {'id': 1, 'name': 'PdBear', 'avatar': {}},
+                'likes': [
+                  {'id': 2, 'name': 'Yuuna', 'avatar': {}},
+                  {'id': 3, 'name': 'Mimori', 'avatar': {}},
+                ],
+              },
+              accentColor: YuYuYuAssets.heroines.first.accentColor,
+              currentViewerId: 1,
+              onUserTap: () {},
+              onLikeTap: () {},
+              onLikesCountTap: () => likesTapped = true,
+              onCommentsTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Liked by Yuuna & 2 others'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('activity_likes_preview')));
+      await tester.pump();
+      expect(likesTapped, isTrue);
+    });
+
+    testWidgets(
+        'AniListBioWidget renders redesigned header, YouTube preview card, and empty template CTA',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      // 1. Populated Bio with YouTube link
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AniListBioWidget(
+                bio: 'Hello! youtube(https://youtu.be/6ICda9fc6oA)',
+                accentColor: YuYuYuAssets.heroines.first.accentColor,
+                isOwn: true,
+                onSaveBio: (_) async => true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('About & Bio'), findsOneWidget);
+      expect(find.text('Play YouTube Video'), findsOneWidget);
+      expect(find.text('YouTube'), findsOneWidget);
+      expect(find.text('Popup'), findsOneWidget);
+
+      // 2. Empty own Bio renders invitation with Write Bio & Use Template
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: AniListBioWidget(
+              bio: '',
+              accentColor: YuYuYuAssets.heroines.first.accentColor,
+              isOwn: true,
+              onSaveBio: (_) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Express Yourself'), findsOneWidget);
+      expect(find.text('Write Bio'), findsOneWidget);
+      expect(find.text('Use Template'), findsOneWidget);
+    });
+  });
+
+  group('Release Date Sort, Friend Lists & True Random Pick Tests', () {
+    test('MediaListScreen.releaseDateSortKey extracts YYYYMMDD, seasonYear fallback & 0 for unknown', () {
+      expect(
+        MediaListScreen.releaseDateSortKey({
+          'startDate': {'year': 2024, 'month': 4, 'day': 12},
+        }),
+        20240412,
+      );
+      expect(
+        MediaListScreen.releaseDateSortKey({
+          'seasonYear': 2014,
+          'startDate': {'year': null, 'month': null, 'day': null},
+        }),
+        20140000,
+      );
+      expect(MediaListScreen.releaseDateSortKey({'startDate': null}), 0);
+    });
+
+    testWidgets(
+        'MediaListScreen loads friend list read-only with Release Date sort and zero +1 buttons',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'key_is_guest': true});
+      final prefs = await SharedPreferences.getInstance();
+      final friendRepo = _FakeFriendMediaListRepository();
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            mediaListRepositoryProvider.overrideWithValue(friendRepo),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticGuestController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const MediaListScreen(
+              type: 'ANIME',
+              userId: 99,
+              userName: 'Mimori',
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text("Mimori's Anime"), findsOneWidget);
+      expect(find.text('Older Show'), findsOneWidget);
+      expect(find.text('Newer Show'), findsOneWidget);
+      // Read-only friend list hides +1 increment buttons
+      expect(find.text('+1'), findsNothing);
+
+      // Open Sort menu -> verify Release Date (Newest) & (Oldest) options
+      await tester.tap(find.text('Last Updated'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Release Date (Newest)'), findsOneWidget);
+      expect(find.text('Release Date (Oldest)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Release Date (Newest)'));
+      await tester.tap(find.text('Release Date (Newest)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Release Date (Newest)'), findsOneWidget);
+      // Newer Show (2025) should appear above Older Show (2014)
+      final newerTop = tester.getTopLeft(find.text('Newer Show')).dy;
+      final olderTop = tester.getTopLeft(find.text('Older Show')).dy;
+      expect(newerTop, lessThan(olderTop));
+    });
+
+    test('SearchRepository.fetchRandomMediaBatch discovers across random pages with filters',
+        () async {
+      final api = _MockRandomSearchApiClient();
+      final repo = SearchRepository(api);
+
+      final res = await repo.fetchRandomMediaBatch(
+        type: 'ANIME',
+        genreIn: const ['Mahou Shoujo'],
+        includeAdult: false,
+        seed: 42,
+      );
+
+      expect(res.lastPage, 50);
+      expect(res.media.length, 1);
+      expect(res.media.first['id'], 20800);
+      // Verify it queried page 1 first then a randomized page in 1..50
+      expect(api.requestedPages.first, 1);
+      expect(api.requestedPages.last, inInclusiveRange(1, 50));
+      expect(api.lastVariables?['isAdult'], isFalse);
+      expect(api.lastVariables?['genreIn'], ['Mahou Shoujo']);
+    });
+
+    testWidgets(
+        'RandomPickSheet fetches async batch, displays metadata, and fires Spin Again once per tap',
+        (tester) async {
+      var fetchCalls = 0;
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: RandomPickSheet(
+              mediaList: const [],
+              titlePreference: 'ROMAJI',
+              contextTitle: 'Random Anime Pick',
+              onFetchMore: () async {
+                fetchCalls++;
+                return [
+                  {
+                    'id': 20800,
+                    'format': 'TV',
+                    'episodes': 12,
+                    'averageScore': 84,
+                    'seasonYear': 2014,
+                    'genres': ['Drama', 'Mahou Shoujo'],
+                    'title': {'romaji': 'Yuuki Yuuna wa Yuusha de Aru'},
+                    'coverImage': {},
+                  },
+                  {
+                    'id': 122292,
+                    'format': 'TV',
+                    'episodes': 12,
+                    'averageScore': 82,
+                    'seasonYear': 2021,
+                    'genres': ['Action', 'Drama'],
+                    'title': {'romaji': 'Yuuki Yuuna wa Yuusha de Aru: Dai Mankai no Shou'},
+                    'coverImage': {},
+                  },
+                ];
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(fetchCalls, 1);
+      expect(find.text('TV'), findsOneWidget);
+      expect(find.text('12 eps'), findsOneWidget);
+      expect(find.text('★ 84%').evaluate().isNotEmpty || find.text('★ 82%').evaluate().isNotEmpty,
+          isTrue);
+
+      // Tap Spin Again once -> triggers fetch (since only 1 unseen left <= 2 threshold)
+      await tester.tap(find.text('Spin Again'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fetchCalls, 2);
+    });
+  });
 }
 
 class _StaticUnauthController extends AuthController {
@@ -1523,6 +1992,85 @@ class _FakeTransitionMediaListRepository extends MediaListRepository {
       'repeat': repeat,
       'startedAt': startedAt,
       'completedAt': completedAt,
+    };
+  }
+}
+
+class _FakeFriendMediaListRepository extends MediaListRepository {
+  _FakeFriendMediaListRepository() : super(ApiClient(SecureStorageService()));
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchUserMediaLists({
+    required int userId,
+    required String type,
+  }) async {
+    return [
+      {
+        'name': 'Watching',
+        'status': 'CURRENT',
+        'entries': [
+          {
+            'id': 1,
+            'status': 'CURRENT',
+            'progress': 3,
+            'updatedAt': 500,
+            'score': 80,
+            'media': {
+              'id': 201,
+              'type': 'ANIME',
+              'episodes': 12,
+              'seasonYear': 2014,
+              'startDate': {'year': 2014, 'month': 10, 'day': 17},
+              'title': {'romaji': 'Older Show'},
+            },
+          },
+          {
+            'id': 2,
+            'status': 'CURRENT',
+            'progress': 1,
+            'updatedAt': 400,
+            'score': 90,
+            'media': {
+              'id': 202,
+              'type': 'ANIME',
+              'episodes': 12,
+              'seasonYear': 2025,
+              'startDate': {'year': 2025, 'month': 1, 'day': 5},
+              'title': {'romaji': 'Newer Show'},
+            },
+          },
+        ],
+      },
+    ];
+  }
+}
+
+class _MockRandomSearchApiClient extends ApiClient {
+  final List<int> requestedPages = [];
+  Map<String, dynamic>? lastVariables;
+
+  _MockRandomSearchApiClient() : super(SecureStorageService());
+
+  @override
+  Future<Map<String, dynamic>> postGraphQL({
+    required String query,
+    Map<String, dynamic>? variables,
+  }) async {
+    lastVariables = variables == null ? null : Map<String, dynamic>.from(variables);
+    final page = variables?['page'] as int? ?? 1;
+    requestedPages.add(page);
+    return {
+      'Page': {
+        'pageInfo': {'currentPage': page, 'hasNextPage': true, 'lastPage': 50},
+        'media': [
+          {
+            'id': 20800,
+            'format': 'TV',
+            'episodes': 12,
+            'title': {'romaji': 'Yuuki Yuuna wa Yuusha de Aru'},
+          },
+        ],
+      },
     };
   }
 }

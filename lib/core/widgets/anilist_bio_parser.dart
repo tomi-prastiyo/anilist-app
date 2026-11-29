@@ -3,6 +3,8 @@
 /// inline videos (`webm(...)` / `<video>` / YouTube), horizontal `img` rows, spoilers, and hybrid inline Markdown.
 library;
 
+import '../utils/youtube_url_util.dart';
+
 enum BioAlign { left, center, right }
 
 sealed class BioBlock {
@@ -321,8 +323,7 @@ class AniListBioParser {
       RegExp(r'youtube\(([^\)]+)\)', caseSensitive: false),
       (m) {
         final v = m.group(1)!.trim();
-        final idMatch = RegExp(r'(?:v=|youtu\.be/|embed/)([A-Za-z0-9_-]{6,})').firstMatch(v);
-        final id = idMatch?.group(1) ?? v;
+        final id = YoutubeUrlUtil.extractVideoId(v) ?? v;
         return "<iframe src='https://www.youtube.com/embed/$id'></iframe>";
       },
     );
@@ -877,11 +878,9 @@ class AniListBioParser {
 
   static String _normalizeYoutubeUrl(String raw) {
     final trimmed = raw.trim();
+    final canonical = YoutubeUrlUtil.watchUrl(trimmed);
+    if (canonical != null) return canonical;
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      final embedMatch = RegExp(r'youtube\.com/embed/([A-Za-z0-9_-]{6,})').firstMatch(trimmed);
-      if (embedMatch != null) {
-        return 'https://www.youtube.com/watch?v=${embedMatch.group(1)}';
-      }
       return trimmed;
     }
     if (trimmed.startsWith('//')) return 'https:$trimmed';

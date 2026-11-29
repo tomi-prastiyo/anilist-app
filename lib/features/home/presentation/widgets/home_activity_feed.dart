@@ -10,6 +10,7 @@ import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../activity/data/activity_repository.dart';
 import '../../../activity/presentation/widgets/activity_actions.dart';
 import '../../../activity/presentation/widgets/activity_card.dart';
+import '../../../activity/presentation/widgets/activity_filter_toolbar.dart';
 import '../../../auth/presentation/auth_controller.dart';
 import '../../../profile/presentation/profile_screen.dart';
 
@@ -23,17 +24,21 @@ class HomeActivityFeed extends ConsumerStatefulWidget {
 class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
   // Default to Following when authenticated; Guest Mode is Global-only.
   bool _isFollowing = true;
+  String? _activityType; // null = All, 'MEDIA_LIST', 'TEXT'
   bool _isLoading = true;
   bool _isLoadingMore = false;
   int _currentPage = 1;
   bool _hasNextPage = true;
   List<Map<String, dynamic>> _activities = [];
   final Set<int> _togglingLikeIds = {};
+  final Set<int> _togglingSubIds = {};
+  int _lastSeenMutationRev = 0;
 
   @override
   void initState() {
     super.initState();
     _isFollowing = ref.read(authControllerProvider) is Authenticated;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
     loadActivities();
   }
 
@@ -55,6 +60,7 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
       final data = await repo.fetchActivities(
         page: page,
         isFollowing: effectiveFollowing,
+        activityType: _activityType,
         includeAdult: ref.read(adultContentProvider),
       );
       final pageInfo = data['pageInfo'] as Map<String, dynamic>?;
@@ -99,7 +105,10 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
       ref: ref,
       activityId: id,
       isMounted: () => mounted,
-      onOptimisticRemove: () => setState(() => _activities.removeAt(index)),
+      onOptimisticRemove: () {
+        _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider) + 1;
+        setState(() => _activities.removeAt(index));
+      },
       onRevert: () => setState(
         () => _activities.insert(index.clamp(0, _activities.length), activity),
       ),
@@ -123,9 +132,65 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
     );
   }
 
+  Future<void> _toggleSubscription(int index) async {
+    final activity = _activities[index];
+    await ActivityActions.toggleSubscription(
+      context: context,
+      ref: ref,
+      activity: activity,
+      inFlightIds: _togglingSubIds,
+      isMounted: () => mounted,
+      applyUpdate: (isSubscribed) {
+        setState(() {
+          activity['isSubscribed'] = isSubscribed;
+        });
+      },
+    );
+  }
+
+  Future<void> _openCreateStatus(Color accentColor) async {
+    final created = await ActivityActions.openComposer(
+      context: context,
+      ref: ref,
+      accentColor: accentColor,
+    );
+    if (created == null || !mounted) return;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
+    if (_activityType == null || _activityType == 'TEXT') {
+      setState(() {
+        _activities.insert(0, created);
+      });
+    } else {
+      setState(() => _activityType = 'TEXT');
+      loadActivities();
+    }
+  }
+
+  Future<void> _openEditStatus(int index, Color accentColor) async {
+    final activity = _activities[index];
+    final id = activity['id'] as int?;
+    if (id == null) return;
+    final updated = await ActivityActions.openComposer(
+      context: context,
+      ref: ref,
+      accentColor: accentColor,
+      initialActivityId: id,
+      initialText: activity['text'] as String? ?? '',
+    );
+    if (updated == null || !mounted) return;
+    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
+    setState(() {
+      _activities[index] = {
+        ...activity,
+        ...updated,
+      };
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final titleLang = ref.watch(titleLanguageProvider);
     final accentColor = context.isYuYuYu
         ? context.appAccent
         : (auth is Authenticated
@@ -148,6 +213,25 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
         }
       },
     );
+
+    ref.listen<({int id, bool isSubscribed})?>(
+      activitySubscriptionSyncProvider,
+      (_, next) {
+        if (next == null || !mounted) return;
+        final idx = _activities.indexWhere((a) => a['id'] == next.id);
+        if (idx != -1 && _activities[idx]['isSubscribed'] != next.isSubscribed) {
+          setState(() {
+            _activities[idx]['isSubscribed'] = next.isSubscribed;
+          });
+        }
+      },
+    );
+
+    ref.listen<int>(activityMutatedRevisionProvider, (_, next) {
+      if (!mounted || next == _lastSeenMutationRev) return;
+      _lastSeenMutationRev = next;
+      loadActivities();
+    });
 
     ref.listen<bool>(adultContentProvider, (_, _) {
       loadActivities();
@@ -237,6 +321,20 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
                   ),
                 ),
         ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
+          child: ActivityFilterToolbar(
+            selectedType: _activityType,
+            accentColor: accentColor,
+            canPost: isAuthenticated,
+            onSelectType: (nextType) {
+              setState(() => _activityType = nextType);
+              loadActivities();
+            },
+            onPostTap: () => _openCreateStatus(accentColor),
+          ),
+        ),
         const SizedBox(height: 10),
         if (_isLoading)
           const Padding(
@@ -250,14 +348,14 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: context.appSurface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: context.appBorder),
               ),
               alignment: Alignment.center,
               child: Text(
                 effectiveFollowing
-                    ? 'No activity from followed users yet.\nTry switching to Global above!'
-                    : 'No global activity found.',
+                    ? 'No activity from followed users for this filter.\nTry switching to All or Global!'
+                    : 'No global activity found for this filter.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Overpass',
@@ -276,12 +374,13 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
             separatorBuilder: (context, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
               final item = _activities[index];
+              final activityId = item['id'] as int?;
               final userId = (item['user'] as Map<String, dynamic>?)?['id'] as int?;
               return ActivityCard(
                 activity: item,
                 accentColor: accentColor,
                 currentViewerId: currentViewerId,
-                compact: true,
+                titleLanguage: titleLang,
                 onUserTap: () {
                   if (userId != null) {
                     Navigator.of(context).push(
@@ -301,7 +400,16 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
                     item['replyCount'] = (item['replyCount'] as int? ?? 0) + 1;
                   }),
                 ),
+                onSubscribeTap:
+                    isAuthenticated ? () => _toggleSubscription(index) : null,
+                onEditTap: () => _openEditStatus(index, accentColor),
                 onDeleteTap: () => _deleteActivity(index),
+                onCopyLinkTap: activityId != null
+                    ? () => ActivityActions.copyLink(context, activityId)
+                    : null,
+                onOpenWebTap: activityId != null
+                    ? () => ActivityActions.openInBrowser(activityId)
+                    : null,
               );
             },
           ),

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 
@@ -29,6 +30,7 @@ class SearchRepository {
         pageInfo {
           currentPage
           hasNextPage
+          lastPage
         }
         media(
           search: $search,
@@ -60,6 +62,8 @@ class SearchRepository {
           season
           startDate {
             year
+            month
+            day
           }
           bannerImage
           coverImage {
@@ -169,6 +173,66 @@ class SearchRepository {
       variables: vars,
     );
     return response['Page'] as Map<String, dynamic>? ?? {};
+  }
+
+  /// Fetches a randomized page across the full matching AniList catalog
+  /// (`lastPage` clamped to `1..200`) so Random Pick surfaces varied discoveries
+  /// instead of repeating only the top 20 results.
+  Future<({List<Map<String, dynamic>> media, int lastPage})> fetchRandomMediaBatch({
+    required String type, // ANIME or MANGA
+    List<String>? genreIn,
+    List<String>? genreNotIn,
+    List<String>? formatIn,
+    List<String>? statusIn,
+    int? seasonYear,
+    bool includeAdult = false,
+    int? knownLastPage,
+    int? seed,
+  }) async {
+    var maxPage = (knownLastPage ?? 0).clamp(0, 200);
+    Map<String, dynamic>? firstPageData;
+
+    if (maxPage <= 0) {
+      firstPageData = await searchMedia(
+        page: 1,
+        perPage: 25,
+        type: type,
+        genreIn: genreIn,
+        genreNotIn: genreNotIn,
+        formatIn: formatIn,
+        statusIn: statusIn,
+        seasonYear: seasonYear,
+        sortBy: 'POPULARITY_DESC',
+        includeAdult: includeAdult,
+      );
+      final rawLast = firstPageData['pageInfo']?['lastPage'] as int? ?? 1;
+      maxPage = rawLast.clamp(1, 200);
+    }
+
+    final rng = seed != null ? Random(seed) : Random();
+    final targetPage = maxPage > 1 ? 1 + rng.nextInt(maxPage) : 1;
+
+    final Map<String, dynamic> pageData;
+    if (targetPage == 1 && firstPageData != null) {
+      pageData = firstPageData;
+    } else {
+      pageData = await searchMedia(
+        page: targetPage,
+        perPage: 25,
+        type: type,
+        genreIn: genreIn,
+        genreNotIn: genreNotIn,
+        formatIn: formatIn,
+        statusIn: statusIn,
+        seasonYear: seasonYear,
+        sortBy: 'POPULARITY_DESC',
+        includeAdult: includeAdult,
+      );
+    }
+
+    final rawMedia = (pageData['media'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+    final items = rawMedia.where((m) => m['id'] != null).toList();
+    return (media: items, lastPage: maxPage);
   }
 
   Future<Map<String, dynamic>> searchCharacters({
