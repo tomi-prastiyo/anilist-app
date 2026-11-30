@@ -25,6 +25,8 @@ import 'package:anilist_app/core/widgets/anilist_bio_widget.dart';
 import 'package:anilist_app/features/activity/data/activity_repository.dart';
 import 'package:anilist_app/features/activity/presentation/activity_screen.dart';
 import 'package:anilist_app/features/activity/presentation/widgets/activity_card.dart';
+import 'package:anilist_app/features/anime_songs/data/anime_songs_repository.dart';
+import 'package:anilist_app/features/anime_songs/presentation/anime_songs_screen.dart';
 import 'package:anilist_app/features/auth/data/auth_repository.dart';
 import 'package:anilist_app/features/auth/domain/models/user_model.dart';
 import 'package:anilist_app/features/auth/presentation/auth_controller.dart';
@@ -3527,6 +3529,7 @@ void main() {
   });
 
   _registerWrappedSoundtrackTests();
+  _registerAnimeSongsTests();
 }
 
 class _StaticUnauthController extends AuthController {
@@ -4499,6 +4502,362 @@ void _registerWrappedSoundtrackTests() {
       await tester.tap(find.byTooltip('Pause soundtrack'));
       await tester.pump();
       expect(methodCalls.any((c) => c.method == 'pause'), isTrue);
+    });
+  });
+}
+
+class _StaticAuthController extends AuthController {
+  _StaticAuthController(super.repo) {
+    state = Authenticated(const UserModel(id: 123, name: 'Hero'));
+  }
+
+  @override
+  Future<void> checkAuth() async {
+    state = Authenticated(const UserModel(id: 123, name: 'Hero'));
+  }
+}
+
+class _FakeAnimeSongsRepository extends AnimeSongsRepository {
+  final List<AnimeSongItem> myListSongs;
+  final List<AnimeSongItem> trendingSongs;
+  final AnimeSongsSearchResult searchResult;
+  String? lastExploreQuery;
+
+  _FakeAnimeSongsRepository({
+    required this.myListSongs,
+    required this.trendingSongs,
+    required this.searchResult,
+  }) : super(ApiClient(SecureStorageService()));
+
+  @override
+  Future<MyListSongsPage> fetchMyListSongs({
+    required List<Map<String, dynamic>> rawMediaLists,
+    required String titleLanguage,
+    int limit = 30,
+    List<int> priorityAnilistIds = const [],
+  }) async {
+    return MyListSongsPage(
+      items: myListSongs,
+      loadedAnimeCount: myListSongs.map((e) => e.anilistId).whereType<int>().toSet().length,
+      totalAnimeCount: myListSongs.map((e) => e.anilistId).whereType<int>().toSet().length,
+    );
+  }
+
+  @override
+  Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
+    required String titleLanguage,
+  }) async {
+    return trendingSongs;
+  }
+
+  @override
+  Future<AnimeSongsSearchResult> searchExploreSongs({
+    required String query,
+    required String titleLanguage,
+    AnimeSongCategory category = AnimeSongCategory.all,
+  }) async {
+    lastExploreQuery = query;
+    final filtered = category == AnimeSongCategory.all
+        ? searchResult.items
+        : searchResult.items.where((e) => e.category == category).toList();
+    return AnimeSongsSearchResult(
+      items: filtered,
+      isRankedTimeFallback: searchResult.isRankedTimeFallback,
+    );
+  }
+}
+
+void _registerAnimeSongsTests() {
+  group('Anime Songs Hub Tests', () {
+    test('parseRawSongs classifies OP/ED/Insert, strips dubs, dedups, and matches query across anime/song/artist', () {
+      final parsed = AnimeSongsRepository.parseRawSongs([
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeENName': 'Frieren: Beyond Journey\'s End',
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Opening 1',
+          'songName': 'Yuusha',
+          'songArtist': 'YOASOBI',
+          'isDub': false,
+          'audio': 'acloki.mp3',
+          'HQ': 'ypdy3a.webm',
+        },
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeENName': 'Frieren: Beyond Journey\'s End',
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Opening 1',
+          'songName': 'Yuusha',
+          'songArtist': 'YOASOBI',
+          'isDub': false,
+          'audio': 'acloki.mp3',
+        },
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeENName': 'Frieren',
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Opening 1',
+          'songName': 'Yuusha (Dub)',
+          'songArtist': 'Dub Artist',
+          'isDub': true,
+          'audio': 'dub.mp3',
+        },
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeENName': 'Frieren: Beyond Journey\'s End',
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Ending 1',
+          'songName': 'Anytime Anywhere',
+          'songArtist': 'milet',
+          'isDub': false,
+          'audio': 'ed.mp3',
+        },
+        {
+          'linked_ids': {'anilist': 20517},
+          'animeJPName': 'Yuuki Yuuna wa Yuusha de Aru',
+          'songType': 'Insert Song',
+          'songName': 'Yuugao',
+          'songArtist': 'Emi Evans',
+          'isDub': false,
+          'MQ': 'yuugao.webm',
+        },
+      ], titleLanguage: 'ROMAJI');
+
+      expect(parsed.length, 3);
+      expect(parsed[0].category, AnimeSongCategory.opening);
+      expect(parsed[0].shortBadge, 'OP 1');
+      expect(parsed[0].animeTitle, 'Sousou no Frieren');
+      expect(parsed[0].matchesQuery('yoasobi'), isTrue);
+      expect(parsed[0].matchesQuery('frieren'), isTrue);
+      expect(parsed[0].matchesQuery('yuusha'), isTrue);
+      expect(parsed[1].category, AnimeSongCategory.ending);
+      expect(parsed[2].category, AnimeSongCategory.insert);
+      expect(parsed[2].hasAudio, isFalse);
+      expect(parsed[2].hasVideo, isTrue);
+
+      final edOnly = AnimeSongsRepository.parseRawSongs([
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Opening 1',
+          'songName': 'Yuusha',
+          'songArtist': 'YOASOBI',
+          'audio': 'acloki.mp3',
+        },
+        {
+          'linked_ids': {'anilist': 154587},
+          'animeJPName': 'Sousou no Frieren',
+          'songType': 'Ending 1',
+          'songName': 'Anytime Anywhere',
+          'songArtist': 'milet',
+          'audio': 'ed.mp3',
+        },
+      ], filterCategory: AnimeSongCategory.ending);
+      expect(edOnly.length, 1);
+      expect(edOnly.first.songName, 'Anytime Anywhere');
+    });
+
+    testWidgets('AnimeSongsScreen supports My List search/filters, Sticky Mini-Player auto-next, Explore ranked-time search & redirect menu', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final mediaRepo = _FakeShelfAnimeRepository();
+      final listController = MediaListController(mediaRepo, 123, 'ANIME');
+
+      const mySongs = [
+        AnimeSongItem(
+          trackId: 'songs:20517:OP 1:Hoshi to Hana:Sanshuu Chuugaku Yuusha-bu',
+          anilistId: 20517,
+          animeTitle: 'Yuuki Yuuna wa Yuusha de Aru',
+          animeJpName: 'Yuuki Yuuna wa Yuusha de Aru',
+          animeEnName: 'Yuki Yuna is a Hero',
+          listStatus: 'REPEATING',
+          songType: 'Opening 1',
+          shortBadge: 'OP 1',
+          category: AnimeSongCategory.opening,
+          songName: 'Hoshi to Hana',
+          artist: 'Sanshuu Chuugaku Yuusha-bu',
+          songLengthSeconds: 89,
+          audioUrls: ['https://eudist.animemusicquiz.com/op1.mp3'],
+          videoUrls: ['https://eudist.animemusicquiz.com/op1.webm'],
+        ),
+        AnimeSongItem(
+          trackId: 'songs:20517:ED 1:Aurora Days:Sanshuu Chuugaku Yuusha-bu',
+          anilistId: 20517,
+          animeTitle: 'Yuuki Yuuna wa Yuusha de Aru',
+          animeJpName: 'Yuuki Yuuna wa Yuusha de Aru',
+          animeEnName: 'Yuki Yuna is a Hero',
+          listStatus: 'REPEATING',
+          songType: 'Ending 1',
+          shortBadge: 'ED 1',
+          category: AnimeSongCategory.ending,
+          songName: 'Aurora Days',
+          artist: 'Sanshuu Chuugaku Yuusha-bu',
+          songLengthSeconds: 90,
+          audioUrls: ['https://eudist.animemusicquiz.com/ed1.mp3'],
+          videoUrls: [],
+        ),
+        AnimeSongItem(
+          trackId: 'songs:154587:OP 1:Yuusha:YOASOBI',
+          anilistId: 154587,
+          animeTitle: 'Sousou no Frieren',
+          animeJpName: 'Sousou no Frieren',
+          animeEnName: 'Frieren: Beyond Journey\'s End',
+          listStatus: 'CURRENT',
+          songType: 'Opening 1',
+          shortBadge: 'OP 1',
+          category: AnimeSongCategory.opening,
+          songName: 'Yuusha',
+          artist: 'YOASOBI',
+          songLengthSeconds: 89,
+          audioUrls: ['https://eudist.animemusicquiz.com/yuusha.mp3'],
+          videoUrls: ['https://eudist.animemusicquiz.com/yuusha.webm'],
+        ),
+      ];
+
+      const exploreSongs = [
+        AnimeSongItem(
+          trackId: 'songs:16498:OP 1:Guren no Yumiya:Linked Horizon',
+          anilistId: 16498,
+          animeTitle: 'Shingeki no Kyojin',
+          animeJpName: 'Shingeki no Kyojin',
+          animeEnName: 'Attack on Titan',
+          songType: 'Opening 1',
+          shortBadge: 'OP 1',
+          category: AnimeSongCategory.opening,
+          songName: 'Guren no Yumiya',
+          artist: 'Linked Horizon',
+          songLengthSeconds: 90,
+          audioUrls: ['https://eudist.animemusicquiz.com/guren.mp3'],
+          videoUrls: ['https://eudist.animemusicquiz.com/guren.webm'],
+        ),
+      ];
+
+      final fakeSongsRepo = _FakeAnimeSongsRepository(
+        myListSongs: mySongs,
+        trendingSongs: exploreSongs,
+        searchResult: const AnimeSongsSearchResult(
+          items: exploreSongs,
+          isRankedTimeFallback: true,
+        ),
+      );
+
+      final List<MethodCall> methodCalls = [];
+      const channel = MethodChannel('com.tomiprastiyo.mankai/theme_audio');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methodCalls.add(call);
+        if (call.method == 'play') {
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          ThemeAudioService.instance.state.value = ThemeAudioState(
+            trackId: args['trackId'] as String?,
+            status: ThemeAudioStatus.playing,
+          );
+        } else if (call.method == 'pause') {
+          final cur = ThemeAudioService.instance.state.value;
+          ThemeAudioService.instance.state.value = ThemeAudioState(
+            trackId: cur.trackId,
+            status: ThemeAudioStatus.paused,
+          );
+        } else if (call.method == 'stop') {
+          ThemeAudioService.instance.state.value = const ThemeAudioState();
+        }
+        return true;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        ThemeAudioService.instance.state.value = const ThemeAudioState();
+      });
+
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            animeListControllerProvider.overrideWith((ref) => listController),
+            animeSongsRepositoryProvider.overrideWithValue(fakeSongsRepo),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const AnimeSongsScreen(initialTab: 0),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+      expect(find.text('Aurora Days'), findsOneWidget);
+      expect(find.text('Yuusha'), findsOneWidget);
+
+      // Start playing all visible tracks -> sticky mini-player appears with 1/3
+      await tester.tap(find.text('Play All'));
+      await tester.pump();
+      expect(find.text('1/3'), findsOneWidget);
+
+      // Tap Next track -> 2/3
+      await tester.tap(find.byTooltip('Next track'));
+      await tester.pump();
+      expect(find.text('2/3'), findsOneWidget);
+
+      // Simulate native track completed -> auto-advance to 3/3
+      const codec = StandardMethodCodec();
+      await messenger.handlePlatformMessage(
+        channel.name,
+        codec.encodeMethodCall(
+          MethodCall('onStateChanged', {
+            'trackId': mySongs[1].trackId,
+            'status': 'completed',
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('3/3'), findsOneWidget);
+
+      // Pause mini-player
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pump();
+      expect(methodCalls.any((c) => c.method == 'pause'), isTrue);
+
+      // Filter My List by ED category & search text
+      await tester.tap(find.text('ED'));
+      await tester.pump();
+      expect(find.text('Aurora Days'), findsOneWidget);
+      expect(find.text('Hoshi to Hana'), findsNothing);
+
+      // Reset category filter to All, then switch to Explore tab and search
+      await tester.tap(find.text('All'));
+      await tester.pump();
+      await tester.tap(find.text('Explore'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Guren no Yumiya'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Attack on Titan');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+
+      expect(fakeSongsRepo.lastExploreQuery, 'Attack on Titan');
+      expect(find.text('AMQ ranked time active — searching by anime title'), findsOneWidget);
+
+      // Open redirect/options menu and check options
+      await tester.tap(find.byTooltip('Open link & options').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Open Audio Link'), findsOneWidget);
+      expect(find.text('Open Video Link'), findsOneWidget);
+      expect(find.text('Open Anime Detail'), findsOneWidget);
+      expect(find.text('Copy Track Info'), findsOneWidget);
     });
   });
 }

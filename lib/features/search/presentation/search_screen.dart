@@ -15,6 +15,7 @@ import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
+import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../character_staff/presentation/character_detail_screen.dart';
 import '../../character_staff/presentation/staff_detail_screen.dart';
 import '../../home/presentation/airing_schedule_screen.dart';
@@ -696,6 +697,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     ),
                   ),
                 ],
+                const SizedBox(width: 8),
+                _buildExploreChip(
+                  icon: Icons.music_note_rounded,
+                  label: 'Anime Songs',
+                  color: const Color(0xFF00B4D8),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AnimeSongsScreen(initialTab: 1)),
+                  ),
+                ),
               ],
             ),
           ),

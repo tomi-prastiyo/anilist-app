@@ -9,6 +9,7 @@ import '../../../shared/image/app_avatar.dart';
 import '../../../shared/widgets/mankai_logo_emblem.dart';
 import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/presentation/media_list_controller.dart';
 import '../../notifications/presentation/notification_read_controller.dart';
@@ -173,6 +174,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       accentColor: isYuYuYu ? YuYuYuAssets.shinjuGold : AppColors.brandBlue,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const SeasonalScreen()),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _QuickExplorePill(
+                      icon: Icons.music_note_rounded,
+                      label: 'Anime Songs',
+                      accentColor: const Color(0xFF00B4D8),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => AnimeSongsScreen(initialTab: user != null ? 0 : 1),
+                        ),
                       ),
                     ),
                     if (user == null) ...[
