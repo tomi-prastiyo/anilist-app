@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +7,11 @@ import '../../../core/settings/content_settings_provider.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../media_detail/data/theme_audio_service.dart';
 import '../data/wrapped_export_service.dart';
 import '../data/wrapped_models.dart';
 import '../data/wrapped_repository.dart';
+import '../data/wrapped_soundtrack_service.dart';
 import 'widgets/wrapped_bento_poster.dart';
 import 'widgets/wrapped_charts.dart';
 
@@ -30,7 +33,8 @@ class WrappedScreen extends ConsumerStatefulWidget {
   ConsumerState<WrappedScreen> createState() => _WrappedScreenState();
 }
 
-class _WrappedScreenState extends ConsumerState<WrappedScreen> {
+class _WrappedScreenState extends ConsumerState<WrappedScreen>
+    with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   final GlobalKey _posterBoundaryKey = GlobalKey();
   final List<GlobalKey> _slideBoundaryKeys = List.generate(9, (_) => GlobalKey());
@@ -61,14 +65,53 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
 
+  List<WrappedSoundtrackTrack> _playlist = const [];
+  int _currentTrackIndex = 0;
+  bool _userPausedSoundtrack = false;
+  bool _pausedByLifecycle = false;
+  int _soundtrackRequestId = 0;
+  String? _lastSoundtrackKey;
+  int _consecutiveAudioErrors = 0;
+  StreamSubscription<String>? _trackCompletedSub;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _trackCompletedSub =
+        ThemeAudioService.instance.onTrackCompleted.listen(_handleTrackCompleted);
+    ThemeAudioService.instance.state.addListener(_handleAudioStateChanged);
     _loadData();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final audio = ThemeAudioService.instance;
+    final currentTrack = _currentTrack;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      if (currentTrack != null &&
+          audio.state.value.trackId == currentTrack.trackId &&
+          audio.state.value.status == ThemeAudioStatus.playing) {
+        _pausedByLifecycle = true;
+        audio.pause();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_pausedByLifecycle && !_userPausedSoundtrack && _playlist.isNotEmpty) {
+        _pausedByLifecycle = false;
+        audio.resume(fadeInMs: 500);
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _trackCompletedSub?.cancel();
+    ThemeAudioService.instance.state.removeListener(_handleAudioStateChanged);
+    _soundtrackRequestId++;
+    ThemeAudioService.instance.stop();
     _pageController.dispose();
     super.dispose();
   }
@@ -102,6 +145,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         _summary = summary;
         _isLoading = false;
       });
+      unawaited(_loadSoundtrackForSummary(summary));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -116,10 +160,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     final raw = _rawData;
     if (raw == null) return;
     HapticFeedback.selectionClick();
+    final initialSummary = WrappedCalculator.compute(raw, year: year);
     setState(() {
       _selectedYear = year;
-      _summary = WrappedCalculator.compute(raw, year: year);
+      _summary = initialSummary;
     });
+    unawaited(_loadSoundtrackForSummary(initialSummary));
 
     final repo = ref.read(wrappedRepositoryProvider);
     if (year == null) {
@@ -139,12 +185,14 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             },
           );
           if (!mounted || _selectedYear != null) return;
+          final updatedSummary = WrappedCalculator.compute(updated, year: null);
           setState(() {
             _rawData = updated;
-            _summary = WrappedCalculator.compute(updated, year: null);
+            _summary = updatedSummary;
             _isLoadingYearActivity = false;
             _activityLoadStatus = null;
           });
+          unawaited(_loadSoundtrackForSummary(updatedSummary));
         } catch (_) {
           if (mounted && _selectedYear == null) {
             setState(() {
@@ -176,12 +224,14 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           },
         );
         if (!mounted || _selectedYear != year) return;
+        final updatedSummary = WrappedCalculator.compute(updated, year: year);
         setState(() {
           _rawData = updated;
-          _summary = WrappedCalculator.compute(updated, year: year);
+          _summary = updatedSummary;
           _isLoadingYearActivity = false;
           _activityLoadStatus = null;
         });
+        unawaited(_loadSoundtrackForSummary(updatedSummary));
       } catch (_) {
         if (mounted && _selectedYear == year) {
           setState(() {
@@ -189,6 +239,146 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             _activityLoadStatus = null;
           });
         }
+      }
+    }
+  }
+
+  WrappedSoundtrackTrack? get _currentTrack {
+    if (_playlist.isEmpty) return null;
+    final idx = _currentTrackIndex.clamp(0, _playlist.length - 1);
+    return _playlist[idx];
+  }
+
+  String _buildSoundtrackKey(WrappedSummary summary) {
+    final newIds = summary.topNewAnime.take(5).map((e) => e.mediaId).join(',');
+    final topIds = summary.topAnime.take(5).map((e) => e.mediaId).join(',');
+    return '${summary.year ?? 'all'}|$newIds|$topIds';
+  }
+
+  Future<void> _loadSoundtrackForSummary(WrappedSummary summary) async {
+    final key = _buildSoundtrackKey(summary);
+    if (key == _lastSoundtrackKey) return;
+    _lastSoundtrackKey = key;
+
+    final reqId = ++_soundtrackRequestId;
+    _consecutiveAudioErrors = 0;
+    _pausedByLifecycle = false;
+
+    final prevActiveId = ThemeAudioService.instance.state.value.trackId;
+    if (prevActiveId != null && prevActiveId.startsWith('wrapped:')) {
+      await ThemeAudioService.instance.stop();
+    }
+    if (!mounted || reqId != _soundtrackRequestId) return;
+
+    if (_playlist.isNotEmpty) {
+      setState(() {
+        _playlist = const [];
+        _currentTrackIndex = 0;
+      });
+    }
+
+    final tracks = await ref.read(wrappedSoundtrackServiceProvider).fetchPlaylist(
+          summary,
+          titleLanguage: ref.read(titleLanguageProvider),
+        );
+    if (!mounted || reqId != _soundtrackRequestId) return;
+
+    setState(() {
+      _playlist = tracks;
+      _currentTrackIndex = 0;
+    });
+
+    if (tracks.isNotEmpty && !_userPausedSoundtrack) {
+      await _playTrackAt(0, fadeInMs: 1600);
+    }
+  }
+
+  Future<void> _playTrackAt(int index, {int fadeInMs = 1500}) async {
+    if (_playlist.isEmpty) return;
+    final safeIdx = index % _playlist.length;
+    final track = _playlist[safeIdx];
+    setState(() {
+      _currentTrackIndex = safeIdx;
+      _userPausedSoundtrack = false;
+      _pausedByLifecycle = false;
+    });
+    await ThemeAudioService.instance.play(
+      track.trackId,
+      track.audioUrls,
+      fadeInMs: fadeInMs,
+      volume: 0.65,
+    );
+  }
+
+  Future<void> _toggleSoundtrackPlayPause() async {
+    final track = _currentTrack;
+    if (track == null) return;
+    HapticFeedback.lightImpact();
+
+    final audioState = ThemeAudioService.instance.state.value;
+    if (audioState.trackId == track.trackId) {
+      if (audioState.status == ThemeAudioStatus.playing) {
+        setState(() {
+          _userPausedSoundtrack = true;
+          _pausedByLifecycle = false;
+        });
+        await ThemeAudioService.instance.pause();
+        return;
+      }
+      if (audioState.status == ThemeAudioStatus.loading) {
+        setState(() {
+          _userPausedSoundtrack = true;
+          _pausedByLifecycle = false;
+        });
+        await ThemeAudioService.instance.stop();
+        return;
+      }
+      if (audioState.status == ThemeAudioStatus.paused) {
+        setState(() {
+          _userPausedSoundtrack = false;
+          _pausedByLifecycle = false;
+        });
+        await ThemeAudioService.instance.resume(fadeInMs: 500);
+        return;
+      }
+    }
+
+    _consecutiveAudioErrors = 0;
+    await _playTrackAt(_currentTrackIndex, fadeInMs: 1200);
+  }
+
+  Future<void> _playNextTrack() async {
+    if (_playlist.isEmpty) return;
+    HapticFeedback.selectionClick();
+    _consecutiveAudioErrors = 0;
+    final nextIndex = (_currentTrackIndex + 1) % _playlist.length;
+    await _playTrackAt(nextIndex, fadeInMs: 1200);
+  }
+
+  void _handleTrackCompleted(String completedId) {
+    if (!mounted || _userPausedSoundtrack || _playlist.isEmpty) return;
+    final current = _currentTrack;
+    if (current == null || current.trackId != completedId) return;
+    _consecutiveAudioErrors = 0;
+    final nextIndex = (_currentTrackIndex + 1) % _playlist.length;
+    unawaited(_playTrackAt(nextIndex, fadeInMs: 1200));
+  }
+
+  void _handleAudioStateChanged() {
+    if (!mounted || _playlist.isEmpty) return;
+    final current = _currentTrack;
+    if (current == null) return;
+    final audioState = ThemeAudioService.instance.state.value;
+    if (audioState.trackId != current.trackId) return;
+    if (audioState.status == ThemeAudioStatus.playing) {
+      _consecutiveAudioErrors = 0;
+      return;
+    }
+    if (audioState.status == ThemeAudioStatus.error && !_userPausedSoundtrack) {
+      _consecutiveAudioErrors++;
+      if (_consecutiveAudioErrors < _playlist.length) {
+        final nextIndex = (_currentTrackIndex + 1) % _playlist.length;
+        unawaited(_playTrackAt(nextIndex, fadeInMs: 1200));
       }
     }
   }
@@ -769,7 +959,438 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           ),
         ),
         const SizedBox(height: 6),
+        _buildSoundtrackBar(summary, hero),
       ],
+    );
+  }
+
+  Widget _buildSoundtrackBar(WrappedSummary summary, YuYuYuHeroine hero) {
+    final track = _currentTrack;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      child: track == null
+          ? const SizedBox.shrink()
+          : ValueListenableBuilder<ThemeAudioState>(
+              valueListenable: ThemeAudioService.instance.state,
+              builder: (context, audioState, _) {
+                final isCurrent = audioState.trackId == track.trackId;
+                final isLoading = isCurrent && audioState.status == ThemeAudioStatus.loading;
+                final isPlaying = isCurrent && audioState.status == ThemeAudioStatus.playing;
+                final badgeColor =
+                    track.isOpening ? const Color(0xFF00B4D8) : const Color(0xFFE040FB);
+                final safeIdx = _currentTrackIndex.clamp(0, _playlist.length - 1);
+
+                return Container(
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: YuYuYuAssets.twilightCard.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isPlaying
+                          ? hero.accentColor.withValues(alpha: 0.65)
+                          : Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _toggleSoundtrackPlayPause,
+                        tooltip: (isPlaying || isLoading)
+                            ? 'Pause soundtrack'
+                            : 'Play soundtrack',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        icon: isLoading
+                            ? SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: hero.accentColor,
+                                ),
+                              )
+                            : Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: hero.accentColor.withValues(
+                                    alpha: isPlaying ? 0.24 : 0.14,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: 18,
+                                  color: hero.accentColor,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _showPlaylistSheet(summary, hero),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeColor.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(
+                                        color: badgeColor.withValues(alpha: 0.5),
+                                        width: 0.7,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      track.shortBadge,
+                                      style: TextStyle(
+                                        fontFamily: 'Overpass',
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                        color: badgeColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      track.songName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Overpass',
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${track.artist} · ${track.animeTitle}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Overpass',
+                                  fontSize: 9.8,
+                                  fontWeight: FontWeight.w600,
+                                  color: YuYuYuAssets.blossomTextSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => _showPlaylistSheet(summary, hero),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.queue_music_rounded,
+                                size: 12,
+                                color: Colors.white70,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                '${safeIdx + 1}/${_playlist.length}',
+                                style: const TextStyle(
+                                  fontFamily: 'Overpass',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _playlist.length > 1 ? _playNextTrack : null,
+                        tooltip: 'Next track',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        icon: Icon(
+                          Icons.skip_next_rounded,
+                          size: 20,
+                          color: _playlist.length > 1
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.3),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  void _showPlaylistSheet(WrappedSummary summary, YuYuYuHeroine hero) {
+    if (_playlist.isEmpty) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: YuYuYuAssets.twilightSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: ValueListenableBuilder<ThemeAudioState>(
+            valueListenable: ThemeAudioService.instance.state,
+            builder: (ctx, audioState, _) {
+              final subtitle = summary.year == null
+                  ? 'All-Time Top Anime Themes (AniSongDB)'
+                  : '${summary.periodLabel} New Anime OP/ED · Top Anime Fallback';
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.music_note_rounded, color: hero.accentColor, size: 20),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Wrapped Soundtrack',
+                            style: TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${_playlist.length} tracks',
+                          style: const TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: YuYuYuAssets.blossomTextSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11.5,
+                        color: YuYuYuAssets.blossomTextSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(ctx).height * 0.48,
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: _playlist.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final item = _playlist[idx];
+                          final isSelected = idx == _currentTrackIndex;
+                          final isPlaying = isSelected &&
+                              audioState.trackId == item.trackId &&
+                              audioState.status == ThemeAudioStatus.playing;
+                          final isLoading = isSelected &&
+                              audioState.trackId == item.trackId &&
+                              audioState.status == ThemeAudioStatus.loading;
+                          final badgeColor = item.isOpening
+                              ? const Color(0xFF00B4D8)
+                              : const Color(0xFFE040FB);
+                          final sourceColor = item.fromNewAnime
+                              ? YuYuYuAssets.shinjuGold
+                              : hero.accentColor;
+
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _consecutiveAudioErrors = 0;
+                              _playTrackAt(idx, fadeInMs: 1200);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? hero.accentColor.withValues(alpha: 0.14)
+                                    : YuYuYuAssets.twilightCard,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? hero.accentColor.withValues(alpha: 0.7)
+                                      : Colors.white.withValues(alpha: 0.1),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  AppNetworkImage(
+                                    imageUrl: item.coverUrl,
+                                    width: 38,
+                                    height: 52,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 1.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: badgeColor.withValues(alpha: 0.2),
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: Text(
+                                                item.shortBadge,
+                                                style: TextStyle(
+                                                  fontFamily: 'Overpass',
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: badgeColor,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 1.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: sourceColor.withValues(alpha: 0.18),
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: Text(
+                                                item.fromNewAnime ? 'NEW' : 'TOP',
+                                                style: TextStyle(
+                                                  fontFamily: 'Overpass',
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: sourceColor,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                item.songName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Overpass',
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          item.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: 'Overpass',
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: YuYuYuAssets.blossomTextSecondary,
+                                          ),
+                                        ),
+                                        Text(
+                                          item.animeTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: 'Overpass',
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: hero.accentColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (isLoading)
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: hero.accentColor,
+                                      ),
+                                    )
+                                  else
+                                    Icon(
+                                      isPlaying
+                                          ? Icons.graphic_eq_rounded
+                                          : Icons.play_circle_outline_rounded,
+                                      color: isSelected
+                                          ? hero.accentColor
+                                          : Colors.white54,
+                                      size: 22,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

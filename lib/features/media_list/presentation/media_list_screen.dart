@@ -15,6 +15,7 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
+import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../search/presentation/search_screen.dart';
@@ -532,13 +533,30 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           ],
         ),
         actions: [
+          if (isAnime && !isForeignList)
+            IconButton(
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(36, 40),
+                padding: EdgeInsets.zero,
+              ),
+              constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.music_note_rounded, size: 20),
+              tooltip: 'Anime Songs',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AnimeSongsScreen(initialTab: 0)),
+                );
+              },
+            ),
           IconButton(
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(40, 40),
+              minimumSize: const Size(36, 40),
               padding: EdgeInsets.zero,
             ),
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
             padding: EdgeInsets.zero,
             icon: Icon(_isSearchVisible ? Icons.search_off_rounded : Icons.search_rounded, size: 20),
             tooltip: 'Search list',
@@ -556,10 +574,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           IconButton(
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(40, 40),
+              minimumSize: const Size(36, 40),
               padding: EdgeInsets.zero,
             ),
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.casino_rounded, size: 20),
             tooltip: 'Random Pick',
@@ -587,10 +605,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           IconButton(
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(40, 40),
+              minimumSize: const Size(36, 40),
               padding: EdgeInsets.zero,
             ),
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.sort_rounded, size: 20),
             tooltip: 'Sort by',
@@ -599,10 +617,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           IconButton(
             style: IconButton.styleFrom(
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(40, 40),
+              minimumSize: const Size(36, 40),
               padding: EdgeInsets.zero,
             ),
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
             padding: EdgeInsets.zero,
             icon: Icon(_getLayoutIcon(), size: 20),
             tooltip: 'Switch layout',

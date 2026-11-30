@@ -9,6 +9,7 @@ class SearchFilterData {
   final List<String> formats;
   final List<String> statuses;
   final int? seasonYear;
+  final String? season;
   final String sortBy;
 
   SearchFilterData({
@@ -16,20 +17,44 @@ class SearchFilterData {
     List<String>? formats,
     List<String>? statuses,
     this.seasonYear,
+    this.season,
     this.sortBy = 'POPULARITY_DESC',
   })  : genres = genres ?? {},
         formats = formats ?? [],
         statuses = statuses ?? [];
 
-  int get activeFilterCount {
+  SearchFilterData copyWith({
+    Map<String, GenreFilterState>? genres,
+    List<String>? formats,
+    List<String>? statuses,
+    int? seasonYear,
+    bool clearSeasonYear = false,
+    String? season,
+    bool clearSeason = false,
+    String? sortBy,
+  }) {
+    return SearchFilterData(
+      genres: genres ?? this.genres,
+      formats: formats ?? this.formats,
+      statuses: statuses ?? this.statuses,
+      seasonYear: clearSeasonYear ? null : (seasonYear ?? this.seasonYear),
+      season: clearSeason ? null : (season ?? this.season),
+      sortBy: sortBy ?? this.sortBy,
+    );
+  }
+
+  int activeFilterCountFor({required bool isAnime}) {
     int count = 0;
     count += genres.values.where((s) => s != GenreFilterState.neutral).length;
     count += formats.length;
     count += statuses.length;
-    if (seasonYear != null) count++;
+    if (isAnime && seasonYear != null) count++;
+    if (isAnime && season != null && season!.isNotEmpty) count++;
     if (sortBy != 'POPULARITY_DESC') count++;
     return count;
   }
+
+  int get activeFilterCount => activeFilterCountFor(isAnime: true);
 
   List<String> get includedGenres => genres.entries
       .where((e) => e.value == GenreFilterState.included)
@@ -46,12 +71,14 @@ class SearchFilterBottomSheet extends StatefulWidget {
   final SearchFilterData initialFilter;
   final Function(SearchFilterData filter) onApply;
   final bool includeAdult;
+  final bool isAnime;
 
   const SearchFilterBottomSheet({
     super.key,
     required this.initialFilter,
     required this.onApply,
     this.includeAdult = false,
+    this.isAnime = true,
   });
 
   @override
@@ -63,6 +90,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   late List<String> _formats;
   late List<String> _statuses;
   int? _seasonYear;
+  String? _season;
   late String _sortBy;
 
   static const List<String> _baseGenres = [
@@ -101,6 +129,22 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
     'TITLE_ROMAJI': 'Title (A-Z)',
   };
 
+  static const List<(String, String)> _seasonOptions = [
+    ('WINTER', 'Winter'),
+    ('SPRING', 'Spring'),
+    ('SUMMER', 'Summer'),
+    ('FALL', 'Fall'),
+  ];
+
+  List<int> get _yearOptions {
+    final maxYear = DateTime.now().year + 1;
+    final years = [for (int y = maxYear; y >= 1940; y--) y];
+    if (_seasonYear != null && !years.contains(_seasonYear)) {
+      years.add(_seasonYear!);
+    }
+    return years;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +152,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
     _formats = List.from(widget.initialFilter.formats);
     _statuses = List.from(widget.initialFilter.statuses);
     _seasonYear = widget.initialFilter.seasonYear;
+    _season = widget.initialFilter.season;
     _sortBy = widget.initialFilter.sortBy;
   }
 
@@ -130,6 +175,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
       _formats.clear();
       _statuses.clear();
       _seasonYear = null;
+      _season = null;
       _sortBy = 'POPULARITY_DESC';
     });
   }
@@ -138,13 +184,15 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
   Widget build(BuildContext context) {
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
         color: context.appSurface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.r24)),
       ),
-      child: Column(
-        children: [
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
           // Drag Handle
           Container(
             width: 40,
@@ -198,7 +246,68 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                 ),
                 const SizedBox(height: 20),
 
-                // 2. Genres with 3-state chips (Neutral, Include, Exclude)
+                // 2. Year & Season (Anime only)
+                if (widget.isAnime) ...[
+                  Text('Year & Season', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.appTextSecondary)),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: context.appCard,
+                      borderRadius: AppSpacing.borderRadius8,
+                      border: Border.all(color: context.appBorder),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int?>(
+                        value: _seasonYear,
+                        dropdownColor: context.appSurface,
+                        isExpanded: true,
+                        hint: const Text('Any Year', style: TextStyle(fontSize: 13)),
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('Any Year', style: TextStyle(fontSize: 13)),
+                          ),
+                          ..._yearOptions.map((y) {
+                            return DropdownMenuItem<int?>(
+                              value: y,
+                              child: Text('$y', style: const TextStyle(fontSize: 13)),
+                            );
+                          }),
+                        ],
+                        onChanged: (val) => setState(() => _seasonYear = val),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _seasonOptions.map((entry) {
+                      final code = entry.$1;
+                      final label = entry.$2;
+                      final isSelected = _season == code;
+                      final accent = context.appAccent;
+                      final fg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+                      return ChoiceChip(
+                        label: Text(label),
+                        selected: isSelected,
+                        selectedColor: accent,
+                        labelStyle: TextStyle(
+                          color: isSelected ? fg : context.appTextSecondary,
+                          fontSize: 12,
+                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                        onSelected: (selected) {
+                          setState(() => _season = selected ? code : null);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+
+                // 3. Genres with 3-state chips (Neutral, Include, Exclude)
                 Row(
                   children: [
                     Text('Genres', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.appTextSecondary)),
@@ -340,6 +449,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                     formats: _formats,
                     statuses: _statuses,
                     seasonYear: _seasonYear,
+                    season: _season,
                     sortBy: _sortBy,
                   ),
                 );
@@ -357,6 +467,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
           ),
         ],
       ),
+    ),
     );
   }
 }
