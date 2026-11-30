@@ -24,9 +24,12 @@ class WrappedMediaEntry {
   final DateTime? startedAt;
   final DateTime? completedAt;
   final DateTime? updatedAt;
+  final bool startedMonthKnown;
+  final bool completedMonthKnown;
   final List<String> genres;
   final List<String> tags;
   final List<String> studios;
+  final List<int> relatedMediaIds;
 
   const WrappedMediaEntry({
     required this.mediaId,
@@ -50,9 +53,12 @@ class WrappedMediaEntry {
     this.startedAt,
     this.completedAt,
     this.updatedAt,
+    this.startedMonthKnown = true,
+    this.completedMonthKnown = true,
     required this.genres,
     required this.tags,
     required this.studios,
+    this.relatedMediaIds = const [],
   });
 
   String preferredTitle(String lang) {
@@ -63,11 +69,13 @@ class WrappedMediaEntry {
     if (l == 'NATIVE' && titleNative != null && titleNative!.trim().isNotEmpty) {
       return titleNative!.trim();
     }
-    return titleRomaji.isNotEmpty ? titleRomaji : (titleEnglish ?? titleNative ?? 'Untitled');
+    return titleRomaji.isNotEmpty
+        ? titleRomaji
+        : (titleEnglish ?? titleNative ?? 'Untitled');
   }
 
-  /// Primary timestamp used to attribute completion or activity to a calendar year.
-  DateTime? get effectiveDate => completedAt ?? updatedAt ?? startedAt;
+  /// Primary timestamp used to attribute completion or activity chronologically.
+  DateTime? get effectiveDate => completedAt ?? startedAt ?? updatedAt;
 }
 
 class WrappedActivitySample {
@@ -76,6 +84,11 @@ class WrappedActivitySample {
   final DateTime createdAt;
   final int replyCount;
   final List<String> likedByNames;
+  final String? status;
+  final String? progressText;
+  final int? mediaId;
+  final String? mediaType; // 'ANIME' or 'MANGA'
+  final int? mediaDuration;
 
   const WrappedActivitySample({
     required this.id,
@@ -83,12 +96,20 @@ class WrappedActivitySample {
     required this.createdAt,
     required this.replyCount,
     required this.likedByNames,
+    this.status,
+    this.progressText,
+    this.mediaId,
+    this.mediaType,
+    this.mediaDuration,
   });
 }
 
 class WrappedRawData {
   final int userId;
   final String userName;
+  final DateTime? userCreatedAt;
+  final List<int> favouriteAnimeIds;
+  final List<int> favouriteMangaIds;
   final String? avatarUrl;
   final String? bannerUrl;
   final String scoreFormat;
@@ -99,6 +120,9 @@ class WrappedRawData {
   const WrappedRawData({
     required this.userId,
     required this.userName,
+    this.userCreatedAt,
+    this.favouriteAnimeIds = const [],
+    this.favouriteMangaIds = const [],
     this.avatarUrl,
     this.bannerUrl,
     required this.scoreFormat,
@@ -195,12 +219,17 @@ class WrappedSummary {
   final int messagesReceivedCount;
   final int listActivityCount;
   final String biggestFanName;
+  final int biggestFanLikes;
   final String sociabilityLabel;
   final String purificationLabel;
 
   // Collections & picks
   final List<WrappedMediaEntry> topAnime;
+  final List<WrappedMediaEntry> topNewAnime;
+  final List<WrappedMediaEntry> topRewatchAnime;
   final List<WrappedMediaEntry> topManga;
+  final List<WrappedMediaEntry> topNewManga;
+  final List<WrappedMediaEntry> topRereadManga;
   final WrappedMediaEntry? firstCompleted;
   final WrappedMediaEntry? lastCompleted;
   final WrappedHotTake? hottestTake;
@@ -269,10 +298,15 @@ class WrappedSummary {
     required this.messagesReceivedCount,
     required this.listActivityCount,
     required this.biggestFanName,
+    this.biggestFanLikes = 0,
     required this.sociabilityLabel,
     required this.purificationLabel,
     required this.topAnime,
+    this.topNewAnime = const [],
+    this.topRewatchAnime = const [],
     required this.topManga,
+    this.topNewManga = const [],
+    this.topRereadManga = const [],
     this.firstCompleted,
     this.lastCompleted,
     this.hottestTake,
@@ -300,6 +334,48 @@ class WrappedSummary {
 
   String get periodLabel => year?.toString() ?? 'All-Time';
   String get prevPeriodLabel => year != null ? '${year! - 1}' : 'Avg';
+}
+
+class _PeriodEval {
+  final List<WrappedMediaEntry> animeEntries;
+  final List<WrappedMediaEntry> mangaEntries;
+  final List<WrappedMediaEntry> animeCompletedEntries;
+  final List<WrappedMediaEntry> mangaCompletedEntries;
+  final int animeCompletedCount;
+  final int mangaCompletedCount;
+  final int episodesWatched;
+  final int chaptersRead;
+  final int animeRewatches;
+  final int mangaRereads;
+  final int totalMinutes;
+  final Map<int, DateTime> activityCompletedDates;
+  final Set<int> droppedMediaIds;
+  final Set<int> pausedMediaIds;
+  final Set<int> activeMediaIds;
+  final Set<int> firstWatchedMediaIds;
+  final Set<int> rewatchedMediaIds;
+  final Map<int, int> rewatchesInYearByMedia;
+
+  const _PeriodEval({
+    required this.animeEntries,
+    required this.mangaEntries,
+    required this.animeCompletedEntries,
+    required this.mangaCompletedEntries,
+    required this.animeCompletedCount,
+    required this.mangaCompletedCount,
+    required this.episodesWatched,
+    required this.chaptersRead,
+    required this.animeRewatches,
+    required this.mangaRereads,
+    required this.totalMinutes,
+    required this.activityCompletedDates,
+    this.droppedMediaIds = const {},
+    this.pausedMediaIds = const {},
+    this.activeMediaIds = const {},
+    this.firstWatchedMediaIds = const {},
+    this.rewatchedMediaIds = const {},
+    this.rewatchesInYearByMedia = const {},
+  });
 }
 
 class WrappedCalculator {
@@ -353,27 +429,109 @@ class WrappedCalculator {
     }
   }
 
-  static DateTime? parseFuzzyDate(Map<String, dynamic>? fuzzy) {
-    if (fuzzy == null) return null;
+  /// Parses an AniList FuzzyDate map clamping days to the true end-of-month
+  /// (supporting 30/31-day months and Feb 29 leap years) and reports whether
+  /// the month was explicitly provided.
+  static (DateTime?, bool) parseFuzzyDateWithPrecision(Map<String, dynamic>? fuzzy) {
+    if (fuzzy == null) return (null, false);
     final y = fuzzy['year'] as int?;
-    if (y == null || y <= 0) return null;
-    final m = (fuzzy['month'] as int?) ?? 1;
-    final d = (fuzzy['day'] as int?) ?? 1;
-    return DateTime(y, m.clamp(1, 12), d.clamp(1, 28));
+    if (y == null || y <= 0) return (null, false);
+    final rawMonth = fuzzy['month'] as int?;
+    final hasMonth = rawMonth != null && rawMonth >= 1 && rawMonth <= 12;
+    final m = hasMonth ? rawMonth : 1;
+    final maxDay = DateTime(y, m + 1, 0).day;
+    final d = ((fuzzy['day'] as int?) ?? 1).clamp(1, maxDay);
+    return (DateTime(y, m, d), hasMonth);
+  }
+
+  static DateTime? parseFuzzyDate(Map<String, dynamic>? fuzzy) =>
+      parseFuzzyDateWithPrecision(fuzzy).$1;
+
+  /// Parses `(delta, endNum)` from AniList `ListActivity` progress strings such as
+  /// `"1 - 12"`, `"5 - 7"`, or `"7"`. Returns `(0, null)` for planning or empty text.
+  static (int, int?) parseActivityRange(String? status, String? progressText) {
+    final st = (status ?? '').toLowerCase();
+    if (st.contains('plans to')) return (0, null);
+    if (progressText == null || progressText.trim().isEmpty) return (0, null);
+
+    final trimmed = progressText.trim();
+    final rangeMatch = RegExp(r'(\d+)\s*[-–]\s*(\d+)').firstMatch(trimmed);
+    if (rangeMatch != null) {
+      final start = int.parse(rangeMatch.group(1)!);
+      final end = int.parse(rangeMatch.group(2)!);
+      if (end >= start) {
+        return ((end - start + 1).clamp(1, 5000), end);
+      }
+      return (1, end);
+    }
+
+    final singleMatch = RegExp(r'(\d+)').firstMatch(trimmed);
+    if (singleMatch != null) {
+      final single = int.parse(singleMatch.group(1)!);
+      return (1, single);
+    }
+    return (0, null);
+  }
+
+  /// Parses episode/chapter progress deltas from AniList `ListActivity` strings
+  /// such as `"1 - 12"`, `"5 - 7"`, or `"7"`.
+  static int parseActivityProgressDelta(String? status, String? progressText) =>
+      parseActivityRange(status, progressText).$1;
+
+  static String _dayKey(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month}-${local.day}';
+  }
+
+  /// Detects days with mass undated bulk-imports (`>= 15` undated entries sharing
+  /// the exact same calendar `updatedAt` day) so they never pollute a single year.
+  static Set<String> detectBulkImportDays(List<WrappedMediaEntry> entries) {
+    final counts = <String, int>{};
+    for (final e in entries) {
+      if (e.completedAt == null && e.startedAt == null && e.updatedAt != null) {
+        final key = _dayKey(e.updatedAt!);
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+    final bulk = <String>{};
+    counts.forEach((k, v) {
+      if (v >= 15) bulk.add(k);
+    });
+    return bulk;
   }
 
   static List<int> extractAvailableYears(WrappedRawData raw, {int? currentYear}) {
     final nowY = currentYear ?? DateTime.now().year;
-    final years = <int>{nowY, nowY - 1};
+    final accountStartYear = raw.userCreatedAt?.toLocal().year;
+    final years = <int>{nowY};
+    if (accountStartYear == null || nowY - 1 >= accountStartYear) {
+      years.add(nowY - 1);
+    }
+
+    final completedByYear = <int, int>{};
     for (final e in [...raw.animeEntries, ...raw.mangaEntries]) {
-      final dt = e.effectiveDate;
+      if (e.listStatus == 'PLANNING') continue;
+      final cy = e.completedAt?.year;
+      if (cy != null && cy >= 2005 && cy <= nowY + 1) {
+        completedByYear[cy] = (completedByYear[cy] ?? 0) + 1;
+      }
+    }
+
+    for (final e in [...raw.animeEntries, ...raw.mangaEntries]) {
+      if (e.listStatus == 'PLANNING') continue;
+      final dt = e.completedAt ?? e.startedAt;
       if (dt != null && dt.year >= 2005 && dt.year <= nowY + 1) {
-        years.add(dt.year);
+        if (accountStartYear == null ||
+            dt.year >= accountStartYear ||
+            (completedByYear[dt.year] ?? 0) >= 3) {
+          years.add(dt.year);
+        }
       }
     }
     for (final a in raw.activities) {
-      if (a.createdAt.year >= 2005 && a.createdAt.year <= nowY + 1) {
-        years.add(a.createdAt.year);
+      final y = a.createdAt.toLocal().year;
+      if (y >= 2005 && y <= nowY + 1) {
+        years.add(y);
       }
     }
     final sorted = years.toList()..sort((a, b) => b.compareTo(a));
@@ -384,8 +542,7 @@ class WrappedCalculator {
   /// otherwise most recent year with data, falling back to current year).
   static int pickDefaultYear(WrappedRawData raw, {int? nowYear}) {
     final cy = nowYear ?? DateTime.now().year;
-    final hasCurrent = _hasDataForYear(raw, cy);
-    if (hasCurrent) return cy;
+    if (_hasDataForYear(raw, cy)) return cy;
     final years = extractAvailableYears(raw, currentYear: cy);
     for (final y in years) {
       if (_hasDataForYear(raw, y)) return y;
@@ -395,106 +552,736 @@ class WrappedCalculator {
 
   static bool _hasDataForYear(WrappedRawData raw, int y) {
     for (final e in [...raw.animeEntries, ...raw.mangaEntries]) {
-      if (e.effectiveDate?.year == y) return true;
+      if (e.listStatus == 'PLANNING') continue;
+      if (e.completedAt?.year == y || (e.completedAt == null && e.startedAt?.year == y)) {
+        return true;
+      }
     }
     for (final a in raw.activities) {
-      if (a.createdAt.year == y) return true;
+      if (a.createdAt.toLocal().year == y) return true;
     }
     return false;
   }
 
-  static bool _matchesYear(WrappedMediaEntry e, int? targetYear) {
-    if (targetYear == null) return true;
-    return e.effectiveDate?.year == targetYear;
-  }
+  static _PeriodEval _evaluatePeriod(
+    WrappedRawData raw, {
+    required int? targetYear,
+    required Set<String> bulkDays,
+  }) {
+    final mediaById = <int, WrappedMediaEntry>{
+      for (final e in raw.animeEntries) e.mediaId: e,
+      for (final e in raw.mangaEntries) e.mediaId: e,
+    };
 
-  static bool _isFinishedStatus(WrappedMediaEntry e) =>
-      e.listStatus == 'COMPLETED' || e.listStatus == 'REPEATING' || e.repeat > 0;
+    final activeMediaIds = <int>{};
+    final completedMediaDates = <int, DateTime>{};
+    final loggedProgressIds = <int>{};
+    final droppedMediaIds = <int>{};
+    final pausedMediaIds = <int>{};
+    final firstWatchedMediaIds = <int>{};
+    final rewatchedMediaIds = <int>{};
+    final rewatchesInYearByMedia = <int, int>{};
+
+    int actEps = 0;
+    int actCh = 0;
+    int actMinutes = 0;
+    int actRewatchCount = 0;
+    int actRereadCount = 0;
+    int actAnimeCompletedEvents = 0;
+    int actMangaCompletedEvents = 0;
+    bool hasYearAnimeActs = false;
+    bool hasYearMangaActs = false;
+
+    int resolveDuration(WrappedActivitySample a, WrappedMediaEntry? entry) {
+      if (a.mediaDuration != null && a.mediaDuration! > 0) return a.mediaDuration!;
+      final entryDur = entry?.durationMinutes ?? 0;
+      return entryDur > 0 ? entryDur : 24;
+    }
+
+    if (targetYear == null) {
+      for (final a in raw.activities) {
+        final st = (a.status ?? '').toLowerCase();
+        final isList = a.kind.contains('LIST') || a.mediaId != null;
+        if (!isList || st.contains('plans to')) continue;
+        final mid = a.mediaId;
+        if (mid != null) {
+          activeMediaIds.add(mid);
+          if (st.contains('completed')) {
+            completedMediaDates[mid] = a.createdAt.toLocal();
+          }
+        }
+      }
+    } else {
+      // Index prior-year activity context to accurately handle cross-year finishes.
+      final hasPrevYearActIds = <int>{};
+      final prevYearMaxEndByMedia = <int, int>{};
+      for (final a in raw.activities) {
+        final y = a.createdAt.toLocal().year;
+        if (y >= targetYear) continue;
+        final st = (a.status ?? '').toLowerCase();
+        if (!(a.kind.contains('LIST') || a.mediaId != null) || st.contains('plans to')) {
+          continue;
+        }
+        final mid = a.mediaId;
+        if (mid == null) continue;
+        hasPrevYearActIds.add(mid);
+        final (_, endNum) = parseActivityRange(a.status, a.progressText);
+        if (endNum != null && endNum > (prevYearMaxEndByMedia[mid] ?? 0)) {
+          prevYearMaxEndByMedia[mid] = endNum;
+        }
+      }
+
+      // Sort targetYear activities strictly in ascending chronological order.
+      final yearActs = raw.activities
+          .where((a) => a.createdAt.toLocal().year == targetYear)
+          .toList()
+        ..sort((a, b) {
+          final cmp = a.createdAt.compareTo(b.createdAt);
+          if (cmp != 0) return cmp;
+          return a.id.compareTo(b.id);
+        });
+
+      final actsByMedia = <int, List<WrappedActivitySample>>{};
+      for (final a in yearActs) {
+        final st = (a.status ?? '').toLowerCase();
+        final isList = a.kind.contains('LIST') || a.mediaId != null;
+        if (!isList || st.contains('plans to')) continue;
+        final mid = a.mediaId;
+        if (mid == null) {
+          final isManga = a.mediaType == 'MANGA' || a.kind == 'MANGA_LIST';
+          final (delta, _) = parseActivityRange(a.status, a.progressText);
+          if (delta > 0) {
+            if (isManga) {
+              actCh += delta;
+            } else {
+              actEps += delta;
+              actMinutes += delta * resolveDuration(a, null);
+            }
+          } else if (st.contains('rewatch')) {
+            actRewatchCount++;
+          } else if (st.contains('reread')) {
+            actRereadCount++;
+          }
+          continue;
+        }
+        activeMediaIds.add(mid);
+        actsByMedia.putIfAbsent(mid, () => []).add(a);
+        final isMangaAct = a.mediaType == 'MANGA' ||
+            a.kind == 'MANGA_LIST' ||
+            mediaById[mid]?.type == 'MANGA';
+        if (isMangaAct) {
+          hasYearMangaActs = true;
+        } else {
+          hasYearAnimeActs = true;
+        }
+      }
+
+      // Chronological per-media state machine for targetYear.
+      actsByMedia.forEach((mid, acts) {
+        final entry = mediaById[mid];
+        final total = entry?.totalEpisodesOrChapters ?? 0;
+        final first = acts.first;
+        final isManga = first.mediaType == 'MANGA' ||
+            first.kind == 'MANGA_LIST' ||
+            entry?.type == 'MANGA';
+
+        int loggedInRun = 0;
+        int maxEndInRun = 0;
+        bool sawRewatchInRun = false;
+        bool completedOnceInYear = false;
+        bool activeDrop = false;
+        bool activePause = false;
+
+        void creditProgress(int count, WrappedActivitySample a) {
+          if (count <= 0) return;
+          loggedProgressIds.add(mid);
+          if (isManga) {
+            actCh += count;
+          } else {
+            actEps += count;
+            actMinutes += count * resolveDuration(a, entry);
+          }
+        }
+
+        void markCompleted(DateTime localDt, {required bool asRewatch}) {
+          completedMediaDates[mid] = localDt;
+          if (isManga) {
+            actMangaCompletedEvents++;
+          } else {
+            actAnimeCompletedEvents++;
+          }
+          if (asRewatch) {
+            rewatchedMediaIds.add(mid);
+            rewatchesInYearByMedia[mid] = (rewatchesInYearByMedia[mid] ?? 0) + 1;
+            if (isManga) {
+              actRereadCount++;
+            } else {
+              actRewatchCount++;
+            }
+          } else {
+            firstWatchedMediaIds.add(mid);
+          }
+          completedOnceInYear = true;
+          sawRewatchInRun = false;
+          loggedInRun = 0;
+          maxEndInRun = 0;
+        }
+
+        for (final a in acts) {
+          final st = (a.status ?? '').toLowerCase().trim();
+          final local = a.createdAt.toLocal();
+
+          if (st.contains('dropped')) {
+            activeDrop = true;
+            activePause = false;
+            continue;
+          }
+          if (st.contains('paused')) {
+            activePause = true;
+            activeDrop = false;
+            continue;
+          }
+
+          activeDrop = false;
+          activePause = false;
+
+          final isRewatchAct = st.contains('rewatch') || st.contains('reread');
+          final isRewatchCompleteStatus = st == 'rewatched' || st == 'reread';
+          final isCompletedAct = st.contains('completed');
+          final (delta, endNum) = parseActivityRange(a.status, a.progressText);
+
+          if (isRewatchCompleteStatus) {
+            if (!sawRewatchInRun && loggedInRun > 0) {
+              loggedInRun = 0;
+              maxEndInRun = 0;
+            }
+            if (loggedInRun > 0) {
+              final int missing;
+              if (endNum != null && endNum > maxEndInRun) {
+                missing = endNum - maxEndInRun;
+              } else if (total > 0 && maxEndInRun < total) {
+                missing = total - maxEndInRun;
+              } else {
+                missing = 0;
+              }
+              if (missing > 0) creditProgress(missing, a);
+            } else {
+              final full =
+                  endNum ?? (total > 0 ? total : math.max(1, entry?.progress ?? 1));
+              creditProgress(full, a);
+            }
+            markCompleted(local, asRewatch: true);
+            continue;
+          }
+
+          if (isRewatchAct) {
+            rewatchedMediaIds.add(mid);
+            if ((!sawRewatchInRun && loggedInRun > 0) ||
+                (endNum != null && maxEndInRun > 0 && endNum <= maxEndInRun)) {
+              loggedInRun = 0;
+              maxEndInRun = 0;
+            }
+            sawRewatchInRun = true;
+            if (delta > 0) {
+              creditProgress(delta, a);
+              loggedInRun += delta;
+              if (endNum != null && endNum > maxEndInRun) {
+                maxEndInRun = endNum;
+              }
+              if (total > 0 && endNum != null && endNum >= total) {
+                markCompleted(local, asRewatch: true);
+              }
+            }
+            continue;
+          }
+
+          if (delta > 0) {
+            if (sawRewatchInRun) {
+              // Resuming standard progress clears any mid-series rewatch flag.
+              sawRewatchInRun = false;
+              loggedInRun = 0;
+              maxEndInRun = 0;
+            } else if (maxEndInRun > 0 && endNum != null && endNum < maxEndInRun) {
+              loggedInRun = 0;
+              maxEndInRun = 0;
+            }
+            creditProgress(delta, a);
+            loggedInRun += delta;
+            if (endNum != null && endNum > maxEndInRun) {
+              maxEndInRun = endNum;
+            }
+            if (total > 0 && endNum != null && endNum >= total) {
+              markCompleted(local, asRewatch: false);
+            }
+          }
+
+          if (isCompletedAct) {
+            completedMediaDates[mid] = local;
+            if (loggedInRun > 0) {
+              final int missing;
+              if (total > 0) {
+                missing = maxEndInRun < total ? (total - maxEndInRun) : 0;
+              } else {
+                missing = (entry != null && entry.progress > maxEndInRun) ? 1 : 0;
+              }
+              if (missing > 0) creditProgress(missing, a);
+              // 'completed' is emitted by AniList strictly for first-time completions.
+              markCompleted(local, asRewatch: false);
+            } else if (delta == 0) {
+              if (!completedOnceInYear && !sawRewatchInRun) {
+                final prevMaxEnd = prevYearMaxEndByMedia[mid] ?? 0;
+                final hadPriorStart = hasPrevYearActIds.contains(mid) ||
+                    (entry?.startedAt != null && entry!.startedAt!.year < targetYear);
+                final priorYearRepeat = entry?.completedAt != null &&
+                    entry!.completedAt!.year < targetYear &&
+                    entry.repeat > 0;
+
+                if (priorYearRepeat) {
+                  final full = total > 0 ? total : math.max(1, entry.progress);
+                  creditProgress(full, a);
+                  markCompleted(local, asRewatch: true);
+                } else if (hadPriorStart) {
+                  final rem = (total > 0 && prevMaxEnd > 0 && prevMaxEnd < total)
+                      ? (total - prevMaxEnd)
+                      : 1;
+                  creditProgress(rem, a);
+                  markCompleted(local, asRewatch: false);
+                } else if (entry != null &&
+                    (total <= 1 || entry.startedAt?.year == targetYear)) {
+                  final full =
+                      entry.progress > 0 ? entry.progress : math.max(1, total);
+                  creditProgress(full, a);
+                  markCompleted(local, asRewatch: false);
+                } else {
+                  creditProgress(1, a);
+                  markCompleted(local, asRewatch: false);
+                }
+              } else if (sawRewatchInRun) {
+                final full = total > 0 ? total : math.max(1, entry?.progress ?? 1);
+                creditProgress(full, a);
+                markCompleted(local, asRewatch: true);
+              }
+            }
+          }
+        }
+
+        if (activeDrop) droppedMediaIds.add(mid);
+        if (activePause) pausedMediaIds.add(mid);
+      });
+    }
+
+    bool belongsToPeriod(WrappedMediaEntry e) {
+      if (e.listStatus == 'PLANNING') return false;
+      if (targetYear == null) return true;
+      final hasActsForType = e.type == 'MANGA' ? hasYearMangaActs : hasYearAnimeActs;
+      if (hasActsForType) {
+        if (activeMediaIds.contains(e.mediaId)) return true;
+        if (e.startedAt?.year == targetYear && e.completedAt?.year == targetYear) {
+          return true;
+        }
+      } else {
+        if (e.completedAt?.year == targetYear) return true;
+        if (e.completedAt == null && e.startedAt?.year == targetYear) return true;
+        if (activeMediaIds.contains(e.mediaId)) return true;
+      }
+      if ((e.listStatus == 'DROPPED' || e.listStatus == 'PAUSED') &&
+          e.completedAt == null &&
+          e.startedAt == null &&
+          e.updatedAt != null &&
+          e.updatedAt!.toLocal().year == targetYear &&
+          !bulkDays.contains(_dayKey(e.updatedAt!))) {
+        return true;
+      }
+      return false;
+    }
+
+    bool isCompletedInPeriod(WrappedMediaEntry e) {
+      if (e.listStatus == 'PLANNING' || e.listStatus == 'DROPPED') return false;
+      if (targetYear == null) {
+        return e.listStatus == 'COMPLETED' || e.listStatus == 'REPEATING' || e.repeat > 0;
+      }
+      if (e.completedAt?.year == targetYear) return true;
+      if (completedMediaDates.containsKey(e.mediaId)) return true;
+      return false;
+    }
+
+    final animeList = raw.animeEntries.where(belongsToPeriod).toList();
+    final mangaList = raw.mangaEntries.where(belongsToPeriod).toList();
+    final animeDone = animeList.where(isCompletedInPeriod).toList();
+    final mangaDone = mangaList.where(isCompletedInPeriod).toList();
+
+    if (targetYear == null) {
+      // All-Time uses canonical lifetime collection totals
+      int allEps = 0;
+      int allMin = 0;
+      int allRewatch = 0;
+      for (final e in animeList) {
+        final totalPerRun =
+            e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress;
+        final eps = e.progress + e.repeat * totalPerRun;
+        allEps += eps;
+        allMin += eps * (e.durationMinutes > 0 ? e.durationMinutes : 24);
+        allRewatch += e.repeat;
+      }
+      int allCh = 0;
+      int allReread = 0;
+      for (final e in mangaList) {
+        final totalPerRun =
+            e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress;
+        allCh += e.progress + e.repeat * totalPerRun;
+        allReread += e.repeat;
+      }
+      return _PeriodEval(
+        animeEntries: animeList,
+        mangaEntries: mangaList,
+        animeCompletedEntries: animeDone,
+        mangaCompletedEntries: mangaDone,
+        animeCompletedCount: animeDone.length,
+        mangaCompletedCount: mangaDone.length,
+        episodesWatched: allEps,
+        chaptersRead: allCh,
+        animeRewatches: allRewatch,
+        mangaRereads: allReread,
+        totalMinutes: allMin,
+        activityCompletedDates: completedMediaDates,
+      );
+    }
+
+    // Specific year: start from exact chronological ListActivity deltas and top up
+    // only silent entries (entries without any ListActivity logged in targetYear).
+    int yearlyEps = actEps;
+    int yearlyMin = actMinutes;
+    int silentAnimeCompleted = 0;
+    for (final e in animeList) {
+      if (loggedProgressIds.contains(e.mediaId) || activeMediaIds.contains(e.mediaId)) {
+        continue;
+      }
+      final silentCurrentSameYear =
+          !hasYearAnimeActs &&
+          e.listStatus == 'CURRENT' &&
+          e.startedAt?.year == targetYear;
+      final completedSilent = isCompletedInPeriod(e);
+      if (!completedSilent && !silentCurrentSameYear) continue;
+      if (completedSilent) {
+        silentAnimeCompleted++;
+        if (e.startedAt?.year == targetYear || e.repeat == 0) {
+          firstWatchedMediaIds.add(e.mediaId);
+        }
+      }
+      final crossYearSilentFinish =
+          completedSilent &&
+          e.startedAt != null &&
+          e.startedAt!.year < targetYear &&
+          e.totalEpisodesOrChapters > 1;
+      final eps = crossYearSilentFinish
+          ? 1
+          : (e.progress > 0 ? e.progress : e.totalEpisodesOrChapters);
+      yearlyEps += eps;
+      yearlyMin += eps * (e.durationMinutes > 0 ? e.durationMinutes : 24);
+    }
+
+    int yearlyCh = actCh;
+    int silentMangaCompleted = 0;
+    for (final e in mangaList) {
+      if (loggedProgressIds.contains(e.mediaId) || activeMediaIds.contains(e.mediaId)) {
+        continue;
+      }
+      final silentCurrentSameYear =
+          !hasYearMangaActs &&
+          e.listStatus == 'CURRENT' &&
+          e.startedAt?.year == targetYear;
+      final completedSilent = isCompletedInPeriod(e);
+      if (!completedSilent && !silentCurrentSameYear) continue;
+      if (completedSilent) {
+        silentMangaCompleted++;
+        if (e.startedAt?.year == targetYear || e.repeat == 0) {
+          firstWatchedMediaIds.add(e.mediaId);
+        }
+      }
+      final crossYearSilentFinish =
+          completedSilent &&
+          e.startedAt != null &&
+          e.startedAt!.year < targetYear &&
+          e.totalEpisodesOrChapters > 1;
+      yearlyCh += crossYearSilentFinish
+          ? 1
+          : (e.progress > 0 ? e.progress : e.totalEpisodesOrChapters);
+    }
+
+    return _PeriodEval(
+      animeEntries: animeList,
+      mangaEntries: mangaList,
+      animeCompletedEntries: animeDone,
+      mangaCompletedEntries: mangaDone,
+      animeCompletedCount: hasYearAnimeActs
+          ? (actAnimeCompletedEvents + silentAnimeCompleted)
+          : animeDone.length,
+      mangaCompletedCount: hasYearMangaActs
+          ? (actMangaCompletedEvents + silentMangaCompleted)
+          : mangaDone.length,
+      episodesWatched: yearlyEps,
+      chaptersRead: yearlyCh,
+      animeRewatches: actRewatchCount,
+      mangaRereads: actRereadCount,
+      totalMinutes: yearlyMin,
+      activityCompletedDates: completedMediaDates,
+      droppedMediaIds: droppedMediaIds,
+      pausedMediaIds: pausedMediaIds,
+      activeMediaIds: activeMediaIds,
+      firstWatchedMediaIds: firstWatchedMediaIds,
+      rewatchedMediaIds: rewatchedMediaIds,
+      rewatchesInYearByMedia: rewatchesInYearByMedia,
+    );
+  }
 
   static WrappedSummary compute(WrappedRawData raw, {int? year, int? referenceYear}) {
     final availableYears = extractAvailableYears(raw, currentYear: referenceYear);
-    final animePeriod = raw.animeEntries.where((e) => _matchesYear(e, year)).toList();
-    final mangaPeriod = raw.mangaEntries.where((e) => _matchesYear(e, year)).toList();
+    final bulkDays = detectBulkImportDays([...raw.animeEntries, ...raw.mangaEntries]);
 
+    final currEval = _evaluatePeriod(raw, targetYear: year, bulkDays: bulkDays);
     final prevYear = year != null ? year - 1 : null;
-    final animePrev = prevYear != null
-        ? raw.animeEntries.where((e) => _matchesYear(e, prevYear)).toList()
-        : const <WrappedMediaEntry>[];
-    final mangaPrev = prevYear != null
-        ? raw.mangaEntries.where((e) => _matchesYear(e, prevYear)).toList()
-        : const <WrappedMediaEntry>[];
+    final prevEval = prevYear != null
+        ? _evaluatePeriod(raw, targetYear: prevYear, bulkDays: bulkDays)
+        : null;
 
-    // Anime stats
-    final animeDone = animePeriod.where(_isFinishedStatus).toList();
-    final animePrevDone = animePrev.where(_isFinishedStatus).toList();
-    final animeEps = animePeriod.fold<int>(
-      0,
-      (sum, e) => sum + e.progress + (e.repeat * (e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress)),
-    );
-    final animePrevEps = animePrev.fold<int>(
-      0,
-      (sum, e) => sum + e.progress + (e.repeat * (e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress)),
-    );
-    final animeDropped = animePeriod.where((e) => e.listStatus == 'DROPPED').length;
-    final animePaused = animePeriod.where((e) => e.listStatus == 'PAUSED').length;
+    final animePeriod = currEval.animeEntries;
+    final mangaPeriod = currEval.mangaEntries;
+    final animeDone = currEval.animeCompletedEntries;
+    final mangaDone = currEval.mangaCompletedEntries;
+
+    final animeDropped = animePeriod
+        .where((e) =>
+            e.listStatus == 'DROPPED' || currEval.droppedMediaIds.contains(e.mediaId))
+        .length;
+    final animePaused = animePeriod
+        .where((e) =>
+            e.listStatus == 'PAUSED' || currEval.pausedMediaIds.contains(e.mediaId))
+        .length;
     final animeScored = animePeriod.where((e) => e.normalizedScore > 0).toList();
     final animeMean = animeScored.isEmpty
         ? 0.0
         : animeScored.fold<double>(0, (s, e) => s + e.normalizedScore) / animeScored.length;
-    final animeRewatches = animePeriod.fold<int>(0, (s, e) => s + e.repeat);
 
-    final totalMinutes = animePeriod.fold<int>(0, (sum, e) {
-      final mins = e.durationMinutes > 0 ? e.durationMinutes : 24;
-      final watchedEps = e.progress + (e.repeat * (e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress));
-      return sum + watchedEps * mins;
-    });
-    final hoursWatched = totalMinutes / 60.0;
-    final daysWatched = hoursWatched / 24.0;
-
-    // Manga stats
-    final mangaDone = mangaPeriod.where(_isFinishedStatus).toList();
-    final mangaPrevDone = mangaPrev.where(_isFinishedStatus).toList();
-    final chaptersRead = mangaPeriod.fold<int>(
-      0,
-      (sum, e) => sum + e.progress + (e.repeat * (e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress)),
-    );
-    final chaptersPrev = mangaPrev.fold<int>(
-      0,
-      (sum, e) => sum + e.progress + (e.repeat * (e.totalEpisodesOrChapters > 0 ? e.totalEpisodesOrChapters : e.progress)),
-    );
-    final volumesRead = mangaPeriod.fold<int>(0, (s, e) => s + e.progressVolumes);
-    final mangaDropped = mangaPeriod.where((e) => e.listStatus == 'DROPPED').length;
-    final mangaPaused = mangaPeriod.where((e) => e.listStatus == 'PAUSED').length;
+    final mangaDropped = mangaPeriod
+        .where((e) =>
+            e.listStatus == 'DROPPED' || currEval.droppedMediaIds.contains(e.mediaId))
+        .length;
+    final mangaPaused = mangaPeriod
+        .where((e) =>
+            e.listStatus == 'PAUSED' || currEval.pausedMediaIds.contains(e.mediaId))
+        .length;
     final mangaScored = mangaPeriod.where((e) => e.normalizedScore > 0).toList();
     final mangaMean = mangaScored.isEmpty
         ? 0.0
         : mangaScored.fold<double>(0, (s, e) => s + e.normalizedScore) / mangaScored.length;
-    final mangaRereads = mangaPeriod.fold<int>(0, (s, e) => s + e.repeat);
+    final volumesRead = mangaPeriod.fold<int>(0, (s, e) => s + e.progressVolumes);
 
-    // Top 5 Anime & Manga
-    int rankCompare(WrappedMediaEntry a, WrappedMediaEntry b) {
-      final s = b.normalizedScore.compareTo(a.normalizedScore);
-      if (s != 0) return s;
-      final r = b.repeat.compareTo(a.repeat);
-      if (r != 0) return r;
-      final g = b.globalAverageScore.compareTo(a.globalAverageScore);
-      if (g != 0) return g;
-      return b.progress.compareTo(a.progress);
+    final hoursWatched = currEval.totalMinutes / 60.0;
+    final daysWatched = hoursWatched / 24.0;
+
+    // Top 5 Anime & Manga (prioritize completed/repeating, exclude dropped).
+    // Favourites take priority on tied user scores, and TV/MANGA beat Movie/ONA/Specials.
+    final favAnimeRank = <int, int>{
+      for (int i = 0; i < raw.favouriteAnimeIds.length; i++) raw.favouriteAnimeIds[i]: i,
+    };
+    final favMangaRank = <int, int>{
+      for (int i = 0; i < raw.favouriteMangaIds.length; i++) raw.favouriteMangaIds[i]: i,
+    };
+
+    int formatTier(String fmt) {
+      switch (fmt.toUpperCase()) {
+        case 'TV':
+        case 'MANGA':
+          return 3;
+        case 'MOVIE':
+        case 'ONA':
+        case 'NOVEL':
+          return 2;
+        case 'OVA':
+        case 'TV_SHORT':
+        case 'ONE_SHOT':
+          return 1;
+        default:
+          return 0;
+      }
     }
 
-    final topAnimeList = [...animeDone.isNotEmpty ? animeDone : animePeriod]..sort(rankCompare);
-    final topMangaList = [...mangaDone.isNotEmpty ? mangaDone : mangaPeriod]..sort(rankCompare);
+    int Function(WrappedMediaEntry, WrappedMediaEntry) makeRankCompare(
+      Map<int, int> favRank, {
+      Map<int, int>? sameYearRewatches,
+    }) {
+      return (WrappedMediaEntry a, WrappedMediaEntry b) {
+        final s = b.normalizedScore.compareTo(a.normalizedScore);
+        if (s != 0) return s;
+        final fa = favRank[a.mediaId];
+        final fb = favRank[b.mediaId];
+        if (fa != null && fb == null) return -1;
+        if (fb != null && fa == null) return 1;
+        if (fa != null && fb != null) {
+          final fc = fa.compareTo(fb);
+          if (fc != 0) return fc;
+        }
+        if (sameYearRewatches != null) {
+          final ra = sameYearRewatches[a.mediaId] ?? 0;
+          final rb = sameYearRewatches[b.mediaId] ?? 0;
+          final rc = rb.compareTo(ra);
+          if (rc != 0) return rc;
+        }
+        final ft = formatTier(b.format).compareTo(formatTier(a.format));
+        if (ft != 0) return ft;
+        final r = b.repeat.compareTo(a.repeat);
+        if (r != 0) return r;
+        final g = b.globalAverageScore.compareTo(a.globalAverageScore);
+        if (g != 0) return g;
+        return b.progress.compareTo(a.progress);
+      };
+    }
 
-    // Chronological First & Last Completed
-    final combinedCompleted = [...animeDone, ...mangaDone]
-      ..removeWhere((e) => e.effectiveDate == null)
-      ..sort((a, b) => a.effectiveDate!.compareTo(b.effectiveDate!));
-    final firstCompleted = combinedCompleted.isNotEmpty ? combinedCompleted.first : null;
-    final lastCompleted = combinedCompleted.length > 1
-        ? combinedCompleted.last
+    List<WrappedMediaEntry> dedupByFranchise(
+      List<WrappedMediaEntry> allTypeEntries,
+      List<WrappedMediaEntry> sortedCandidates,
+      int limit,
+    ) {
+      final parent = <int, int>{};
+      int find(int x) {
+        var cur = x;
+        while ((parent[cur] ?? cur) != cur) {
+          cur = parent[cur]!;
+        }
+        var node = x;
+        while ((parent[node] ?? node) != cur) {
+          final next = parent[node] ?? node;
+          parent[node] = cur;
+          node = next;
+        }
+        return cur;
+      }
+
+      void union(int a, int b) {
+        final ra = find(a);
+        final rb = find(b);
+        if (ra != rb) parent[ra] = rb;
+      }
+
+      for (final e in allTypeEntries) {
+        for (final relId in e.relatedMediaIds) {
+          union(e.mediaId, relId);
+        }
+      }
+
+      final seenRoots = <int>{};
+      final out = <WrappedMediaEntry>[];
+      for (final e in sortedCandidates) {
+        final root = find(e.mediaId);
+        if (seenRoots.add(root)) {
+          out.add(e);
+          if (out.length >= limit) break;
+        }
+      }
+      return out;
+    }
+
+    List<WrappedMediaEntry> buildRankPool(
+      List<WrappedMediaEntry> periodEntries,
+      List<WrappedMediaEntry> doneEntries,
+      Map<int, int> favRank,
+    ) {
+      final byId = <int, WrappedMediaEntry>{
+        for (final e in doneEntries) e.mediaId: e,
+      };
+      if (byId.length < 5) {
+        for (final e in periodEntries) {
+          if (e.listStatus == 'DROPPED' || currEval.droppedMediaIds.contains(e.mediaId)) {
+            continue;
+          }
+          if (e.normalizedScore > 0 &&
+              (currEval.activeMediaIds.contains(e.mediaId) || e.progress > 0)) {
+            byId.putIfAbsent(e.mediaId, () => e);
+          }
+        }
+      }
+      final pool = byId.isNotEmpty
+          ? byId.values.toList()
+          : periodEntries
+              .where((e) =>
+                  e.listStatus != 'DROPPED' && !currEval.droppedMediaIds.contains(e.mediaId))
+              .toList();
+      pool.sort(makeRankCompare(favRank));
+      return pool;
+    }
+
+    final animeRankPool = buildRankPool(animePeriod, animeDone, favAnimeRank);
+    final mangaRankPool = buildRankPool(mangaPeriod, mangaDone, favMangaRank);
+
+    final topAnime = dedupByFranchise(raw.animeEntries, animeRankPool, 5);
+    final topManga = dedupByFranchise(raw.mangaEntries, mangaRankPool, 5);
+
+    final List<WrappedMediaEntry> topNewAnime;
+    final List<WrappedMediaEntry> topRewatchAnime;
+    final List<WrappedMediaEntry> topNewManga;
+    final List<WrappedMediaEntry> topRereadManga;
+    if (year != null) {
+      final newAnimePool = animeRankPool
+          .where((e) => currEval.firstWatchedMediaIds.contains(e.mediaId))
+          .toList()
+        ..sort(makeRankCompare(
+          favAnimeRank,
+          sameYearRewatches: currEval.rewatchesInYearByMedia,
+        ));
+      topNewAnime = dedupByFranchise(raw.animeEntries, newAnimePool, 5);
+
+      final rewatchAnimePool = animeRankPool
+          .where((e) =>
+              !currEval.firstWatchedMediaIds.contains(e.mediaId) &&
+              currEval.rewatchedMediaIds.contains(e.mediaId))
+          .toList();
+      topRewatchAnime = dedupByFranchise(raw.animeEntries, rewatchAnimePool, 5);
+
+      final newMangaPool = mangaRankPool
+          .where((e) =>
+              currEval.firstWatchedMediaIds.contains(e.mediaId) ||
+              (!currEval.rewatchedMediaIds.contains(e.mediaId) &&
+                  currEval.activeMediaIds.contains(e.mediaId)))
+          .toList()
+        ..sort(makeRankCompare(
+          favMangaRank,
+          sameYearRewatches: currEval.rewatchesInYearByMedia,
+        ));
+      topNewManga = dedupByFranchise(raw.mangaEntries, newMangaPool, 5);
+
+      final rereadMangaPool = mangaRankPool
+          .where((e) =>
+              !currEval.firstWatchedMediaIds.contains(e.mediaId) &&
+              currEval.rewatchedMediaIds.contains(e.mediaId))
+          .toList();
+      topRereadManga = dedupByFranchise(raw.mangaEntries, rereadMangaPool, 5);
+    } else {
+      topNewAnime = const [];
+      topRewatchAnime = const [];
+      topNewManga = const [];
+      topRereadManga = const [];
+    }
+
+    // Chronological First & Last Completed in period (prefer month-known explicit completedAt in period,
+    // falling back to activity timestamp when completedAt lacks month or was overwritten by a later rewatch).
+    final datedCompleted = <(DateTime dt, WrappedMediaEntry entry)>[];
+    for (final e in [...animeDone, ...mangaDone]) {
+      final hasValidYearDate =
+          e.completedMonthKnown && (year == null || e.completedAt?.year == year);
+      final dt = (hasValidYearDate ? e.completedAt : null) ??
+          currEval.activityCompletedDates[e.mediaId] ??
+          ((year == null || e.completedAt?.year == year) ? e.completedAt : null);
+      if (dt != null) {
+        datedCompleted.add((dt, e));
+      }
+    }
+    datedCompleted.sort((a, b) => a.$1.compareTo(b.$1));
+    final firstCompleted = datedCompleted.isNotEmpty ? datedCompleted.first.$2 : null;
+    final lastCompleted = datedCompleted.length > 1
+        ? datedCompleted.last.$2
         : firstCompleted;
 
-    // Hottest Take & Guilty Pleasure
+    // Hottest Take & Guilty Pleasure (scored entries with progress or completed)
     final allPeriod = [...animePeriod, ...mangaPeriod];
     WrappedHotTake? hottestTake;
     WrappedMediaEntry? guiltyPleasure;
@@ -502,6 +1289,7 @@ class WrappedCalculator {
     int maxPosDiff = -1;
     for (final e in allPeriod) {
       if (e.normalizedScore <= 0 || e.globalAverageScore <= 0) continue;
+      if (e.progress == 0 && e.listStatus != 'COMPLETED') continue;
       final diff = (e.normalizedScore - e.globalAverageScore).round();
       if (diff.abs() > maxAbsDiff) {
         maxAbsDiff = diff.abs();
@@ -514,8 +1302,10 @@ class WrappedCalculator {
     }
 
     // Binge speed & Backlog survivor & oldest/newest release
-    String fastestBinge = 'Steady Hero Pace';
-    int bestEpsPerDay = 0;
+    String fastestAnimeBinge = '';
+    int bestAnimeEpsPerDay = 0;
+    String fastestFallbackBinge = 'Steady Hero Pace';
+    int bestFallbackPerDay = 0;
     String backlogSurvivor = 'Zero Backlog Delay';
     int longestSpanDays = -1;
     WrappedMediaEntry? oldestMedia;
@@ -530,14 +1320,25 @@ class WrappedCalculator {
           newestMedia = e;
         }
       }
-      if (e.startedAt != null && e.completedAt != null) {
+      final completedInTargetYear = year == null || e.completedAt?.year == year;
+      if (completedInTargetYear &&
+          e.startedAt != null &&
+          e.completedAt != null &&
+          e.startedMonthKnown &&
+          e.completedMonthKnown) {
         final days = e.completedAt!.difference(e.startedAt!).inDays;
         if (days >= 0 && e.progress >= 6) {
           final span = math.max(1, days + 1);
           final pace = (e.progress / span).round();
-          if (pace >= bestEpsPerDay && days <= 3) {
-            bestEpsPerDay = pace;
-            fastestBinge = '${e.titleRomaji} (${e.progress} ${e.type == 'MANGA' ? 'ch' : 'eps'} / ${span}d)';
+          if (days <= 3) {
+            if (e.type == 'ANIME' && pace >= bestAnimeEpsPerDay) {
+              bestAnimeEpsPerDay = pace;
+              fastestAnimeBinge = '${e.titleRomaji} (${e.progress} eps / ${span}d)';
+            } else if (pace >= bestFallbackPerDay) {
+              bestFallbackPerDay = pace;
+              fastestFallbackBinge =
+                  '${e.titleRomaji} (${e.progress} ${e.type == 'MANGA' ? 'ch' : 'eps'} / ${span}d)';
+            }
           }
         }
         if (days > longestSpanDays) {
@@ -546,14 +1347,19 @@ class WrappedCalculator {
         }
       }
     }
+    final fastestBinge =
+        fastestAnimeBinge.isNotEmpty ? fastestAnimeBinge : fastestFallbackBinge;
 
-    // Activity & Social Pulse
-    final actsCurr = raw.activities.where((a) => year == null || a.createdAt.year == year).toList();
+    // Activity & Social Pulse (always local timezone)
+    final actsCurr = raw.activities
+        .where((a) => year == null || a.createdAt.toLocal().year == year)
+        .toList();
     final actsPrev = prevYear != null
-        ? raw.activities.where((a) => a.createdAt.year == prevYear).toList()
+        ? raw.activities.where((a) => a.createdAt.toLocal().year == prevYear).toList()
         : const <WrappedActivitySample>[];
 
     final activeDayCounts = <String, int>{};
+    final activeDayProgress = <String, int>{};
     final activeDateLabels = <String, DateTime>{};
     int statusPosts = 0;
     int messagesRecv = 0;
@@ -562,9 +1368,16 @@ class WrappedCalculator {
     final selfLower = raw.userName.toLowerCase();
 
     for (final a in actsCurr) {
-      final key = '${a.createdAt.year}-${a.createdAt.month}-${a.createdAt.day}';
+      final local = a.createdAt.toLocal();
+      final key = _dayKey(local);
       activeDayCounts[key] = (activeDayCounts[key] ?? 0) + 1;
-      activeDateLabels[key] = a.createdAt;
+      final st = (a.status ?? '').toLowerCase();
+      final (progDelta, _) = parseActivityRange(a.status, a.progressText);
+      final dayProg = progDelta > 0
+          ? progDelta
+          : (st.contains('completed') || st == 'rewatched' || st == 'reread' ? 1 : 0);
+      activeDayProgress[key] = (activeDayProgress[key] ?? 0) + dayProg;
+      activeDateLabels[key] = local;
       if (a.kind == 'TEXT') {
         statusPosts++;
       } else if (a.kind == 'MESSAGE') {
@@ -578,12 +1391,13 @@ class WrappedCalculator {
       }
     }
 
-    // Fallback active days from completed/updated dates if activity history window didn't cover everything
+    // Fallback to explicit completedAt (with month known) only if no activities exist for period
     if (activeDayCounts.isEmpty) {
       for (final e in allPeriod) {
-        final dt = e.effectiveDate;
+        final dt = (e.completedMonthKnown ? e.completedAt : null) ??
+            (e.startedMonthKnown ? e.startedAt : null);
         if (dt != null) {
-          final key = '${dt.year}-${dt.month}-${dt.day}';
+          final key = _dayKey(dt);
           activeDayCounts[key] = (activeDayCounts[key] ?? 0) + 1;
           activeDateLabels[key] = dt;
         }
@@ -593,9 +1407,12 @@ class WrappedCalculator {
 
     String mostActiveDay = '-';
     int bestDayVal = 0;
+    int bestDayProg = -1;
     activeDayCounts.forEach((key, cnt) {
-      if (cnt > bestDayVal) {
+      final prog = activeDayProgress[key] ?? 0;
+      if (prog > bestDayProg || (prog == bestDayProg && cnt > bestDayVal)) {
         bestDayVal = cnt;
+        bestDayProg = prog;
         final dt = activeDateLabels[key]!;
         mostActiveDay = '${_monthShort[dt.month - 1]} ${dt.day.toString().padLeft(2, '0')}';
       }
@@ -612,7 +1429,7 @@ class WrappedCalculator {
 
     final totalDays = year == null
         ? math.max(365, activeDayCounts.length)
-        : (DateTime(year + 1, 1, 1).difference(DateTime(year, 1, 1)).inDays);
+        : DateTime(year + 1, 1, 1).difference(DateTime(year, 1, 1)).inDays;
     final daysActive = activeDayCounts.length;
 
     final socialCount = statusPosts + messagesRecv;
@@ -624,9 +1441,8 @@ class WrappedCalculator {
                 ? 'Warm Ally'
                 : 'Quiet Strategist';
 
-    final adultOrEcchiCount = allPeriod
-        .where((e) => e.isAdult || e.genres.contains('Ecchi'))
-        .length;
+    final adultOrEcchiCount =
+        allPeriod.where((e) => e.isAdult || e.genres.contains('Ecchi')).length;
     final adultRatio = allPeriod.isEmpty ? 0.0 : adultOrEcchiCount / allPeriod.length;
     final purification = adultRatio == 0
         ? 'Pure Blossom 🌸'
@@ -636,16 +1452,20 @@ class WrappedCalculator {
                 ? 'Cheeky Hero 👀'
                 : 'Wild Jukai 🔥';
 
-    // Monthly Activity Dual-Line (12 months)
-    List<int> buildMonthly(List<WrappedMediaEntry> mediaList, List<WrappedActivitySample> actList) {
+    // Monthly Activity Dual-Line (12 months) - avoid dumping partial {month: null} dates into Jan!
+    List<int> buildMonthly(
+      List<WrappedMediaEntry> mediaList,
+      List<WrappedActivitySample> actList,
+    ) {
       final m = List<int>.filled(12, 0);
       if (actList.isNotEmpty) {
         for (final a in actList) {
-          m[a.createdAt.month - 1] += 1;
+          m[a.createdAt.toLocal().month - 1] += 1;
         }
       } else {
         for (final e in mediaList) {
-          final dt = e.effectiveDate;
+          final dt = (e.completedMonthKnown ? e.completedAt : null) ??
+              (e.startedMonthKnown ? e.startedAt : null);
           if (dt != null) m[dt.month - 1] += 1;
         }
       }
@@ -653,7 +1473,9 @@ class WrappedCalculator {
     }
 
     final monthlyCurr = buildMonthly(allPeriod, actsCurr);
-    final monthlyPrev = buildMonthly([...animePrev, ...mangaPrev], actsPrev);
+    final monthlyPrev = prevEval != null
+        ? buildMonthly([...prevEval.animeEntries, ...prevEval.mangaEntries], actsPrev)
+        : List<int>.filled(12, 0);
 
     int peakIdx = 0, quietIdx = 0;
     for (int i = 1; i < 12; i++) {
@@ -678,8 +1500,24 @@ class WrappedCalculator {
       return rawCounts.map((c) => ((c / maxG) * 100.0).clamp(0.0, 100.0)).toList();
     }
 
-    final genreCurr = buildRadar(allPeriod);
-    final genrePrev = buildRadar([...animePrev, ...mangaPrev]);
+    final tastePeriodRaw = allPeriod
+        .where((e) =>
+            e.listStatus != 'DROPPED' && !currEval.droppedMediaIds.contains(e.mediaId))
+        .toList();
+    final tastePeriod = tastePeriodRaw.isNotEmpty ? tastePeriodRaw : allPeriod;
+
+    final genreCurr = buildRadar(tastePeriod);
+    final genrePrev = prevEval != null
+        ? buildRadar(() {
+            final allPrev = [...prevEval.animeEntries, ...prevEval.mangaEntries];
+            final prevTaste = allPrev
+                .where((e) =>
+                    e.listStatus != 'DROPPED' &&
+                    !prevEval.droppedMediaIds.contains(e.mediaId))
+                .toList();
+            return prevTaste.isNotEmpty ? prevTaste : allPrev;
+          }())
+        : List<double>.filled(radarLabels.length, 0);
 
     // Format breakdown
     final fmtCounts = <String, int>{};
@@ -709,13 +1547,16 @@ class WrappedCalculator {
       '24+': 0,
     };
 
-    for (final e in allPeriod) {
+    for (final e in tastePeriod) {
       for (final t in e.tags) {
         tagCounts[t] = (tagCounts[t] ?? 0) + 1;
       }
       for (final s in e.studios) {
         studioCounts[s] = (studioCounts[s] ?? 0) + 1;
       }
+    }
+
+    for (final e in allPeriod) {
       if (e.normalizedScore > 0) {
         final bucket = ((e.normalizedScore / 10).ceil() - 1).clamp(0, 9);
         hist[bucket]++;
@@ -749,7 +1590,7 @@ class WrappedCalculator {
     final topStudios = sortedStudios.take(5).map((e) => e.key).toList();
 
     // Hero Club Rank + Matched YuYuYu Heroine + Persona
-    final totalDone = animeDone.length + mangaDone.length;
+    final totalDone = currEval.animeCompletedCount + currEval.mangaCompletedCount;
     final heroRank = totalDone >= 120
         ? 'SS'
         : totalDone >= 50
@@ -760,14 +1601,14 @@ class WrappedCalculator {
                     ? 'A'
                     : 'B';
 
-    // Determine dominant genre for persona matching
     final genreTally = <String, int>{};
     for (final e in allPeriod) {
       for (final g in e.genres) {
         genreTally[g] = (genreTally[g] ?? 0) + 1;
       }
     }
-    final topGenreEntry = (genreTally.entries.toList()..sort((a, b) => b.value.compareTo(a.value)));
+    final topGenreEntry = genreTally.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     final topGenre = topGenreEntry.isNotEmpty ? topGenreEntry.first.key : 'Slice of Life';
 
     String matchedHeroId;
@@ -776,44 +1617,58 @@ class WrappedCalculator {
     if (mangaDone.length > animeDone.length) {
       matchedHeroId = 'itsuki';
       personaTitle = 'Moonlight Page Turner';
-      personaQuote = 'Lebih suka menyerap kisah chapter demi chapter dengan tenang di malam hari.';
-    } else if (animeRewatches >= 5) {
+      personaQuote = 'Prefers soaking in stories chapter by chapter on quiet nights.';
+    } else if (currEval.animeRewatches >= 5) {
       matchedHeroId = 'sonoko';
       personaTitle = 'Mankai Loyalty Keeper';
-      personaQuote = 'Selalu setia menonton ulang judul kesayangan hingga hafal setiap adegannya!';
+      personaQuote = 'Always loyal to rewatching favorite titles until every scene is memorized!';
     } else if (topGenre == 'Comedy' || topGenre == 'Slice of Life') {
       matchedHeroId = 'fuu';
       personaTitle = 'Comfy Club President';
-      personaQuote = 'Mengubah hari sibuk jadi santai penuh tawa bareng klub sekolah favorit.';
+      personaQuote = 'Turns busy days into cozy, laughter-filled moments with a favorite club.';
     } else if (topGenre == 'Action' || topGenre == 'Adventure') {
       matchedHeroId = 'wakaba';
       personaTitle = 'Vanguard Storm Striker';
-      personaQuote = 'Selalu terdepan memburu aksi spektakuler dan pertarungan penuh tekad!';
+      personaQuote = 'Always leading the charge for spectacular action and determined battles!';
     } else if (topGenre == 'Drama' || topGenre == 'Psychological') {
       matchedHeroId = 'mimori';
       personaTitle = 'Sakura Tactician';
-      personaQuote = 'Menghargai cerita penuh emosi mendalam dengan penilaian super cermat.';
+      personaQuote = 'Appreciates deeply emotional stories with razor-sharp critical taste.';
     } else if (topGenre == 'Fantasy' || topGenre == 'Mahou Shoujo') {
       matchedHeroId = 'yuuna';
       personaTitle = 'Full Bloom Storyteller';
-      personaQuote = 'Penuh semangat menyelami dunia magis, persahabatan, dan keajaiban!';
+      personaQuote = 'Full of energy diving into magical worlds, friendship, and wonder!';
     } else {
       matchedHeroId = 'akamine';
       personaTitle = 'Hero Club Explorer';
-      personaQuote = 'Selalu siap mencoba berbagai genre baru sambil menikmati semangkuk udon!';
+      personaQuote = 'Always ready to explore new genres over a warm bowl of Sanuki udon!';
     }
-    // Guarantee matchedHeroId always resolves cleanly in YuYuYuAssets
     matchedHeroId = YuYuYuAssets.byId(matchedHeroId).id;
 
     final udonBowls = math.max(1, (hoursWatched * 0.6).round());
     final udonFlights = math.max(1, (hoursWatched / 2.0).round());
 
     final rpgStats = [
-      WrappedRpgStat(label: 'Binge Power', value: ((animeEps + chaptersRead) / 10).round().clamp(35, 100)),
-      WrappedRpgStat(label: 'Udon Stamina', value: (udonBowls / 3).round().clamp(40, 100)),
-      WrappedRpgStat(label: 'Rewatch Loyalty', value: (45 + animeRewatches * 8).clamp(40, 100)),
-      WrappedRpgStat(label: 'Critic Precision', value: animeMean > 0 ? animeMean.round().clamp(45, 99) : 75),
-      WrappedRpgStat(label: 'Zero-Drop Grit', value: (95 - animeDropped * 4).clamp(30, 100)),
+      WrappedRpgStat(
+        label: 'Binge Power',
+        value: ((currEval.episodesWatched + currEval.chaptersRead) / 10).round().clamp(35, 100),
+      ),
+      WrappedRpgStat(
+        label: 'Udon Stamina',
+        value: (udonBowls / 3).round().clamp(40, 100),
+      ),
+      WrappedRpgStat(
+        label: 'Rewatch Loyalty',
+        value: (45 + currEval.animeRewatches * 8).clamp(40, 100),
+      ),
+      WrappedRpgStat(
+        label: 'Critic Precision',
+        value: animeMean > 0 ? animeMean.round().clamp(45, 99) : 75,
+      ),
+      WrappedRpgStat(
+        label: 'Zero-Drop Grit',
+        value: (95 - animeDropped * 4).clamp(30, 100),
+      ),
     ];
 
     return WrappedSummary(
@@ -823,25 +1678,27 @@ class WrappedCalculator {
       avatarUrl: raw.avatarUrl,
       bannerUrl: raw.bannerUrl,
       scoreFormat: raw.scoreFormat,
-      animeCompleted: animeDone.length,
-      animeCompletedDelta: animeDone.length - animePrevDone.length,
-      episodesWatched: animeEps,
-      episodesDelta: animeEps - animePrevEps,
+      animeCompleted: currEval.animeCompletedCount,
+      animeCompletedDelta:
+          prevEval != null ? currEval.animeCompletedCount - prevEval.animeCompletedCount : 0,
+      episodesWatched: currEval.episodesWatched,
+      episodesDelta: prevEval != null ? currEval.episodesWatched - prevEval.episodesWatched : 0,
       animeDropped: animeDropped,
       animePaused: animePaused,
       animeMeanScore: animeMean,
       hoursWatched: hoursWatched,
       daysWatched: daysWatched,
-      animeRewatches: animeRewatches,
-      mangaCompleted: mangaDone.length,
-      mangaCompletedDelta: mangaDone.length - mangaPrevDone.length,
-      chaptersRead: chaptersRead,
-      chaptersDelta: chaptersRead - chaptersPrev,
+      animeRewatches: currEval.animeRewatches,
+      mangaCompleted: currEval.mangaCompletedCount,
+      mangaCompletedDelta:
+          prevEval != null ? currEval.mangaCompletedCount - prevEval.mangaCompletedCount : 0,
+      chaptersRead: currEval.chaptersRead,
+      chaptersDelta: prevEval != null ? currEval.chaptersRead - prevEval.chaptersRead : 0,
       volumesRead: volumesRead,
       mangaDropped: mangaDropped,
       mangaPaused: mangaPaused,
       mangaMeanScore: mangaMean,
-      mangaRereads: mangaRereads,
+      mangaRereads: currEval.mangaRereads,
       udonBowlsEquivalent: udonBowls,
       udonFlightsEquivalent: udonFlights,
       fastestBingeLabel: fastestBinge,
@@ -859,10 +1716,15 @@ class WrappedCalculator {
       messagesReceivedCount: messagesRecv,
       listActivityCount: listActs,
       biggestFanName: biggestFan,
+      biggestFanLikes: maxFanLikes,
       sociabilityLabel: sociability,
       purificationLabel: purification,
-      topAnime: topAnimeList.take(5).toList(),
-      topManga: topMangaList.take(5).toList(),
+      topAnime: topAnime,
+      topNewAnime: topNewAnime,
+      topRewatchAnime: topRewatchAnime,
+      topManga: topManga,
+      topNewManga: topNewManga,
+      topRereadManga: topRereadManga,
       firstCompleted: firstCompleted,
       lastCompleted: lastCompleted,
       hottestTake: hottestTake,

@@ -8,7 +8,8 @@ final wrappedRepositoryProvider = Provider<WrappedRepository>((ref) {
 
 class WrappedRepository {
   final ApiClient _apiClient;
-  final Map<int, WrappedRawData> _cache = {};
+  final Map<int, WrappedRawData> _baseCache = {};
+  final Map<String, List<WrappedActivitySample>> _yearActivityCache = {};
 
   WrappedRepository(this._apiClient);
 
@@ -17,9 +18,14 @@ class WrappedRepository {
       User(id: $userId) {
         id
         name
+        createdAt
         avatar { large }
         bannerImage
         mediaListOptions { scoreFormat }
+        favourites {
+          anime(perPage: 25) { nodes { id } }
+          manga(perPage: 25) { nodes { id } }
+        }
       }
     }
   ''';
@@ -69,6 +75,15 @@ class WrappedRepository {
                 large
                 medium
               }
+              relations {
+                edges {
+                  relationType
+                  node {
+                    id
+                    type
+                  }
+                }
+              }
             }
           }
         }
@@ -76,18 +91,36 @@ class WrappedRepository {
     }
   ''';
 
-  static const String _wrappedActivitiesQuery = r'''
-    query WrappedActivitiesQuery($userId: Int, $page: Int, $perPage: Int, $createdAfter: Int) {
+  static const String _wrappedYearActivitiesQuery = r'''
+    query WrappedYearActivitiesQuery(
+      $userId: Int,
+      $page: Int,
+      $perPage: Int,
+      $startSec: Int,
+      $endSec: Int
+    ) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage }
-        activities(userId: $userId, createdAt_greater: $createdAfter, sort: ID_DESC) {
+        activities(
+          userId: $userId,
+          createdAt_greater: $startSec,
+          createdAt_lesser: $endSec,
+          sort: ID_DESC
+        ) {
           __typename
           ... on ListActivity {
             id
             type
+            status
+            progress
             createdAt
             replyCount
             likes { name }
+            media {
+              id
+              type
+              duration
+            }
           }
           ... on TextActivity {
             id
@@ -108,6 +141,54 @@ class WrappedRepository {
     }
   ''';
 
+  static const String _wrappedAllTimeActivitiesQuery = r'''
+    query WrappedAllTimeActivitiesQuery($userId: Int, $page: Int, $perPage: Int) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage }
+        activities(userId: $userId, sort: ID_DESC) {
+          __typename
+          ... on ListActivity {
+            id
+            type
+            status
+            progress
+            createdAt
+            replyCount
+            likes { name }
+            media {
+              id
+              type
+              duration
+            }
+          }
+          ... on TextActivity {
+            id
+            type
+            createdAt
+            replyCount
+            likes { name }
+          }
+          ... on MessageActivity {
+            id
+            type
+            createdAt
+            replyCount
+            likes { name }
+          }
+        }
+      }
+    }
+  ''';
+
+  final Set<int> _allTimeLoadedUsers = {};
+  final Set<int> _allTimeCompleteUsers = {};
+  final Map<int, List<WrappedActivitySample>> _allTimeActivityCache = {};
+
+  bool hasActivitiesForYear(int userId, int year) =>
+      _allTimeCompleteUsers.contains(userId) || _yearActivityCache.containsKey('$userId:$year');
+
+  bool hasAllTimeActivitiesLoaded(int userId) => _allTimeLoadedUsers.contains(userId);
+
   Future<WrappedRawData> fetchWrappedData({
     required int userId,
     String? fallbackUserName,
@@ -115,8 +196,8 @@ class WrappedRepository {
     String? fallbackBannerUrl,
     bool forceRefresh = false,
   }) async {
-    if (!forceRefresh && _cache.containsKey(userId)) {
-      return _cache[userId]!;
+    if (!forceRefresh && _baseCache.containsKey(userId)) {
+      return _withMergedActivities(userId);
     }
 
     // 1. User header + Anime & Manga collections in parallel
@@ -137,12 +218,29 @@ class WrappedRepository {
 
     final userMap = results[0]['User'] as Map<String, dynamic>?;
     final userName = (userMap?['name'] as String?) ?? fallbackUserName ?? 'Hero';
+    final createdSec = userMap?['createdAt'] as int?;
+    final userCreatedAt = createdSec != null && createdSec > 0
+        ? DateTime.fromMillisecondsSinceEpoch(createdSec * 1000)
+        : null;
     final avatarUrl = ((userMap?['avatar'] as Map<String, dynamic>?)?['large'] as String?) ??
         fallbackAvatarUrl;
     final bannerUrl = (userMap?['bannerImage'] as String?) ?? fallbackBannerUrl;
     final scoreFormat =
         ((userMap?['mediaListOptions'] as Map<String, dynamic>?)?['scoreFormat'] as String?) ??
             'POINT_100';
+
+    List<int> parseFavIds(String key) {
+      final favs = userMap?['favourites'] as Map<String, dynamic>?;
+      final nodes = ((favs?[key] as Map<String, dynamic>?)?['nodes'] as List?) ?? const [];
+      return nodes
+          .whereType<Map<String, dynamic>>()
+          .map((n) => n['id'] as int?)
+          .whereType<int>()
+          .toList();
+    }
+
+    final favAnimeIds = parseFavIds('anime');
+    final favMangaIds = parseFavIds('manga');
 
     final animeEntries = _parseEntries(
       results[1]['MediaListCollection'] as Map<String, dynamic>?,
@@ -153,79 +251,265 @@ class WrappedRepository {
       scoreFormat,
     );
 
-    // 2. Fetch recent activities across up to 4 pages (current + previous year) best-effort
-    final now = DateTime.now();
-    final createdAfter =
-        (DateTime(now.year - 1, 1, 1).millisecondsSinceEpoch / 1000).floor();
-    final activities = <WrappedActivitySample>[];
-    final seenActIds = <int>{};
+    final baseRaw = WrappedRawData(
+      userId: userId,
+      userName: userName,
+      userCreatedAt: userCreatedAt,
+      favouriteAnimeIds: favAnimeIds,
+      favouriteMangaIds: favMangaIds,
+      avatarUrl: avatarUrl,
+      bannerUrl: bannerUrl,
+      scoreFormat: scoreFormat,
+      animeEntries: animeEntries,
+      mangaEntries: mangaEntries,
+      activities: const [],
+    );
+    _baseCache[userId] = baseRaw;
 
-    for (int page = 1; page <= 4; page++) {
+    // 2. Fetch year-bounded activities for current year & previous year in parallel
+    final defaultYear = WrappedCalculator.pickDefaultYear(baseRaw);
+    await Future.wait([
+      ensureYearActivitiesLoaded(userId, defaultYear, forceRefresh: forceRefresh),
+      ensureYearActivitiesLoaded(userId, defaultYear - 1, forceRefresh: forceRefresh),
+    ]);
+
+    return _withMergedActivities(userId);
+  }
+
+  /// Ensures activities for [year] (up to 30 pages = 1,500 items) and [year - 1]
+  /// are fetched and cached, returning the refreshed [WrappedRawData].
+  Future<WrappedRawData> ensureYearAndPrevLoaded(
+    int userId,
+    int? year, {
+    void Function(int loadedCount, int page)? onProgress,
+    bool forceRefresh = false,
+  }) async {
+    if (year != null) {
+      int currCount = 0;
+      int prevCount = 0;
+      int currPage = 0;
+      int prevPage = 0;
+      void emitProgress() => onProgress?.call(currCount + prevCount, currPage + prevPage);
+
+      final tasks = <Future<void>>[
+        ensureYearActivitiesLoaded(
+          userId,
+          year,
+          forceRefresh: forceRefresh,
+          onProgress: (count, page) {
+            currCount = count;
+            currPage = page;
+            emitProgress();
+          },
+        ),
+        ensureYearActivitiesLoaded(
+          userId,
+          year - 1,
+          forceRefresh: forceRefresh,
+          onProgress: (count, page) {
+            prevCount = count;
+            prevPage = page;
+            emitProgress();
+          },
+        ),
+      ];
+      await Future.wait(tasks);
+    }
+    return _withMergedActivities(userId);
+  }
+
+  Future<WrappedRawData> ensureAllTimeActivitiesLoaded(
+    int userId, {
+    void Function(int loadedCount, int page)? onProgress,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _allTimeLoadedUsers.contains(userId)) {
+      return _withMergedActivities(userId);
+    }
+    _allTimeCompleteUsers.remove(userId);
+
+    final seenIds = <int>{};
+    final allSamples = <WrappedActivitySample>[];
+    final byYear = <int, List<WrappedActivitySample>>{};
+    int totalCount = 0;
+    bool reachedEnd = false;
+    bool hadError = false;
+
+    for (int page = 1; page <= 60; page++) {
       try {
         final actRes = await _apiClient.postGraphQL(
-          query: _wrappedActivitiesQuery,
+          query: _wrappedAllTimeActivitiesQuery,
           variables: {
             'userId': userId,
             'page': page,
             'perPage': 50,
-            'createdAfter': createdAfter,
           },
         );
         final pageMap = actRes['Page'] as Map<String, dynamic>?;
         final rawActs = (pageMap?['activities'] as List?) ?? const [];
         for (final item in rawActs) {
           if (item is! Map<String, dynamic>) continue;
-          final id = item['id'] as int?;
-          final ts = item['createdAt'] as int?;
-          if (id == null || ts == null || !seenActIds.add(id)) continue;
-
-          final typeStr = (item['type'] as String?) ?? '';
-          final kind = typeStr.isNotEmpty
-              ? typeStr
-              : ((item['__typename'] as String?) == 'MessageActivity'
-                  ? 'MESSAGE'
-                  : (item['__typename'] as String?) == 'TextActivity'
-                      ? 'TEXT'
-                      : 'LIST');
-          final likesRaw = (item['likes'] as List?) ?? const [];
-          final likedNames = likesRaw
-              .whereType<Map<String, dynamic>>()
-              .map((l) => (l['name'] as String?) ?? '')
-              .where((s) => s.isNotEmpty)
-              .toList();
-
-          activities.add(
-            WrappedActivitySample(
-              id: id,
-              kind: kind,
-              createdAt: DateTime.fromMillisecondsSinceEpoch(ts * 1000),
-              replyCount: item['replyCount'] as int? ?? 0,
-              likedByNames: likedNames,
-            ),
-          );
+          final sample = _parseActivitySample(item);
+          if (sample == null || !seenIds.add(sample.id)) continue;
+          allSamples.add(sample);
+          final y = sample.createdAt.toLocal().year;
+          byYear.putIfAbsent(y, () => []).add(sample);
+          totalCount++;
         }
+
+        onProgress?.call(totalCount, page);
 
         final hasNext =
             (pageMap?['pageInfo'] as Map<String, dynamic>?)?['hasNextPage'] == true;
-        if (!hasNext) break;
+        if (!hasNext) {
+          reachedEnd = true;
+          break;
+        }
+
+        if (page % 10 == 0) {
+          await Future.delayed(const Duration(milliseconds: 400));
+        }
       } catch (_) {
-        // Activities are enrichment metrics; ignore partial failures cleanly.
+        hadError = true;
         break;
       }
     }
 
-    final rawData = WrappedRawData(
-      userId: userId,
-      userName: userName,
-      avatarUrl: avatarUrl,
-      bannerUrl: bannerUrl,
-      scoreFormat: scoreFormat,
-      animeEntries: animeEntries,
-      mangaEntries: mangaEntries,
-      activities: activities,
+    _allTimeActivityCache[userId] = allSamples;
+    int? oldestYear;
+    for (final y in byYear.keys) {
+      if (oldestYear == null || y < oldestYear) oldestYear = y;
+    }
+
+    for (final kv in byYear.entries) {
+      // Only mark a year cache entry as complete if we paginated past it without error
+      if (reachedEnd || (!hadError && oldestYear != null && kv.key > oldestYear)) {
+        _yearActivityCache['$userId:${kv.key}'] = kv.value;
+      }
+    }
+    _allTimeLoadedUsers.add(userId);
+    if (reachedEnd) _allTimeCompleteUsers.add(userId);
+    return _withMergedActivities(userId);
+  }
+
+  Future<void> ensureYearActivitiesLoaded(
+    int userId,
+    int year, {
+    void Function(int loadedCount, int page)? onProgress,
+    bool forceRefresh = false,
+  }) async {
+    final key = '$userId:$year';
+    if (!forceRefresh && hasActivitiesForYear(userId, year)) {
+      return;
+    }
+
+    final startSec =
+        (DateTime(year, 1, 1).millisecondsSinceEpoch / 1000).floor() - 1;
+    final endSec =
+        (DateTime(year + 1, 1, 1).millisecondsSinceEpoch / 1000).floor();
+
+    final collected = <WrappedActivitySample>[];
+    final seenIds = <int>{};
+
+    for (int page = 1; page <= 30; page++) {
+      try {
+        final actRes = await _apiClient.postGraphQL(
+          query: _wrappedYearActivitiesQuery,
+          variables: {
+            'userId': userId,
+            'page': page,
+            'perPage': 50,
+            'startSec': startSec,
+            'endSec': endSec,
+          },
+        );
+        final pageMap = actRes['Page'] as Map<String, dynamic>?;
+        final rawActs = (pageMap?['activities'] as List?) ?? const [];
+        for (final item in rawActs) {
+          if (item is! Map<String, dynamic>) continue;
+          final sample = _parseActivitySample(item);
+          if (sample == null || !seenIds.add(sample.id)) continue;
+          collected.add(sample);
+        }
+
+        onProgress?.call(collected.length, page);
+
+        final hasNext =
+            (pageMap?['pageInfo'] as Map<String, dynamic>?)?['hasNextPage'] == true;
+        if (!hasNext) break;
+
+        if (page % 10 == 0) {
+          await Future.delayed(const Duration(milliseconds: 350));
+        }
+      } catch (_) {
+        // Store whatever partial activities succeeded without breaking Wrapped UI
+        break;
+      }
+    }
+
+    _yearActivityCache[key] = collected;
+  }
+
+  WrappedActivitySample? _parseActivitySample(Map<String, dynamic> item) {
+    final id = item['id'] as int?;
+    final ts = item['createdAt'] as int?;
+    if (id == null || ts == null) return null;
+
+    final typeStr = (item['type'] as String?) ?? '';
+    final typename = item['__typename'] as String?;
+    final kind = typeStr.isNotEmpty
+        ? typeStr
+        : (typename == 'MessageActivity'
+            ? 'MESSAGE'
+            : (typename == 'TextActivity' ? 'TEXT' : 'LIST'));
+
+    final likesRaw = (item['likes'] as List?) ?? const [];
+    final likedNames = likesRaw
+        .whereType<Map<String, dynamic>>()
+        .map((l) => (l['name'] as String?) ?? '')
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    final mediaMap = item['media'] as Map<String, dynamic>?;
+    return WrappedActivitySample(
+      id: id,
+      kind: kind,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(ts * 1000),
+      replyCount: item['replyCount'] as int? ?? 0,
+      likedByNames: likedNames,
+      status: item['status'] as String?,
+      progressText: item['progress'] as String?,
+      mediaId: mediaMap?['id'] as int?,
+      mediaType: mediaMap?['type'] as String?,
+      mediaDuration: mediaMap?['duration'] as int?,
     );
-    _cache[userId] = rawData;
-    return rawData;
+  }
+
+  WrappedRawData _withMergedActivities(int userId) {
+    final base = _baseCache[userId]!;
+    final merged = <int, WrappedActivitySample>{};
+    for (final act in _allTimeActivityCache[userId] ?? const []) {
+      merged[act.id] = act;
+    }
+    for (final entry in _yearActivityCache.entries) {
+      if (!entry.key.startsWith('$userId:')) continue;
+      for (final act in entry.value) {
+        merged[act.id] = act;
+      }
+    }
+    return WrappedRawData(
+      userId: base.userId,
+      userName: base.userName,
+      userCreatedAt: base.userCreatedAt,
+      favouriteAnimeIds: base.favouriteAnimeIds,
+      favouriteMangaIds: base.favouriteMangaIds,
+      avatarUrl: base.avatarUrl,
+      bannerUrl: base.bannerUrl,
+      scoreFormat: base.scoreFormat,
+      animeEntries: base.animeEntries,
+      mangaEntries: base.mangaEntries,
+      activities: merged.values.toList(),
+    );
   }
 
   List<WrappedMediaEntry> _parseEntries(
@@ -282,6 +566,38 @@ class WrappedRepository {
             ? (media['chapters'] as int? ?? 0)
             : (media['episodes'] as int? ?? 0);
 
+        const franchiseRelationTypes = {
+          'SEQUEL',
+          'PREQUEL',
+          'PARENT',
+          'SIDE_STORY',
+          'SUMMARY',
+          'ALTERNATIVE',
+          'SPIN_OFF',
+        };
+        final relationEdges =
+            ((media['relations'] as Map<String, dynamic>?)?['edges'] as List?) ?? const [];
+        final relatedIds = <int>{};
+        for (final edge in relationEdges) {
+          if (edge is! Map<String, dynamic>) continue;
+          final relType = edge['relationType'] as String?;
+          if (!franchiseRelationTypes.contains(relType)) continue;
+          final node = edge['node'] as Map<String, dynamic>?;
+          if (node == null || node['type'] != type) continue;
+          final relId = node['id'] as int?;
+          if (relId != null && relId != mediaId) {
+            relatedIds.add(relId);
+          }
+        }
+
+        final (startedDt, startedHasMonth) = WrappedCalculator.parseFuzzyDateWithPrecision(
+          raw['startedAt'] as Map<String, dynamic>?,
+        );
+        final (completedDt, completedHasMonth) =
+            WrappedCalculator.parseFuzzyDateWithPrecision(
+          raw['completedAt'] as Map<String, dynamic>?,
+        );
+
         byMediaId.putIfAbsent(
           mediaId,
           () => WrappedMediaEntry(
@@ -305,16 +621,15 @@ class WrappedRepository {
             repeat: raw['repeat'] as int? ?? 0,
             isAdult: media['isAdult'] == true,
             releaseYear: releaseYear,
-            startedAt: WrappedCalculator.parseFuzzyDate(
-              raw['startedAt'] as Map<String, dynamic>?,
-            ),
-            completedAt: WrappedCalculator.parseFuzzyDate(
-              raw['completedAt'] as Map<String, dynamic>?,
-            ),
+            startedAt: startedDt,
+            completedAt: completedDt,
             updatedAt: updatedAt,
+            startedMonthKnown: startedHasMonth,
+            completedMonthKnown: completedHasMonth,
             genres: ((media['genres'] as List?) ?? const []).whereType<String>().toList(),
             tags: tags,
             studios: studios,
+            relatedMediaIds: relatedIds.toList(),
           ),
         );
       }

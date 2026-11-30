@@ -33,6 +33,19 @@ class WrappedScreen extends ConsumerStatefulWidget {
 class _WrappedScreenState extends ConsumerState<WrappedScreen> {
   final PageController _pageController = PageController();
   final GlobalKey _posterBoundaryKey = GlobalKey();
+  final List<GlobalKey> _slideBoundaryKeys = List.generate(9, (_) => GlobalKey());
+
+  static const List<String> _slideSlugs = [
+    'cover',
+    'totals',
+    'pulse',
+    'highlights',
+    'monthly',
+    'radar',
+    'top5',
+    'persona',
+    'finale',
+  ];
 
   bool _isLoading = true;
   String? _error;
@@ -45,6 +58,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
   int _currentSlide = 0;
   String? _heroOverrideId; // null => Auto sync Persona matchedHeroId
   bool _isExporting = false;
+  bool _isLoadingYearActivity = false;
+  String? _activityLoadStatus;
 
   @override
   void initState() {
@@ -96,7 +111,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     }
   }
 
-  void _selectYear(int? year) {
+  Future<void> _selectYear(int? year) async {
+    if (_isLoadingYearActivity) return;
     final raw = _rawData;
     if (raw == null) return;
     HapticFeedback.selectionClick();
@@ -104,6 +120,77 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
       _selectedYear = year;
       _summary = WrappedCalculator.compute(raw, year: year);
     });
+
+    final repo = ref.read(wrappedRepositoryProvider);
+    if (year == null) {
+      if (!repo.hasAllTimeActivitiesLoaded(widget.userId)) {
+        setState(() {
+          _isLoadingYearActivity = true;
+          _activityLoadStatus = 'Loading All-Time activity history...';
+        });
+        try {
+          final updated = await repo.ensureAllTimeActivitiesLoaded(
+            widget.userId,
+            onProgress: (count, page) {
+              if (!mounted || _selectedYear != null) return;
+              setState(() {
+                _activityLoadStatus = 'Loading All-Time activity... $count items (p. $page)';
+              });
+            },
+          );
+          if (!mounted || _selectedYear != null) return;
+          setState(() {
+            _rawData = updated;
+            _summary = WrappedCalculator.compute(updated, year: null);
+            _isLoadingYearActivity = false;
+            _activityLoadStatus = null;
+          });
+        } catch (_) {
+          if (mounted && _selectedYear == null) {
+            setState(() {
+              _isLoadingYearActivity = false;
+              _activityLoadStatus = null;
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    final needsFetch = !repo.hasActivitiesForYear(widget.userId, year) ||
+        !repo.hasActivitiesForYear(widget.userId, year - 1);
+    if (needsFetch) {
+      setState(() {
+        _isLoadingYearActivity = true;
+        _activityLoadStatus = 'Loading $year & ${year - 1} activity...';
+      });
+      try {
+        final updated = await repo.ensureYearAndPrevLoaded(
+          widget.userId,
+          year,
+          onProgress: (count, page) {
+            if (!mounted || _selectedYear != year) return;
+            setState(() {
+              _activityLoadStatus = 'Loading $year & ${year - 1} activity... $count items (p. $page)';
+            });
+          },
+        );
+        if (!mounted || _selectedYear != year) return;
+        setState(() {
+          _rawData = updated;
+          _summary = WrappedCalculator.compute(updated, year: year);
+          _isLoadingYearActivity = false;
+          _activityLoadStatus = null;
+        });
+      } catch (_) {
+        if (mounted && _selectedYear == year) {
+          setState(() {
+            _isLoadingYearActivity = false;
+            _activityLoadStatus = null;
+          });
+        }
+      }
+    }
   }
 
   YuYuYuHeroine _resolveHero(WrappedSummary summary) {
@@ -115,26 +202,29 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     final summary = _summary;
     if (summary == null || _isExporting) return;
 
-    // Ensure Bento Poster view is mounted so RepaintBoundary is attached
-    if (!_showBentoView && _currentSlide != 8) {
-      setState(() => _showBentoView = true);
-      await WidgetsBinding.instance.endOfFrame;
-    }
+    final isPosterTarget = _showBentoView || _currentSlide == 8;
+    final targetKey = isPosterTarget
+        ? _posterBoundaryKey
+        : _slideBoundaryKeys[_currentSlide];
 
     setState(() => _isExporting = true);
     try {
-      final bytes = await WrappedExportService.captureBoundaryPng(_posterBoundaryKey);
+      await WidgetsBinding.instance.endOfFrame;
+      final bytes = await WrappedExportService.captureBoundaryPng(targetKey);
       if (bytes == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Poster sedang disiapkan, coba lagi sebentar.')),
+            const SnackBar(content: Text('Image is still preparing, please try again in a moment.')),
           );
         }
         return;
       }
 
-      final fileName =
-          'Mankai_Wrapped_${summary.periodLabel}_${_resolveHero(summary).id}.png';
+      final heroId = _resolveHero(summary).id;
+      final fileName = isPosterTarget
+          ? 'Mankai_Wrapped_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$heroId.png'
+          : 'Mankai_Wrapped_${summary.periodLabel}_S${_currentSlide + 1}_${_slideSlugs[_currentSlide]}_$heroId.png';
+
       if (share) {
         await WrappedExportService.sharePng(
           bytes: bytes,
@@ -147,15 +237,16 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           fileName: fileName,
         );
         if (mounted) {
+          final label = isPosterTarget ? 'Poster' : 'Slide ${_currentSlide + 1}';
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Poster tersimpan ke ${savedPath ?? "Pictures/Mankai"}')),
+            SnackBar(content: Text('$label saved to ${savedPath ?? "Pictures/Mankai"}')),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memproses gambar: $e')),
+          SnackBar(content: Text('Failed to process image: $e')),
         );
       }
     } finally {
@@ -390,56 +481,146 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     final hero = summary != null ? _resolveHero(summary) : YuYuYuAssets.heroines.first;
     final accent = hero.accentColor;
 
-    return Scaffold(
-      backgroundColor: YuYuYuAssets.twilightBg,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0.75, -0.75),
-            radius: 1.35,
-            colors: [
-              accent.withValues(alpha: 0.22),
-              YuYuYuAssets.twilightSurface,
-              YuYuYuAssets.twilightBg,
-            ],
-            stops: const [0.0, 0.45, 1.0],
+    return PopScope(
+      canPop: !_isLoadingYearActivity,
+      child: Scaffold(
+        backgroundColor: YuYuYuAssets.twilightBg,
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0.75, -0.75),
+              radius: 1.35,
+              colors: [
+                accent.withValues(alpha: 0.22),
+                YuYuYuAssets.twilightSurface,
+                YuYuYuAssets.twilightBg,
+              ],
+              stops: const [0.0, 0.45, 1.0],
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: _isLoading
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(color: accent),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Merangkai Mankai Wrapped kamu...',
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : _error != null || summary == null
-                  ? ErrorView(
-                      message: _error ?? 'Gagal memuat data Wrapped.',
-                      onRetry: () => _loadData(forceRefresh: true),
-                    )
-                  : Column(
+          child: SafeArea(
+            child: _isLoading
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildTopBar(summary, hero),
-                        Expanded(
-                          child: _showBentoView
-                              ? _buildBentoWorkspace(summary, hero, titleLanguage)
-                              : _buildStoryMode(summary, hero, titleLanguage),
+                        CircularProgressIndicator(color: accent),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Crafting your Mankai Wrapped...',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
                       ],
                     ),
+                  )
+                : _error != null || summary == null
+                    ? ErrorView(
+                        message: _error ?? 'Failed to load Wrapped data.',
+                        onRetry: () => _loadData(forceRefresh: true),
+                      )
+                    : Stack(
+                        children: [
+                          AbsorbPointer(
+                            absorbing: _isLoadingYearActivity,
+                            child: Column(
+                              children: [
+                                _buildTopBar(summary, hero),
+                                Expanded(
+                                  child: _showBentoView
+                                      ? _buildBentoWorkspace(summary, hero, titleLanguage)
+                                      : _buildStoryMode(summary, hero, titleLanguage),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_isLoadingYearActivity)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {},
+                                child: Container(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 310),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(22),
+                                      decoration: BoxDecoration(
+                                        color: YuYuYuAssets.twilightCard,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: accent.withValues(alpha: 0.45),
+                                          width: 1.2,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.45),
+                                            blurRadius: 24,
+                                            offset: const Offset(0, 10),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CircularProgressIndicator(color: accent),
+                                          const SizedBox(height: 16),
+                                          const Text(
+                                            'Please wait...',
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            _activityLoadStatus ?? 'Loading activity data...',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: accent,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          const Text(
+                                            'Fetching your full activity history for accurate stats. Please wait until loading finishes.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 11.5,
+                                              height: 1.35,
+                                              color: YuYuYuAssets.blossomTextSecondary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(999),
+                                            child: LinearProgressIndicator(
+                                              minHeight: 4,
+                                              backgroundColor: Colors.white.withValues(alpha: 0.12),
+                                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+          ),
         ),
       ),
     );
@@ -466,26 +647,32 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Mankai Wrapped ${summary.periodLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Mankai Wrapped ${summary.periodLabel}',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                    Text(
-                      '${summary.userName} • ${hero.shortName}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: hero.accentColor,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${summary.userName} • ${hero.shortName}',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: hero.accentColor,
+                        ),
                       ),
                     ),
                   ],
@@ -624,23 +811,22 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             controller: _pageController,
             onPageChanged: (idx) => setState(() => _currentSlide = idx),
             children: [
-              _wrapSlide(_buildSlide1Cover(summary, hero)),
-              _wrapSlide(_buildSlide2Totals(summary, hero)),
-              _wrapSlide(_buildSlide3Pulse(summary, hero)),
-              _wrapSlide(_buildSlide4FirstLastHotTake(summary, hero, titleLanguage)),
-              _wrapSlide(_buildSlide5Monthly(summary, hero)),
-              _wrapSlide(_buildSlide6RadarFormatsTags(summary, hero)),
-              _wrapSlide(_buildSlide7Top5AndScores(summary, hero, titleLanguage)),
-              _wrapSlide(_buildSlide8Persona(summary, hero)),
-              _wrapSlide(_buildSlide9FinalePoster(summary, hero, titleLanguage)),
+              _wrapSlide(0, _buildSlide1Cover(summary, hero), summary, hero),
+              _wrapSlide(1, _buildSlide2Totals(summary, hero), summary, hero),
+              _wrapSlide(2, _buildSlide3Pulse(summary, hero), summary, hero),
+              _wrapSlide(3, _buildSlide4FirstLastHotTake(summary, hero, titleLanguage), summary, hero),
+              _wrapSlide(4, _buildSlide5Monthly(summary, hero), summary, hero),
+              _wrapSlide(5, _buildSlide6RadarFormatsTags(summary, hero), summary, hero),
+              _wrapSlide(6, _buildSlide7Top5AndScores(summary, hero, titleLanguage), summary, hero),
+              _wrapSlide(7, _buildSlide8Persona(summary, hero), summary, hero),
+              _wrapSlide(8, _buildSlide9FinalePoster(summary, hero, titleLanguage), summary, hero),
             ],
           ),
         ),
-        // Bottom Nav Bar
+        // Bottom Nav Bar (with Save PNG & Share directly on every slide)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               OutlinedButton(
                 onPressed: _currentSlide == 0
@@ -652,23 +838,41 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   minimumSize: const Size(0, 36),
                 ),
                 child: const Text('← Prev'),
               ),
-              Flexible(
-                child: Text(
-                  '${_currentSlide + 1} / 9',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: YuYuYuAssets.blossomTextSecondary,
+              Expanded(
+                child: Center(
+                  child: Text(
+                    '${_currentSlide + 1} / 9',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: YuYuYuAssets.blossomTextSecondary,
+                    ),
                   ),
                 ),
               ),
+              _storyExportIconButton(
+                icon: Icons.download_rounded,
+                tooltip: 'Save Slide PNG',
+                fillColor: YuYuYuAssets.shinjuGold,
+                iconColor: const Color(0xFF160824),
+                onTap: _isExporting ? null : () => _handleExport(share: false),
+              ),
+              const SizedBox(width: 6),
+              _storyExportIconButton(
+                icon: Icons.share_rounded,
+                tooltip: 'Share Slide',
+                fillColor: hero.accentColor,
+                iconColor: const Color(0xFF160824),
+                onTap: _isExporting ? null : () => _handleExport(share: true),
+              ),
+              const SizedBox(width: 8),
               ElevatedButton(
                 onPressed: () {
                   if (_currentSlide < 8) {
@@ -683,7 +887,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: hero.accentColor,
                   foregroundColor: const Color(0xFF160824),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   minimumSize: const Size(0, 36),
                 ),
                 child: Text(
@@ -698,10 +902,107 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     );
   }
 
-  Widget _wrapSlide(Widget child) {
+  Widget _storyExportIconButton({
+    required IconData icon,
+    required String tooltip,
+    required Color fillColor,
+    required Color iconColor,
+    required VoidCallback? onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: onTap == null ? fillColor.withValues(alpha: 0.45) : fillColor,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: _isExporting
+                ? Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: iconColor,
+                    ),
+                  )
+                : Icon(icon, size: 18, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _wrapSlide(
+    int index,
+    Widget child,
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+  ) {
+    if (index == 8) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+        child: child,
+      );
+    }
+
+    final accent = hero.accentColor;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: child,
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+        child: SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.topCenter,
+            child: RepaintBoundary(
+              key: _slideBoundaryKeys[index],
+              child: Container(
+                width: 400,
+                constraints: const BoxConstraints(minHeight: 520),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.3),
+                  gradient: RadialGradient(
+                    center: const Alignment(0.75, -0.8),
+                    radius: 1.4,
+                    colors: [
+                      accent.withValues(alpha: 0.22),
+                      YuYuYuAssets.twilightSurface,
+                      YuYuYuAssets.twilightBg,
+                    ],
+                    stops: const [0.0, 0.48, 1.0],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    child,
+                    const SizedBox(height: 14),
+                    Text(
+                      '🌸 Mankai Wrapped ${summary.periodLabel}  •  ${summary.userName}  •  ${hero.shortName}',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: YuYuYuAssets.blossomTextSecondary.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -813,7 +1114,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           ),
         ),
         const Text(
-          'Total Petualanganmu',
+          'Your Journey Totals',
           style: TextStyle(
             fontFamily: 'Overpass',
             fontSize: 22,
@@ -846,7 +1147,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Waktu & Konversi Lucu',
+                'Time & Fun Conversions',
                 style: TextStyle(
                   fontFamily: 'Overpass',
                   fontSize: 12.5,
@@ -856,7 +1157,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${summary.daysWatched.toStringAsFixed(1)} Hari (${summary.hoursWatched.round()} Jam) • ↻ ${summary.animeRewatches + summary.mangaRereads}× Rewatch',
+                '${summary.daysWatched.toStringAsFixed(1)} Days (${summary.hoursWatched.round()} Hours) • ↻ ${summary.animeRewatches + summary.mangaRereads}× Rewatch',
                 style: const TextStyle(
                   fontFamily: 'Overpass',
                   fontSize: 15,
@@ -866,7 +1167,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '🍜 Setara energi ${summary.udonBowlsEquivalent} mangkuk Sanuki Udon atau ${summary.udonFlightsEquivalent}× penerbangan!',
+                '🍜 Equal to ${summary.udonBowlsEquivalent} bowls of Sanuki Udon or ${summary.udonFlightsEquivalent}× flights!',
                 style: const TextStyle(
                   fontFamily: 'Overpass',
                   fontSize: 12.5,
@@ -891,26 +1192,32 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            val,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              color: color,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              val,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
             ),
           ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: YuYuYuAssets.blossomTextSecondary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: YuYuYuAssets.blossomTextSecondary,
+              ),
             ),
           ),
         ],
@@ -921,7 +1228,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
   Widget _buildSlide3Pulse(WrappedSummary summary, YuYuYuHeroine hero) {
     final accent = hero.accentColor;
     final rows = <(String, String)>[
-      ('Days Active', '${summary.daysActive} / ${summary.totalDaysInPeriod} hari'),
+      ('Days Active', '${summary.daysActive} / ${summary.totalDaysInPeriod} days'),
       ('Most Active Day', summary.mostActiveDayLabel),
       ('Status Posts', '${summary.statusPostsCount}'),
       ('Messages Received', '${summary.messagesReceivedCount}'),
@@ -939,7 +1246,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
         const Text(
-          'Jejak Aktivitasmu',
+          'Your Activity Footprint',
           style: TextStyle(fontFamily: 'Overpass', fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
         ),
         const SizedBox(height: 12),
@@ -950,24 +1257,33 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
               accent,
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      r.$1,
-                      style: const TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: YuYuYuAssets.blossomTextSecondary,
-                      ),
+                  Text(
+                    r.$1,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: YuYuYuAssets.blossomTextSecondary,
                     ),
                   ),
-                  Text(
-                    r.$2,
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: accent,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          r.$2,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -995,7 +1311,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
         const Text(
-          'Pembuka, Penutup & Opini Berani',
+          'First, Last & Boldest Take',
           style: TextStyle(fontFamily: 'Overpass', fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white),
         ),
         const SizedBox(height: 12),
@@ -1010,7 +1326,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         _slideCard(
           YuYuYuAssets.shinjuGold,
           child: ht == null
-              ? const Text('Beri rating beberapa judul untuk melihat Hottest Take kamu!', style: TextStyle(color: Colors.white70))
+              ? const Text('Rate a few titles to unlock your Hottest Take!', style: TextStyle(color: Colors.white70))
               : Row(
                   children: [
                     SizedBox(
@@ -1040,7 +1356,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
                             style: const TextStyle(fontFamily: 'Overpass', fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
                           ),
                           Text(
-                            'Skormu ${ht.entry.normalizedScore.round()}% vs Global ${ht.entry.globalAverageScore}%',
+                            'Your Score ${ht.entry.normalizedScore.round()}% vs Global ${ht.entry.globalAverageScore}%',
                             style: const TextStyle(fontFamily: 'Overpass', fontSize: 11.5, color: YuYuYuAssets.blossomTextSecondary),
                           ),
                         ],
@@ -1100,7 +1416,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
         const Text(
-          'Ritme Bulanan & Rekor Ngebut',
+          'Monthly Rhythm & Speed Records',
           style: TextStyle(fontFamily: 'Overpass', fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white),
         ),
         const SizedBox(height: 12),
@@ -1149,7 +1465,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
         const Text(
-          'Peta Selera Kamu',
+          'Your Taste Map',
           style: TextStyle(fontFamily: 'Overpass', fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
         ),
         const SizedBox(height: 10),
@@ -1209,6 +1525,71 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     String titleLanguage,
   ) {
     final accent = hero.accentColor;
+    Widget rankedCard(String heading, List<WrappedMediaEntry> items, Color cardAccent) {
+      return _slideCard(
+        cardAccent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              heading,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (int i = 0; i < items.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      child: Text(
+                        '#${i + 1}',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          color: i == 0 ? YuYuYuAssets.shinjuGold : cardAccent,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        items[i].preferredTitle(titleLanguage),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
+                          color: i == 0 ? YuYuYuAssets.shinjuGold : YuYuYuAssets.blossomTextPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${items[i].normalizedScore.round()}%',
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: cardAccent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1217,7 +1598,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
         const Text(
-          'Top 5 & Cara Memberi Nilai',
+          'Top 5 & Scoring Profile',
           style: TextStyle(fontFamily: 'Overpass', fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white),
         ),
         const SizedBox(height: 10),
@@ -1226,36 +1607,16 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
           child: WrappedScoreHistogram(
             bins: summary.scoreHistogram,
             accentColor: accent,
-            height: 100,
+            height: 94,
           ),
         ),
         const SizedBox(height: 10),
         if (summary.topAnime.isNotEmpty)
-          _slideCard(
-            accent,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('🎬 Top Anime', style: TextStyle(fontFamily: 'Overpass', fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
-                const SizedBox(height: 6),
-                for (int i = 0; i < summary.topAnime.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '#${i + 1}  ${summary.topAnime[i].preferredTitle(titleLanguage)} (${summary.topAnime[i].normalizedScore.round()}%)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12,
-                        fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
-                        color: i == 0 ? YuYuYuAssets.shinjuGold : YuYuYuAssets.blossomTextPrimary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          rankedCard('🎬 Top Anime', summary.topAnime, accent),
+        if (summary.topManga.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          rankedCard('📚 Top Manga', summary.topManga, YuYuYuAssets.shinjuGold),
+        ],
         const SizedBox(height: 10),
         if (summary.topStudios.isNotEmpty)
           _slideCard(
@@ -1263,9 +1624,10 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: summary.topStudios.map((s) {
+              children: summary.topStudios.take(4).map((s) {
                 return Chip(
-                  label: Text(s, style: const TextStyle(fontSize: 11.5, color: Colors.white)),
+                  visualDensity: VisualDensity.compact,
+                  label: Text(s, style: const TextStyle(fontSize: 11, color: Colors.white)),
                   backgroundColor: YuYuYuAssets.twilightInput,
                 );
               }).toList(),
@@ -1371,7 +1733,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         OutlinedButton.icon(
           onPressed: () => _showHeroThemeSheet(summary),
           icon: const Icon(Icons.palette_rounded),
-          label: const Text('Ganti Tema dari 22 Karakter YuYuYu'),
+          label: const Text('Switch Theme (22 YuYuYu Heroes)'),
           style: OutlinedButton.styleFrom(
             foregroundColor: YuYuYuAssets.shinjuGold,
             side: BorderSide(color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6)),
@@ -1389,13 +1751,20 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RepaintBoundary(
-          key: _showBentoView ? null : _posterBoundaryKey,
-          child: WrappedBentoPoster(
-            summary: summary,
-            hero: hero,
-            isWidescreen: false,
-            titleLanguage: titleLanguage,
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.topCenter,
+            child: RepaintBoundary(
+              key: _showBentoView ? null : _posterBoundaryKey,
+              child: WrappedBentoPoster(
+                summary: summary,
+                hero: hero,
+                isWidescreen: false,
+                titleLanguage: titleLanguage,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -1449,48 +1818,74 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
       children: [
         // Controls strip: Layout toggle + Save + Share
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _modeChip(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: _modeChip(
                   label: 'Portrait (9:16)',
                   selected: !_bentoWidescreen,
                   accent: hero.accentColor,
                   onTap: () => setState(() => _bentoWidescreen = false),
                 ),
-                const SizedBox(width: 6),
-                _modeChip(
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 6,
+                child: _modeChip(
                   label: 'Widescreen Bento',
                   selected: _bentoWidescreen,
                   accent: hero.accentColor,
                   onTap: () => setState(() => _bentoWidescreen = true),
                 ),
-                const SizedBox(width: 10),
-                ElevatedButton.icon(
-                  onPressed: _isExporting ? null : () => _handleExport(share: false),
-                  icon: const Icon(Icons.download_rounded, size: 16),
-                  label: Text(_isExporting ? 'Saving...' : 'Save PNG'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: YuYuYuAssets.shinjuGold,
-                    foregroundColor: const Color(0xFF160824),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'Save PNG',
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: ElevatedButton(
+                    onPressed: _isExporting ? null : () => _handleExport(share: false),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: YuYuYuAssets.shinjuGold,
+                      foregroundColor: const Color(0xFF160824),
+                      shape: const CircleBorder(),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: _isExporting
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF160824),
+                            ),
+                          )
+                        : const Icon(Icons.download_rounded, size: 18),
                   ),
                 ),
-                const SizedBox(width: 6),
-                ElevatedButton.icon(
-                  onPressed: _isExporting ? null : () => _handleExport(share: true),
-                  icon: const Icon(Icons.share_rounded, size: 16),
-                  label: const Text('Share'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: hero.accentColor,
-                    foregroundColor: const Color(0xFF160824),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Share',
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: ElevatedButton(
+                    onPressed: _isExporting ? null : () => _handleExport(share: true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: hero.accentColor,
+                      foregroundColor: const Color(0xFF160824),
+                      shape: const CircleBorder(),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const Icon(Icons.share_rounded, size: 17),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         // Quick horizontal strip of all 22 Chibi Heroes
@@ -1547,16 +1942,31 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         const SizedBox(height: 8),
         Expanded(
           child: _bentoWidescreen
-              ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(14),
+              ? InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 3.5,
                   child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: poster,
+                    padding: const EdgeInsets.all(10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FittedBox(
+                        fit: BoxFit.fitWidth,
+                        alignment: Alignment.topCenter,
+                        child: poster,
+                      ),
+                    ),
                   ),
                 )
               : SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                  child: poster,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.fitWidth,
+                      alignment: Alignment.topCenter,
+                      child: poster,
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -1572,7 +1982,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? accent : YuYuYuAssets.twilightCard,
           borderRadius: BorderRadius.circular(12),
@@ -1580,13 +1990,19 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
             color: selected ? Colors.transparent : Colors.white.withValues(alpha: 0.16),
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'Overpass',
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
-            color: selected ? const Color(0xFF160824) : Colors.white,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? const Color(0xFF160824) : Colors.white,
+              ),
+            ),
           ),
         ),
       ),

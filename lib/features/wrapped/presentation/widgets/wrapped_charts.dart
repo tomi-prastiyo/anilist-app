@@ -31,18 +31,27 @@ class WrappedDualLineChart extends StatelessWidget {
         Row(
           children: [
             const Expanded(
-              child: Text(
-                'Monthly Activity',
-                style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Monthly Activity',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ),
+            const SizedBox(width: 6),
             _LegendDot(color: Colors.white54, label: previousLabel),
-            const SizedBox(width: 10),
+            const SizedBox(width: 7),
             _LegendDot(color: accentColor, label: currentLabel),
           ],
         ),
@@ -278,18 +287,27 @@ class WrappedGenreRadarChart extends StatelessWidget {
         Row(
           children: [
             const Expanded(
-              child: Text(
-                'Genre Stats Radar',
-                style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Genre Stats Radar',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ),
+            const SizedBox(width: 6),
             _LegendDot(color: YuYuYuAssets.shinjuGold, label: previousLabel),
-            const SizedBox(width: 8),
+            const SizedBox(width: 7),
             _LegendDot(color: accentColor, label: currentLabel),
           ],
         ),
@@ -475,13 +493,17 @@ class WrappedScoreHistogram extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (count > 0)
-                    Text(
-                      '$count',
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white.withValues(alpha: 0.75),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$count',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: 0.75),
+                        ),
                       ),
                     ),
                   const SizedBox(height: 2),

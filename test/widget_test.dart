@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +34,8 @@ import 'package:anilist_app/features/home/presentation/home_screen.dart';
 import 'package:anilist_app/features/home/presentation/widgets/anime_in_progress_shelf.dart';
 import 'package:anilist_app/features/home/presentation/widgets/home_activity_feed.dart';
 import 'package:anilist_app/features/home/presentation/widgets/yuyuyu_hero_banner.dart';
+import 'package:anilist_app/features/media_detail/data/media_detail_repository.dart';
+import 'package:anilist_app/features/media_detail/presentation/widgets/media_theme_songs_card.dart';
 import 'package:anilist_app/features/media_editor/presentation/media_editor_bottom_sheet.dart';
 import 'package:anilist_app/features/media_list/data/media_list_repository.dart';
 import 'package:anilist_app/features/media_list/presentation/media_list_controller.dart';
@@ -544,8 +548,10 @@ void main() {
         expect(find.text('Rereads'), findsOneWidget);
         expect(find.text('12 / 50'), findsOneWidget);
         expect(find.text('3 / 10'), findsOneWidget);
+        expect(find.text('Save'), findsOneWidget);
+        expect(find.text('Save Entry'), findsNothing);
 
-        // 2. ANIME omits Volumes & tapping counter opens numeric dialog
+        // 2. ANIME omits Volumes, keeps sticky Save button visible above bottom system nav bar & tapping counter opens numeric dialog
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -556,19 +562,25 @@ void main() {
               }),
             ],
             child: MaterialApp(
-              home: Scaffold(
-                body: MediaEditorBottomSheet(
-                  key: const ValueKey('anime_editor'),
-                  mediaId: 101,
-                  mediaType: 'ANIME',
-                  maxCount: 12,
-                  initialEntry: const {
-                    'id': 2,
-                    'status': 'CURRENT',
-                    'progress': 5,
-                    'repeat': 0,
-                  },
-                  onSaved: () {},
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 804),
+                  viewPadding: EdgeInsets.only(bottom: 48),
+                ),
+                child: Scaffold(
+                  body: MediaEditorBottomSheet(
+                    key: const ValueKey('anime_editor'),
+                    mediaId: 101,
+                    mediaType: 'ANIME',
+                    maxCount: 12,
+                    initialEntry: const {
+                      'id': 2,
+                      'status': 'CURRENT',
+                      'progress': 5,
+                      'repeat': 0,
+                    },
+                    onSaved: () {},
+                  ),
                 ),
               ),
             ),
@@ -579,6 +591,10 @@ void main() {
         expect(find.text('Episodes'), findsOneWidget);
         expect(find.text('Volumes'), findsNothing);
         expect(find.text('5 / 12'), findsOneWidget);
+        final saveFinder = find.text('Save');
+        expect(saveFinder, findsOneWidget);
+        expect(find.text('Save Entry'), findsNothing);
+        expect(tester.getTopLeft(saveFinder).dy < 150, isTrue);
 
         await tester.tap(find.text('5 / 12'));
         await tester.pumpAndSettle();
@@ -1654,13 +1670,15 @@ void main() {
 
       expect(summary.animeCompleted, 2);
       expect(summary.animeCompletedDelta, 1); // 2 in 2026 vs 1 in 2025
-      expect(summary.episodesWatched, 36); // Yuuki Yuuna (12 + 1*12 = 24) + Gochuumon (12) = 36
+      expect(summary.episodesWatched, 24); // 1-12 Gochuumon + 1-12 Yuuki Yuuna rewatch in 2026
+      expect(summary.animeRewatches, 1);
       expect(summary.mangaCompleted, 1);
       expect(summary.chaptersRead, 45);
       expect(summary.firstCompleted?.titleRomaji, 'Yuuki Yuuna wa Yuusha de Aru');
       expect(summary.lastCompleted?.titleRomaji, 'Gochuumon wa Usagi desu ka?');
       expect(summary.hottestTake?.scoreDiff, 20); // 95 - 75
       expect(summary.biggestFanName, 'CrossRein');
+      expect(summary.biggestFanLikes, 2);
       expect(summary.daysActive, 2);
       expect(summary.statusPostsCount, 1);
       expect(summary.listActivityCount, 2);
@@ -1672,6 +1690,1419 @@ void main() {
         YuYuYuAssets.heroines.any((h) => h.id == summary.matchedHeroId),
         isTrue,
       );
+
+      // All-Time includes historical repeats + 2025 entries
+      final allTime = WrappedCalculator.compute(raw, year: null, referenceYear: 2026);
+      expect(allTime.episodesWatched, 60); // 24 (Yuuna+repeat) + 12 (Gochiusa) + 24 (2025)
+    });
+
+    test(
+        'WrappedCalculator protects against bulk imports, partial dates, PLANNING entries & end-of-month days',
+        () {
+      // 1. Exact month clamping (Jan 31, Mar 31, Leap Feb 29)
+      final (jan31, janKnown) = WrappedCalculator.parseFuzzyDateWithPrecision(
+          {'year': 2025, 'month': 1, 'day': 31});
+      expect(jan31, DateTime(2025, 1, 31));
+      expect(janKnown, isTrue);
+
+      final (feb29, _) = WrappedCalculator.parseFuzzyDateWithPrecision(
+          {'year': 2024, 'month': 2, 'day': 31});
+      expect(feb29, DateTime(2024, 2, 29));
+
+      final (yearOnly, hasMonth) =
+          WrappedCalculator.parseFuzzyDateWithPrecision({'year': 2025, 'month': null});
+      expect(yearOnly, DateTime(2025, 1, 1));
+      expect(hasMonth, isFalse);
+
+      // 2. Progress string parser
+      expect(WrappedCalculator.parseActivityProgressDelta('watched episode', '5 - 12'), 8);
+      expect(WrappedCalculator.parseActivityProgressDelta('read chapter', '42'), 1);
+      expect(WrappedCalculator.parseActivityProgressDelta('plans to watch', '1'), 0);
+
+      // 3. Bulk undated import + PLANNING exclusion + partial-date Jan-spike prevention
+      final bulkEntries = List.generate(
+        20,
+        (i) => WrappedMediaEntry(
+          mediaId: 9000 + i,
+          type: 'ANIME',
+          format: 'TV',
+          listStatus: 'COMPLETED',
+          titleRomaji: 'Bulk Imported #$i',
+          rawScore: 85,
+          normalizedScore: 85,
+          globalAverageScore: 75,
+          progress: 12,
+          progressVolumes: 0,
+          totalEpisodesOrChapters: 12,
+          durationMinutes: 24,
+          repeat: 3,
+          isAdult: false,
+          completedAt: null,
+          startedAt: null,
+          updatedAt: DateTime(2024, 1, 2, 10, i),
+          genres: const ['Action'],
+          tags: const ['Swordplay'],
+          studios: const [],
+        ),
+      );
+      final planningEntry = WrappedMediaEntry(
+        mediaId: 7777,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'PLANNING',
+        titleRomaji: 'Should Never Appear',
+        rawScore: 100,
+        normalizedScore: 100,
+        globalAverageScore: 50,
+        progress: 0,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        completedAt: DateTime(2025, 1, 1),
+        completedMonthKnown: false,
+        genres: const ['Drama'],
+        tags: const [],
+        studios: const [],
+      );
+      final yearOnlyCompleted = WrappedMediaEntry(
+        mediaId: 8888,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Year Only Show',
+        rawScore: 90,
+        normalizedScore: 90,
+        globalAverageScore: 80,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 4, // historical repeats shouldn't multiply into 2025!
+        isAdult: false,
+        completedAt: DateTime(2025, 1, 1),
+        completedMonthKnown: false,
+        genres: const ['Comedy'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final raw = WrappedRawData(
+        userId: 55,
+        userName: 'Tester',
+        scoreFormat: 'POINT_100',
+        animeEntries: [...bulkEntries, planningEntry, yearOnlyCompleted],
+        mangaEntries: const [],
+        activities: const [],
+      );
+
+      final summary2024 = WrappedCalculator.compute(raw, year: 2024, referenceYear: 2026);
+      expect(summary2024.animeCompleted, 0);
+      expect(summary2024.episodesWatched, 0);
+
+      final summary2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+      expect(summary2025.animeCompleted, 1); // Only Year Only Show; PLANNING excluded
+      expect(summary2025.episodesWatched, 12); // Lifetime repeat=4 not inflated into 2025
+      expect(summary2025.monthlyActivityCurrent[0], 0); // Month-unknown date did not spike Jan!
+      expect(summary2025.topAnime.any((e) => e.mediaId == 7777), isFalse);
+    });
+
+    test(
+        'WrappedCalculator 2-pass prevents ID_DESC double-counting & preserves rewatched 2025 completions',
+        () {
+      // Simulate ID_DESC order: 'completed' activity arrives BEFORE 'watched episode 1 - 11'
+      // AND entry completedAt was overwritten to 2026 during a later rewatch.
+      final rewatchedEntry = WrappedMediaEntry(
+        mediaId: 30001,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Rewatched Show',
+        rawScore: 95,
+        normalizedScore: 95,
+        globalAverageScore: 80,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 1,
+        isAdult: false,
+        startedAt: DateTime(2025, 3, 1),
+        completedAt: DateTime(2026, 1, 15), // overwritten by 2026 rewatch!
+        genres: const ['Drama'],
+        tags: const ['Magic'],
+        studios: const [],
+      );
+
+      final raw = WrappedRawData(
+        userId: 77,
+        userName: 'Tester',
+        scoreFormat: 'POINT_100',
+        animeEntries: [rewatchedEntry],
+        mangaEntries: const [],
+        activities: [
+          // ID_DESC order: newest ('completed') comes BEFORE 'watched episode 1 - 11'
+          WrappedActivitySample(
+            id: 200,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 3, 20),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 30001,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 199,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 3, 10),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 11',
+            mediaId: 30001,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+        ],
+      );
+
+      final summary2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+      // Must count 12 (11 from '1 - 11' + 1 final episode for 'completed'), NOT 23!
+      expect(summary2025.episodesWatched, 12);
+      // Must still credit completion in 2025 despite completedAt overwritten to 2026!
+      expect(summary2025.animeCompleted, 1);
+    });
+
+    test(
+        'WrappedCalculator chronological state machine handles same-year watch+rewatch, cross-year finish, partial vs full rewatch & tie-breaker',
+        () {
+      expect(WrappedCalculator.parseActivityRange('watched episode', '1 - 12'), (12, 12));
+      expect(WrappedCalculator.parseActivityRange('rewatched episode', '8'), (1, 8));
+      expect(WrappedCalculator.parseActivityRange('plans to watch', '1 - 12'), (0, null));
+      expect(WrappedCalculator.parseActivityRange('completed', null), (0, null));
+
+      final showWatchAndRewatch = WrappedMediaEntry(
+        mediaId: 40001,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Double Run Show',
+        rawScore: 95,
+        normalizedScore: 95,
+        globalAverageScore: 80,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 1,
+        isAdult: false,
+        startedAt: DateTime(2025, 2, 1),
+        completedAt: DateTime(2025, 3, 1),
+        genres: const ['Action'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final crossYearShow = WrappedMediaEntry(
+        mediaId: 40002,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Cross Year Show',
+        rawScore: 88,
+        normalizedScore: 88,
+        globalAverageScore: 78,
+        progress: 24,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 24,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2024, 11, 1),
+        completedAt: DateTime(2025, 1, 10),
+        genres: const ['Drama'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final partialRewatchShow = WrappedMediaEntry(
+        mediaId: 40003,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Partial Rewatch Show',
+        rawScore: 85,
+        normalizedScore: 85,
+        globalAverageScore: 80,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2023, 4, 1),
+        completedAt: DateTime(2023, 5, 1),
+        genres: const ['Comedy'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final fullBareRewatchShow = WrappedMediaEntry(
+        mediaId: 40004,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Full Rewatch Show',
+        rawScore: 90,
+        normalizedScore: 90,
+        globalAverageScore: 82,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 1,
+        isAdult: false,
+        startedAt: DateTime(2022, 5, 1),
+        completedAt: DateTime(2022, 6, 1),
+        genres: const ['Fantasy'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final droppedIn2025Show = WrappedMediaEntry(
+        mediaId: 40005,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'CURRENT', // resumed later in 2026
+        titleRomaji: 'Later Resumed Show',
+        rawScore: 60,
+        normalizedScore: 60,
+        globalAverageScore: 70,
+        progress: 5,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 4, 1),
+        completedAt: null,
+        genres: const ['Action'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final raw = WrappedRawData(
+        userId: 88,
+        userName: 'StateTester',
+        scoreFormat: 'POINT_100',
+        animeEntries: [
+          showWatchAndRewatch,
+          crossYearShow,
+          partialRewatchShow,
+          fullBareRewatchShow,
+          droppedIn2025Show,
+        ],
+        mangaEntries: const [],
+        // Unsorted ID_DESC order to ensure chronological state machine sorts first.
+        activities: [
+          // 2025-05-01: dropped 40005
+          WrappedActivitySample(
+            id: 509,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 5, 1, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'dropped',
+            progressText: null,
+            mediaId: 40005,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // 2025-04-12: 2 low-delta activities (tie count=2 vs Mar 06, lower delta=2)
+          WrappedActivitySample(
+            id: 508,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 4, 12, 18),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched episode',
+            progressText: '8',
+            mediaId: 40003,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 507,
+            kind: 'TEXT',
+            createdAt: DateTime(2025, 4, 12, 10),
+            replyCount: 0,
+            likedByNames: const [],
+          ),
+          // 2025-03-06: 2 activities with total progress delta = 12 (wins Most Active Day tie!)
+          WrappedActivitySample(
+            id: 506,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 3, 6, 20),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: null,
+            mediaId: 40004,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 505,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 3, 6, 15),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched episode',
+            progressText: '1 - 12',
+            mediaId: 40001,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // Earlier in 2025 for 40001: watched 1 - 11 then completed (= 12 eps)
+          WrappedActivitySample(
+            id: 504,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 3, 1, 20),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 40001,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 503,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 2, 10, 20),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 11',
+            mediaId: 40001,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // Cross-year 40002: 2025 finishes 21 - 23 + completed (= 4 eps), 2024 had 1 - 20 (= 20 eps)
+          WrappedActivitySample(
+            id: 502,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 1, 10, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 40002,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 501,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 1, 5, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '21 - 23',
+            mediaId: 40002,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 500,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2024, 12, 20, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 20',
+            mediaId: 40002,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+        ],
+      );
+
+      final summary2024 = WrappedCalculator.compute(raw, year: 2024, referenceYear: 2026);
+      expect(summary2024.episodesWatched, 20);
+      expect(summary2024.animeCompleted, 0);
+
+      final summary2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+      // 40001: 12+12=24, 40002: 4, 40003: 1 (partial rewatch), 40004: 12 (full bare rewatch) => 41 eps
+      expect(summary2025.episodesWatched, 41);
+      // Completion events: 40001 (watch + full rewatch = 2), 40002 (1), 40004 (1) => 4
+      expect(summary2025.animeCompleted, 4);
+      // Rewatches: 40001 full rewatch + 40004 bare rewatch = 2 (40003 partial ep 8 = 0)
+      expect(summary2025.animeRewatches, 2);
+      // Activity-driven drop preserved even though entry is now CURRENT
+      expect(summary2025.animeDropped, 1);
+      // Tie-breaker picks Mar 06 (12 eps delta vs Apr 12's 1 ep delta)
+      expect(summary2025.mostActiveDayLabel, 'Mar 06');
+    });
+
+    test(
+        'WrappedCalculator filters pre-account years, ranks favourites/TV #1, fixes single-shot/mid-run rewatches & Most Active Day by progress',
+        () {
+      final gochiusaBloom = WrappedMediaEntry(
+        mediaId: 104198,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'REPEATING',
+        titleRomaji: 'Gochuumon wa Usagi desu ka? BLOOM',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 78,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 4,
+        isAdult: false,
+        startedAt: DateTime(2025, 6, 1),
+        completedAt: DateTime(2025, 6, 1),
+        genres: const ['Comedy', 'Slice of Life'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final priPriSpecial = WrappedMediaEntry(
+        mediaId: 50002,
+        type: 'ANIME',
+        format: 'SPECIAL',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'PriPri Special',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 80,
+        progress: 1,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 1,
+        durationMinutes: 5,
+        repeat: 7,
+        isAdult: false,
+        startedAt: DateTime(2025, 10, 29),
+        completedAt: DateTime(2025, 10, 29),
+        genres: const ['Action'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final singleShotRewatchShow = WrappedMediaEntry(
+        mediaId: 50003,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Princess Principal',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 75,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 7,
+        isAdult: false,
+        startedAt: DateTime(2025, 6, 25),
+        completedAt: DateTime(2025, 6, 25),
+        genres: const ['Action'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final midRunRewatchShow = WrappedMediaEntry(
+        mediaId: 50004,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Mid Run Rewatch Show',
+        rawScore: 8,
+        normalizedScore: 80,
+        globalAverageScore: 72,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 7, 1),
+        completedAt: DateTime(2025, 8, 1),
+        genres: const ['Comedy'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final silentCurrent2025 = WrappedMediaEntry(
+        mediaId: 50005,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'CURRENT',
+        titleRomaji: 'Fall 2025 Watched In 2026',
+        rawScore: 0,
+        normalizedScore: 0,
+        globalAverageScore: 80,
+        progress: 22,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 24,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 12, 1),
+        completedAt: null,
+        genres: const ['Drama'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final preAccount2017Entry = WrappedMediaEntry(
+        mediaId: 50006,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Classroom of the Elite',
+        rawScore: 8,
+        normalizedScore: 80,
+        globalAverageScore: 78,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2017, 10, 17),
+        completedAt: null,
+        genres: const ['Drama'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final stray2021Manga = WrappedMediaEntry(
+        mediaId: 50007,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'CURRENT',
+        titleRomaji: 'Makeine',
+        rawScore: 8,
+        normalizedScore: 80,
+        globalAverageScore: 80,
+        progress: 10,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 0,
+        durationMinutes: 0,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2021, 8, 11),
+        completedAt: null,
+        genres: const ['Comedy'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final mangaKubo = WrappedMediaEntry(
+        mediaId: 50008,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Kubo-san',
+        rawScore: 9,
+        normalizedScore: 90,
+        globalAverageScore: 80,
+        progress: 144,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 144,
+        durationMinutes: 0,
+        repeat: 1,
+        isAdult: false,
+        startedAt: DateTime(2024, 5, 1),
+        completedAt: DateTime(2024, 6, 1),
+        genres: const ['Romance'],
+        tags: const [],
+        studios: const [],
+      );
+
+      final raw = WrappedRawData(
+        userId: 6550560,
+        userName: 'PdBear',
+        userCreatedAt: DateTime(2024, 1, 2),
+        favouriteAnimeIds: const [104198], // Gochiusa BLOOM is user favourite!
+        scoreFormat: 'POINT_10_DECIMAL',
+        animeEntries: [
+          gochiusaBloom,
+          priPriSpecial,
+          singleShotRewatchShow,
+          midRunRewatchShow,
+          silentCurrent2025,
+          preAccount2017Entry,
+        ],
+        mangaEntries: [stray2021Manga, mangaKubo],
+        activities: [
+          // Single-shot rewatched '12' -> credits full 12 eps + 1 rewatch
+          WrappedActivitySample(
+            id: 600,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 25, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 50003,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // Gochiusa BLOOM completion in 2025
+          WrappedActivitySample(
+            id: 601,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 1, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 104198,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // PriPri Special completion
+          WrappedActivitySample(
+            id: 602,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 10, 29, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '1',
+            mediaId: 50002,
+            mediaType: 'ANIME',
+            mediaDuration: 5,
+          ),
+          // Mid-run rewatch followed by watched episode + completed => 0 fake rewatches
+          WrappedActivitySample(
+            id: 603,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 10, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 5',
+            mediaId: 50004,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 604,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 12, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched episode',
+            progressText: '1 - 5',
+            mediaId: 50004,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 605,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 15, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '6 - 11',
+            mediaId: 50004,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          WrappedActivitySample(
+            id: 606,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 16, 12),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 50004,
+            mediaType: 'ANIME',
+            mediaDuration: 24,
+          ),
+          // Mar 06: 2 manga activities totaling 47 chapters -> beats Aug 03 (8 acts, 10 eps)
+          WrappedActivitySample(
+            id: 610,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 3, 6, 10),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'read chapter',
+            progressText: '58 - 67',
+            mediaId: 50008,
+            mediaType: 'MANGA',
+          ),
+          WrappedActivitySample(
+            id: 611,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 3, 6, 17),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'reread chapter',
+            progressText: '79 - 115',
+            mediaId: 50008,
+            mediaType: 'MANGA',
+          ),
+          // Aug 03: 8 low-progress acts (1 ep each)
+          for (int k = 0; k < 8; k++)
+            WrappedActivitySample(
+              id: 620 + k,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2025, 8, 3, 18, k),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'watched episode',
+              progressText: '${k + 1}',
+              mediaId: 50009 + k,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+        ],
+      );
+
+      final summary2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+      // 1. Pre-account stray years (2017, 2021) must not appear in availableYears
+      expect(summary2025.availableYears.contains(2017), isFalse);
+      expect(summary2025.availableYears.contains(2021), isFalse);
+      expect(summary2025.availableYears, containsAll([2026, 2025, 2024]));
+
+      // 2. Top 1 Anime must be user favourite Gochiusa BLOOM (not Princess Principal repeat=7!)
+      expect(summary2025.topAnime.first.mediaId, 104198);
+      // Among non-favs with score 100, TV (50003) beats SPECIAL (50002)
+      expect(summary2025.topAnime[1].mediaId, 50003);
+
+      // 3. Rewatches: 50003 (1) + Gochiusa (1) + PriPri (1) = 3 (MidRun 50004 = 0!)
+      expect(summary2025.animeRewatches, 3);
+
+      // 4. Episodes: 12 (50003) + 12 (104198) + 1 (50002) + 17 (50004: 5+5+6+1) + 8 (Aug 03) = 50;
+      //    silentCurrent2025 (22 eps) must NOT be dumped into 2025!
+      expect(summary2025.episodesWatched, 50);
+
+      // 5. Most Active Day picks Mar 06 (47 ch) over Aug 03 (8 acts, 8 eps)
+      expect(summary2025.mostActiveDayLabel, 'Mar 06');
+    });
+
+    test(
+        'WrappedCalculator deduplicates franchises via relations, boosts rewatched new anime in topNewAnime, and separates topRewatchAnime',
+        () {
+      WrappedMediaEntry animeEntry({
+        required int id,
+        required String title,
+        String format = 'TV',
+        double score = 100,
+        int repeat = 0,
+        int avgScore = 80,
+        List<int> related = const [],
+      }) {
+        return WrappedMediaEntry(
+          mediaId: id,
+          type: 'ANIME',
+          format: format,
+          listStatus: 'COMPLETED',
+          titleRomaji: title,
+          rawScore: score / 10,
+          normalizedScore: score,
+          globalAverageScore: avgScore,
+          progress: format == 'MOVIE' ? 1 : 12,
+          progressVolumes: 0,
+          totalEpisodesOrChapters: format == 'MOVIE' ? 1 : 12,
+          durationMinutes: format == 'MOVIE' ? 110 : 24,
+          repeat: repeat,
+          isAdult: false,
+          startedAt: DateTime(2025, 1, 10),
+          completedAt: DateTime(2025, 6, 1),
+          genres: const ['Mahou Shoujo', 'Action'],
+          tags: const [],
+          studios: const [],
+          relatedMediaIds: related,
+        );
+      }
+
+      final gochiusa = animeEntry(id: 104198, title: 'Gochiusa BLOOM', repeat: 4, avgScore: 78);
+      final madokaTv = animeEntry(
+        id: 9756,
+        title: 'Madoka TV',
+        format: 'TV',
+        repeat: 6,
+        avgScore: 83,
+        related: const [11977, 11979, 11981],
+      );
+      final madokaM1 = animeEntry(
+        id: 11977,
+        title: 'Madoka Movie 1',
+        format: 'MOVIE',
+        repeat: 6,
+        avgScore: 80,
+        related: const [9756, 11979, 11981],
+      );
+      final madokaM2 = animeEntry(
+        id: 11979,
+        title: 'Madoka Movie 2',
+        format: 'MOVIE',
+        repeat: 6,
+        avgScore: 82,
+        related: const [9756, 11977, 11981],
+      );
+      final madokaM3 = animeEntry(
+        id: 11981,
+        title: 'Madoka Rebellion',
+        format: 'MOVIE',
+        repeat: 6,
+        avgScore: 84, // higher avgScore than TV, but formatTier prefers TV!
+        related: const [9756, 11977, 11979],
+      );
+      final priPriTv = animeEntry(
+        id: 98505,
+        title: 'Princess Principal',
+        format: 'TV',
+        repeat: 7,
+        avgScore: 75,
+        related: const [101595],
+      );
+      final priPriCh1 = animeEntry(
+        id: 101595,
+        title: 'PriPri Crown Handler 1',
+        format: 'MOVIE',
+        repeat: 7,
+        avgScore: 77,
+        related: const [98505],
+      );
+      final silentWitchNew = animeEntry(
+        id: 80001,
+        title: 'Silent Witch',
+        format: 'TV',
+        repeat: 2, // Watched first time in 2025 + rewatched 2x with friends!
+        avgScore: 75,
+      );
+      final yozakuraNew = animeEntry(
+        id: 80002,
+        title: 'Yozakura New',
+        format: 'TV',
+        repeat: 3, // Rewatched later in 2026, 0 rewatches in 2025!
+        avgScore: 85,
+      );
+
+      final raw = WrappedRawData(
+        userId: 99,
+        userName: 'FranchiseTester',
+        userCreatedAt: DateTime(2024, 1, 1),
+        favouriteAnimeIds: const [104198, 9756, 98505],
+        scoreFormat: 'POINT_10_DECIMAL',
+        animeEntries: [
+          gochiusa,
+          madokaTv,
+          madokaM1,
+          madokaM2,
+          madokaM3,
+          priPriTv,
+          priPriCh1,
+          silentWitchNew,
+          yozakuraNew,
+        ],
+        mangaEntries: const [],
+        activities: [
+          // Pure rewatches (no 'completed' first watch in 2025)
+          WrappedActivitySample(
+            id: 700,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 104198,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 701,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 19),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 9756,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 702,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 19, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '1',
+            mediaId: 11977,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 703,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 19, 2),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '1',
+            mediaId: 11979,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 704,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 7, 19, 3),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '1',
+            mediaId: 11981,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 705,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 25),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 98505,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 706,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 26),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '1',
+            mediaId: 101595,
+            mediaType: 'ANIME',
+          ),
+          // Brand-new 2025 Silent Witch: first completed + 2x rewatched with friends
+          WrappedActivitySample(
+            id: 710,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 8, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 11',
+            mediaId: 80001,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 711,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 8, 2),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 80001,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 712,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 9, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 80001,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 713,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 10, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched',
+            progressText: '12',
+            mediaId: 80001,
+            mediaType: 'ANIME',
+          ),
+          // Brand-new 2025 YozakuraNew: completed once, 0 rewatches
+          WrappedActivitySample(
+            id: 720,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 5, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 11',
+            mediaId: 80002,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 721,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 5, 2),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 80002,
+            mediaType: 'ANIME',
+          ),
+        ],
+      );
+
+      final s2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+      // 1. Top Anime has 5 distinct franchises (TV Madoka & TV PriPri win over Movies)
+      expect(s2025.topAnime.map((e) => e.mediaId).toList(), [
+        104198, // Gochiusa BLOOM
+        9756, // Madoka TV (other 3 movies deduplicated)
+        98505, // Princess Principal TV (Crown Handler 1 deduplicated)
+        80002, // Yozakura New (global 85)
+        80001, // Silent Witch (global 75)
+      ]);
+
+      // 2. Best New in 2025 keeps Silent Witch AND boosts it #1 over Yozakura via 2x same-year rewatches!
+      expect(s2025.topNewAnime.map((e) => e.mediaId).toList(), [80001, 80002]);
+
+      // 3. Top Rewatches 2025 includes only pure rewatches (excludes Silent Witch) & deduplicates franchises!
+      expect(s2025.topRewatchAnime.map((e) => e.mediaId).toList(), [104198, 9756, 98505]);
+
+      // 4. All-Time keeps topNewAnime/topRewatchAnime empty while deduplicating topAnime
+      final sAll = WrappedCalculator.compute(raw, year: null, referenceYear: 2026);
+      expect(sAll.topNewAnime, isEmpty);
+      expect(sAll.topRewatchAnime, isEmpty);
+      expect(sAll.topAnime.map((e) => e.mediaId).toList(), [
+        104198,
+        9756,
+        98505,
+        80002,
+        80001,
+      ]);
+    });
+
+    test(
+        'WrappedCalculator enforces whole-Wrapped accuracy for Top Manga split, bare completed=1ch, mid-season rewatch->completed=0, Backlog Survivor, & DROPPED taste exclusion',
+        () {
+      // 1. Active ongoing scored manga (Arifureta) -> should enter topManga & topNewManga
+      final arifuretaManga = WrappedMediaEntry(
+        mediaId: 86274,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Arifureta Manga',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 75,
+        progress: 103,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 0,
+        durationMinutes: 0,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 1, 2),
+        completedAt: null,
+        genres: const ['Fantasy'],
+        tags: const ['Isekai'],
+        studios: const [],
+      );
+
+      // 2. Pure reread manga (Kubo-san) -> topManga & topRereadManga
+      final kuboManga = WrappedMediaEntry(
+        mediaId: 112981,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Kubo-san',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 81,
+        progress: 158,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 158,
+        durationMinutes: 0,
+        repeat: 1,
+        isAdult: false,
+        startedAt: DateTime(2025, 7, 1),
+        completedAt: DateTime(2025, 7, 3),
+        genres: const ['Comedy', 'Romance'],
+        tags: const ['School'],
+        studios: const [],
+      );
+
+      // 3. Bare completed (no progress, startedAt==null, 60 ch) -> credits 1 chapter only!
+      final bareCompletedManga = WrappedMediaEntry(
+        mediaId: 132233,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Class no Daikirai',
+        rawScore: 6,
+        normalizedScore: 60,
+        globalAverageScore: 70,
+        progress: 60,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 60,
+        durationMinutes: 0,
+        repeat: 0,
+        isAdult: false,
+        startedAt: null,
+        completedAt: DateTime(2025, 3, 22),
+        genres: const ['Romance'],
+        tags: const [],
+        studios: const [],
+      );
+
+      // 4. Zero-activity undated-start silent manga (Unnamed Memory) -> excluded from 2025!
+      final silentUndatedManga = WrappedMediaEntry(
+        mediaId: 120040,
+        type: 'MANGA',
+        format: 'MANGA',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Unnamed Memory Silent',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 78,
+        progress: 63,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 63,
+        durationMinutes: 0,
+        repeat: 0,
+        isAdult: false,
+        startedAt: null,
+        completedAt: DateTime(2025, 6, 1),
+        genres: const ['Drama'],
+        tags: const ['Tragedy'],
+        studios: const [],
+      );
+
+      // 5. Anime with mid-season rewatch immediately before completed (GQuuuuuuX) -> 0 fake rewatch!
+      final gquuuuuux = WrappedMediaEntry(
+        mediaId: 90001,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'GQuuuuuuX',
+        rawScore: 8,
+        normalizedScore: 80,
+        globalAverageScore: 76,
+        progress: 12,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 4, 9),
+        completedAt: DateTime(2025, 6, 25),
+        genres: const ['Sci-Fi'],
+        tags: const ['Mecha'],
+        studios: const ['Khara'],
+      );
+
+      // 6. 2022->2024 anime rewatched 1 ep in 2025 -> must NOT pollute 2025 Backlog Survivor!
+      final oldLongBacklogAnime = WrappedMediaEntry(
+        mediaId: 90002,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'COMPLETED',
+        titleRomaji: 'Honzuki Old Span',
+        rawScore: 10,
+        normalizedScore: 100,
+        globalAverageScore: 78,
+        progress: 14,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 14,
+        durationMinutes: 24,
+        repeat: 2,
+        isAdult: false,
+        startedAt: DateTime(2022, 10, 1),
+        completedAt: DateTime(2024, 5, 9), // 586 days span, completed in 2024!
+        genres: const ['Fantasy'],
+        tags: const ['Magic'],
+        studios: const ['Ajia-do'],
+      );
+
+      // 7. Dropped anime in 2025 -> counted in animeDropped, excluded from Radar/Tags/Studios!
+      final droppedAnime = WrappedMediaEntry(
+        mediaId: 90003,
+        type: 'ANIME',
+        format: 'TV',
+        listStatus: 'DROPPED',
+        titleRomaji: 'Dropped Show',
+        rawScore: 4,
+        normalizedScore: 40,
+        globalAverageScore: 65,
+        progress: 2,
+        progressVolumes: 0,
+        totalEpisodesOrChapters: 12,
+        durationMinutes: 24,
+        repeat: 0,
+        isAdult: false,
+        startedAt: DateTime(2025, 2, 1),
+        completedAt: null,
+        genres: const ['Ecchi'],
+        tags: const ['DroppedOnlyTag'],
+        studios: const ['DroppedStudio'],
+      );
+
+      final raw = WrappedRawData(
+        userId: 101,
+        userName: 'FullAuditTester',
+        userCreatedAt: DateTime(2024, 1, 1),
+        scoreFormat: 'POINT_10_DECIMAL',
+        animeEntries: [gquuuuuux, oldLongBacklogAnime, droppedAnime],
+        mangaEntries: [
+          arifuretaManga,
+          kuboManga,
+          bareCompletedManga,
+          silentUndatedManga,
+        ],
+        activities: [
+          // Arifureta read chapters 93 - 103 (= 11 chapters)
+          WrappedActivitySample(
+            id: 800,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 1, 2),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'read chapter',
+            progressText: '93 - 103',
+            mediaId: 86274,
+            mediaType: 'MANGA',
+          ),
+          // Kubo-san reread chapters 150 - 157 (= 8) + reread 158 (= 1) -> 9 chapters & 1 reread
+          WrappedActivitySample(
+            id: 801,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 7, 2),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'reread chapter',
+            progressText: '150 - 157',
+            mediaId: 112981,
+            mediaType: 'MANGA',
+          ),
+          WrappedActivitySample(
+            id: 802,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 7, 3),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'reread',
+            progressText: '158',
+            mediaId: 112981,
+            mediaType: 'MANGA',
+          ),
+          // Class no Daikirai bare completed (startedAt==null -> +1 chapter, not +60)
+          WrappedActivitySample(
+            id: 803,
+            kind: 'MANGA_LIST',
+            createdAt: DateTime(2025, 3, 22),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 132233,
+            mediaType: 'MANGA',
+          ),
+          // GQuuuuuuX: watched 1 - 11, rewatched 1 - 11, then completed -> 0 animeRewatches!
+          WrappedActivitySample(
+            id: 804,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 15),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'watched episode',
+            progressText: '1 - 11',
+            mediaId: 90001,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 805,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 20),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched episode',
+            progressText: '1 - 11',
+            mediaId: 90001,
+            mediaType: 'ANIME',
+          ),
+          WrappedActivitySample(
+            id: 806,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 6, 25),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'completed',
+            progressText: null,
+            mediaId: 90001,
+            mediaType: 'ANIME',
+          ),
+          // Honzuki partial rewatch 1 ep in 2025 (completed in 2024)
+          WrappedActivitySample(
+            id: 807,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 12, 13),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'rewatched episode',
+            progressText: '1',
+            mediaId: 90002,
+            mediaType: 'ANIME',
+          ),
+          // Dropped show activity
+          WrappedActivitySample(
+            id: 808,
+            kind: 'ANIME_LIST',
+            createdAt: DateTime(2025, 2, 1),
+            replyCount: 0,
+            likedByNames: const [],
+            status: 'dropped',
+            progressText: null,
+            mediaId: 90003,
+            mediaType: 'ANIME',
+          ),
+        ],
+      );
+
+      final s2025 = WrappedCalculator.compute(raw, year: 2025, referenceYear: 2026);
+
+      // Manga accuracy: 11 (Arifureta) + 9 (Kubo-san) + 1 (Class no Daikirai) = 21 (NOT 63 from Unnamed Memory or 60 from Class no Daikirai!)
+      expect(s2025.chaptersRead, 21);
+      // Manga completed events: Kubo-san reread (1) + Class no Daikirai completed (1) = 2 (Unnamed Memory excluded)
+      expect(s2025.mangaCompleted, 2);
+      // Mean score excludes silent Unnamed Memory (100, 100, 60 => 86.67)
+      expect(s2025.mangaMeanScore, closeTo(86.67, 0.2));
+      // Top Manga includes active scored Arifureta, Top New Manga gets Arifureta & Class no Daikirai, Top Rereads gets Kubo-san!
+      expect(s2025.topManga.map((e) => e.mediaId), containsAll([86274, 112981, 132233]));
+      expect(s2025.topManga.map((e) => e.mediaId).contains(120040), isFalse);
+      expect(s2025.topNewManga.map((e) => e.mediaId).toList(), [86274, 132233]);
+      expect(s2025.topRereadManga.map((e) => e.mediaId).toList(), [112981]);
+
+      // Mid-season rewatch -> completed counts 0 rewatches and stays in topNewAnime
+      expect(s2025.animeRewatches, 0);
+      expect(s2025.topNewAnime.map((e) => e.mediaId).toList(), [90001]);
+
+      // Backlog Survivor reflects GQuuuuuuX (2025-completed, 77d), NOT Honzuki (2024-completed 586d!)
+      expect(s2025.backlogSurvivorLabel, 'GQuuuuuuX (77d)');
+
+      // DROPPED counted in animeDropped, excluded from Ecchi radar axis, tags, and studios
+      expect(s2025.animeDropped, 1);
+      final echIdx = s2025.radarAxes.indexOf('ECH');
+      expect(s2025.genreRadarCurrent[echIdx], 0.0);
+      expect(s2025.topTags.any((t) => t.name == 'DroppedOnlyTag'), isFalse);
+      expect(s2025.topStudios.contains('DroppedStudio'), isFalse);
     });
 
     testWidgets(
@@ -1706,24 +3137,48 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Verify Story Mode Slide 1
+      // Verify Story Mode Slide 1 + direct Save PNG & Share buttons
       expect(find.text('Mankai Wrapped 2026'), findsWidgets);
       expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.share_rounded), findsOneWidget);
 
-      // Navigate to Slide 2
+      // Navigate to Slide 2..5 and verify export buttons stay present on all Story slides
       await tester.tap(find.text('Next →'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('2 / 9'), findsOneWidget);
-      expect(find.text('Total Petualanganmu'), findsOneWidget);
+      expect(find.text('Your Journey Totals'), findsOneWidget);
 
-      // Switch to Bento Poster view
+      for (int step = 0; step < 3; step++) {
+        await tester.tap(find.text('Next →'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('5 / 9'), findsOneWidget);
+      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.share_rounded), findsOneWidget);
+
+      // Switch to Bento Poster Portrait view & verify balanced charts/studios cards
       await tester.tap(find.text('Bento'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Top Anime'), findsOneWidget);
       expect(find.text('Top Manga'), findsOneWidget);
       expect(find.text('Genre Stats Radar'), findsOneWidget);
+      expect(find.text('Format Breakdown'), findsOneWidget);
+      expect(find.text('Score Distribution'), findsOneWidget);
+
+      // Switch to Widescreen Bento view & verify zero overflow with IntrinsicHeight & left column charts
+      await tester.tap(find.text('Widescreen Bento'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Top Studios & Pace'), findsOneWidget);
+
+      // Switch back to Portrait before Hero picker
+      await tester.tap(find.text('Portrait (9:16)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       // Open 22 YuYuYu Heroes picker sheet & select Mimori
       await tester.tap(find.text('Heroes'));
@@ -1737,6 +3192,301 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.textContaining('Mimori'), findsWidgets);
+    });
+
+    testWidgets(
+        'WrappedScreen blocks UI interaction with Please wait overlay while fetching heavy year activity',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final completer = Completer<WrappedRawData>();
+      final sampleRaw = _buildSampleWrappedRaw();
+      final fakeRepo = _FakeWrappedRepository(
+        sampleRaw,
+        yearActivitiesLoaded: false,
+        yearLoadCompleter: completer,
+      );
+
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            wrappedRepositoryProvider.overrideWithValue(fakeRepo),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticGuestController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const WrappedScreen(userId: 1001, userName: 'PdBear'),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('1 / 9'), findsOneWidget);
+
+      // Select year 2025 -> triggers blocking modal overlay
+      await tester.tap(find.text('2025'));
+      await tester.pump();
+
+      expect(find.text('Please wait...'), findsOneWidget);
+      expect(find.text('Loading 2025 & 2024 activity... 50 items (p. 1)'), findsOneWidget);
+
+      // Taps behind the blocking overlay must be absorbed and must not advance slide
+      await tester.tap(find.text('Next →'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.text('Please wait...'), findsOneWidget);
+
+      // Completing load dismisses overlay and re-enables navigation
+      completer.complete(sampleRaw);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Please wait...'), findsNothing);
+
+      await tester.tap(find.text('Next →'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('2 / 9'), findsOneWidget);
+    });
+  });
+
+  group('MediaThemeSongs Tests', () {
+    test('parseAndSortThemes sorts numerically, separates Inserts, drops dubs & dedups', () {
+      final parsed = MediaDetailRepository.parseAndSortThemes([
+        {
+          'songType': 'Ending 4',
+          'songName': 'Aurora Days',
+          'songArtist': 'Suzuko Mimori',
+          'songLength': 89.2,
+          'isDub': false,
+          'audio': 'qeapdf.mp3',
+        },
+        {
+          'songType': 'Ending 1',
+          'songName': 'Aurora Days',
+          'songArtist': 'Sanshuu Chuugaku Yuusha-bu',
+          'songLength': 90,
+          'isDub': false,
+          'audio': 'zkdur1.mp3',
+        },
+        {
+          'songType': 'Ending 1',
+          'songName': 'Aurora Days',
+          'songArtist': 'Sanshuu Chuugaku Yuusha-bu',
+          'isDub': false,
+          'audio': 'zkdur1.mp3',
+        },
+        {
+          'songType': 'Opening 1',
+          'songName': 'Hoshi to Hana',
+          'songArtist': 'Sanshuu Chuugaku Yuusha-bu',
+          'isDub': false,
+          'audio': '2ugvn2.mp3',
+        },
+        {
+          'songType': 'Opening 1',
+          'songName': 'Hoshi to Hana (Dub)',
+          'songArtist': 'English Cast',
+          'isDub': true,
+          'audio': 'dub.mp3',
+        },
+        {
+          'songType': 'Insert Song',
+          'songName': 'Yuugao',
+          'songArtist': 'Emi Evans',
+          'isDub': false,
+          'audio': '9ebszj.mp3',
+        },
+      ]);
+
+      expect(parsed['openings']!.length, 1);
+      expect(parsed['openings']!.first['shortBadge'], 'OP 1');
+      expect(parsed['openings']!.first['audioUrls'], [
+        'https://eudist.animemusicquiz.com/2ugvn2.mp3',
+        'https://naedist.animemusicquiz.com/2ugvn2.mp3',
+      ]);
+
+      expect(parsed['endings']!.map((e) => e['shortBadge']).toList(), ['ED 1', 'ED 4']);
+      expect(parsed['insertSongs']!.length, 1);
+      expect(parsed['insertSongs']!.first['name'], 'Yuugao');
+      expect(parsed['insertSongs']!.first['shortBadge'], 'IN');
+    });
+
+    testWidgets('MediaThemeSongsCard shows Inserts tab only when present and avoids 360dp overflow', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: MediaThemeSongsCard(
+                animeTitle: 'Yuuki Yuuna wa Yuusha de Aru',
+                openings: const [
+                  {
+                    'type': 'Opening 1',
+                    'shortBadge': 'OP 1',
+                    'name': 'Hoshi to Hana',
+                    'artist': 'Sanshuu Chuugaku Yuusha-bu',
+                    'songLength': 90,
+                    'audioUrls': ['https://eudist.animemusicquiz.com/2ugvn2.mp3'],
+                  },
+                ],
+                endings: const [
+                  {
+                    'type': 'Ending 1',
+                    'shortBadge': 'ED 1',
+                    'name': 'Aurora Days',
+                    'artist': 'Sanshuu Chuugaku Yuusha-bu',
+                    'songLength': 90,
+                    'audioUrls': ['https://eudist.animemusicquiz.com/zkdur1.mp3'],
+                  },
+                ],
+                insertSongs: const [
+                  {
+                    'type': 'Insert Song',
+                    'shortBadge': 'IN',
+                    'name': 'Yuugao',
+                    'artist': 'Emi Evans',
+                    'songLength': 185,
+                    'audioUrls': ['https://eudist.animemusicquiz.com/9ebszj.mp3'],
+                  },
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('3 tracks'), findsOneWidget);
+      expect(find.text('Openings (1)'), findsOneWidget);
+      expect(find.text('Endings (1)'), findsOneWidget);
+      expect(find.text('Inserts (1)'), findsOneWidget);
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+      expect(find.byTooltip('Watch on AnimeThemes'), findsWidgets);
+      expect(find.byTooltip('Search on YouTube'), findsNothing);
+
+      await tester.tap(find.text('Inserts (1)'));
+      await tester.pump();
+      expect(find.text('Yuugao'), findsOneWidget);
+      expect(find.text('Emi Evans • 3:05'), findsOneWidget);
+
+      // Re-render without insert songs -> Inserts tab disappears
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: MediaThemeSongsCard(
+                animeTitle: 'Example',
+                openings: const [
+                  {'type': 'Opening 1', 'name': 'Op Song', 'artist': 'Artist'},
+                ],
+                endings: const [],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Inserts (0)'), findsNothing);
+      expect(find.text('1 track'), findsOneWidget);
+    });
+
+    test('mergeAnimeThemesData attaches direct OP/ED links, .ogg audio mirrors, Insert pageUrl, and fallback', () {
+      final animeNode = {
+        'slug': 'yuuki_yuuna_wa_yuusha_de_aru',
+        'siteUrl': 'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru',
+        'animethemes': [
+          {
+            'type': 'OP',
+            'sequence': 1,
+            'slug': 'OP1',
+            'song': {
+              'title': {'romaji': 'Hoshi to Hana'},
+            },
+            'animethemeentries': [
+              {
+                'version': 1,
+                'videos': {
+                  'edges': [
+                    {
+                      'node': {
+                        'tags': 'NCBD',
+                        'link': 'https://v.animethemes.moe/YuukiYuuna-OP1.webm',
+                        'audio': {'link': 'https://a.animethemes.moe/YuukiYuuna-OP1.ogg'},
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      };
+
+      final merged = MediaDetailRepository.mergeAnimeThemesData({
+        'openings': [
+          {
+            'type': 'Opening 1',
+            'shortBadge': 'OP 1',
+            'name': 'Hoshi to Hana',
+            'artist': 'Sanshuu Chuugaku Yuusha-bu',
+            'audioUrls': ['https://eudist.animemusicquiz.com/2ugvn2.mp3'],
+          },
+        ],
+        'endings': [],
+        'insertSongs': [
+          {
+            'type': 'Insert Song',
+            'shortBadge': 'IN',
+            'name': 'Yuugao',
+            'artist': 'Emi Evans',
+            'audioUrls': ['https://eudist.animemusicquiz.com/9ebszj.mp3'],
+          },
+        ],
+      }, animeNode);
+
+      final op = merged['openings']!.first;
+      expect(
+        op['animeThemesUrl'],
+        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru/OP1-NCBD',
+      );
+      expect(op['audioUrls'], [
+        'https://eudist.animemusicquiz.com/2ugvn2.mp3',
+        'https://a.animethemes.moe/YuukiYuuna-OP1.ogg',
+      ]);
+
+      final ins = merged['insertSongs']!.first;
+      expect(
+        ins['animeThemesUrl'],
+        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru',
+      );
+
+      // Backup population when AniSongDB returns completely empty
+      final backupOnly = MediaDetailRepository.mergeAnimeThemesData(
+        {'openings': [], 'endings': [], 'insertSongs': []},
+        animeNode,
+      );
+      expect(backupOnly['openings']!.length, 1);
+      expect(backupOnly['openings']!.first['name'], 'Hoshi to Hana');
+      expect(
+        backupOnly['openings']!.first['animeThemesUrl'],
+        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru/OP1-NCBD',
+      );
     });
   });
 }
@@ -2281,6 +4031,11 @@ WrappedRawData _buildSampleWrappedRaw() {
         createdAt: DateTime(2026, 8, 12, 10),
         replyCount: 1,
         likedByNames: const ['CrossRein', 'PdBear'],
+        status: 'watched episode',
+        progressText: '1 - 12',
+        mediaId: 20517,
+        mediaType: 'ANIME',
+        mediaDuration: 24,
       ),
       WrappedActivitySample(
         id: 2,
@@ -2288,6 +4043,11 @@ WrappedRawData _buildSampleWrappedRaw() {
         createdAt: DateTime(2026, 8, 12, 14),
         replyCount: 0,
         likedByNames: const ['CrossRein'],
+        status: 'rewatched episode',
+        progressText: '1 - 12',
+        mediaId: 20800,
+        mediaType: 'ANIME',
+        mediaDuration: 24,
       ),
       WrappedActivitySample(
         id: 3,
@@ -2302,7 +4062,43 @@ WrappedRawData _buildSampleWrappedRaw() {
 
 class _FakeWrappedRepository extends WrappedRepository {
   final WrappedRawData data;
-  _FakeWrappedRepository(this.data) : super(ApiClient(SecureStorageService()));
+  final bool yearActivitiesLoaded;
+  final Completer<WrappedRawData>? yearLoadCompleter;
+
+  _FakeWrappedRepository(
+    this.data, {
+    this.yearActivitiesLoaded = true,
+    this.yearLoadCompleter,
+  }) : super(ApiClient(SecureStorageService()));
+
+  @override
+  bool hasActivitiesForYear(int userId, int year) => yearActivitiesLoaded;
+
+  @override
+  bool hasAllTimeActivitiesLoaded(int userId) => yearActivitiesLoaded;
+
+  @override
+  Future<WrappedRawData> ensureAllTimeActivitiesLoaded(
+    int userId, {
+    void Function(int loadedCount, int page)? onProgress,
+    bool forceRefresh = false,
+  }) async {
+    onProgress?.call(50, 1);
+    if (yearLoadCompleter != null) return yearLoadCompleter!.future;
+    return data;
+  }
+
+  @override
+  Future<WrappedRawData> ensureYearAndPrevLoaded(
+    int userId,
+    int? year, {
+    void Function(int loadedCount, int page)? onProgress,
+    bool forceRefresh = false,
+  }) async {
+    onProgress?.call(50, 1);
+    if (yearLoadCompleter != null) return yearLoadCompleter!.future;
+    return data;
+  }
 
   @override
   Future<WrappedRawData> fetchWrappedData({

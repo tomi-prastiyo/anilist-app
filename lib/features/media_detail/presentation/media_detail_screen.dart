@@ -105,7 +105,15 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         final type = data['type'] as String?;
         if (type == 'ANIME') {
           final titleLang = ref.read(titleLanguageProvider);
-    _loadThemes(data['id'] as int, TextUtil.getPreferredTitle(data['title'], preference: titleLang));
+          final titleMap = data['title'] as Map<String, dynamic>?;
+          final searchTitle = (titleMap?['romaji'] ??
+              titleMap?['english'] ??
+              TextUtil.getPreferredTitle(titleMap, preference: titleLang)) as String;
+          _loadThemes(
+            data['id'] as int,
+            malId: data['idMal'] as int?,
+            title: searchTitle,
+          );
         }
       }
     } catch (e) {
@@ -118,12 +126,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     }
   }
 
-  Future<void> _loadThemes(int anilistId, String title) async {
+  Future<void> _loadThemes(int anilistId, {int? malId, required String title}) async {
     setState(() => _isLoadingThemes = true);
     try {
       final repo = ref.read(mediaDetailRepositoryProvider);
       final themes = await repo.fetchMediaThemes(
         anilistId: anilistId,
+        malId: malId,
         queryTitle: title,
       );
       if (mounted) {
@@ -192,6 +201,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => MediaEditorBottomSheet(
         mediaId: widget.mediaId,

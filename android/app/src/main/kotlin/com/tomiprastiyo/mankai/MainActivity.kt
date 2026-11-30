@@ -2,6 +2,8 @@ package com.tomiprastiyo.mankai
 
 import android.content.ContentValues
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -15,7 +17,14 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val WRAPPED_CHANNEL = "com.tomiprastiyo.mankai/wrapped_export"
+        private const val THEME_AUDIO_CHANNEL = "com.tomiprastiyo.mankai/theme_audio"
     }
+
+    private var audioChannel: MethodChannel? = null
+    private var themePlayer: MediaPlayer? = null
+    private var currentTrackId: String? = null
+    private var pendingUrls: List<String> = emptyList()
+    private var pendingUrlIndex: Int = 0
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -73,6 +82,137 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        audioChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, THEME_AUDIO_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> {
+                        val trackId = call.argument<String>("trackId")
+                        val urls = call.argument<List<String>>("urls")
+                        if (trackId.isNullOrBlank() || urls.isNullOrEmpty()) {
+                            result.error("INVALID_ARGS", "Missing trackId or URLs", null)
+                            return@setMethodCallHandler
+                        }
+                        playThemeUrls(trackId, urls)
+                        result.success(true)
+                    }
+                    "pause" -> {
+                        try {
+                            if (themePlayer?.isPlaying == true) {
+                                themePlayer?.pause()
+                                notifyAudioState(currentTrackId, "paused")
+                            }
+                        } catch (_: Exception) {}
+                        result.success(true)
+                    }
+                    "resume" -> {
+                        try {
+                            if (themePlayer != null && themePlayer?.isPlaying == false) {
+                                themePlayer?.start()
+                                notifyAudioState(currentTrackId, "playing")
+                            }
+                        } catch (_: Exception) {
+                            releaseThemePlayer()
+                            notifyAudioState(currentTrackId, "error")
+                        }
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        val prevId = currentTrackId
+                        releaseThemePlayer()
+                        notifyAudioState(prevId, "stopped")
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    private fun playThemeUrls(trackId: String, urls: List<String>) {
+        releaseThemePlayer()
+        currentTrackId = trackId
+        pendingUrls = urls
+        pendingUrlIndex = 0
+        notifyAudioState(trackId, "loading")
+        startNextUrl()
+    }
+
+    private fun startNextUrl() {
+        val trackId = currentTrackId ?: return
+        if (pendingUrlIndex >= pendingUrls.size) {
+            releaseThemePlayer()
+            notifyAudioState(trackId, "error")
+            return
+        }
+        val url = pendingUrls[pendingUrlIndex]
+        try {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(url)
+                setOnPreparedListener { mp ->
+                    if (currentTrackId == trackId && themePlayer === mp) {
+                        mp.start()
+                        notifyAudioState(trackId, "playing")
+                    }
+                }
+                setOnCompletionListener { mp ->
+                    if (currentTrackId == trackId && themePlayer === mp) {
+                        releaseThemePlayer()
+                        notifyAudioState(trackId, "completed")
+                    }
+                }
+                setOnErrorListener { mp, _, _ ->
+                    if (currentTrackId == trackId && themePlayer === mp) {
+                        try {
+                            mp.release()
+                        } catch (_: Exception) {}
+                        themePlayer = null
+                        pendingUrlIndex += 1
+                        startNextUrl()
+                    }
+                    true
+                }
+                prepareAsync()
+            }
+            themePlayer = player
+        } catch (_: Exception) {
+            themePlayer = null
+            pendingUrlIndex += 1
+            startNextUrl()
+        }
+    }
+
+    private fun releaseThemePlayer() {
+        try {
+            themePlayer?.let { mp ->
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        } catch (_: Exception) {}
+        themePlayer = null
+        currentTrackId = null
+        pendingUrls = emptyList()
+        pendingUrlIndex = 0
+    }
+
+    private fun notifyAudioState(trackId: String?, status: String) {
+        runOnUiThread {
+            audioChannel?.invokeMethod(
+                "onStateChanged",
+                mapOf("trackId" to trackId, "status" to status)
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        releaseThemePlayer()
+        super.onDestroy()
     }
 
     private fun insertPngToGallery(bytes: ByteArray, fileName: String): Pair<Uri, String> {
