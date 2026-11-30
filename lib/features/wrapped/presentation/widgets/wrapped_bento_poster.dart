@@ -1,0 +1,1786 @@
+import 'package:flutter/material.dart';
+import '../../../../core/constants/yuyuyu_assets.dart';
+import '../../../../shared/image/app_network_image.dart';
+import '../../data/wrapped_models.dart';
+import 'wrapped_charts.dart';
+
+class WrappedBentoPoster extends StatelessWidget {
+  final WrappedSummary summary;
+  final YuYuYuHeroine hero;
+  final bool isWidescreen;
+  final String titleLanguage;
+
+  const WrappedBentoPoster({
+    super.key,
+    required this.summary,
+    required this.hero,
+    required this.isWidescreen,
+    this.titleLanguage = 'ROMAJI',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = hero.accentColor;
+    final content = Container(
+      width: isWidescreen ? 1080.0 : 540.0,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: accent.withValues(alpha: 0.65), width: 1.6),
+        gradient: RadialGradient(
+          center: const Alignment(0.75, -0.75),
+          radius: 1.35,
+          colors: [
+            accent.withValues(alpha: 0.24),
+            YuYuYuAssets.twilightSurface,
+            YuYuYuAssets.twilightBg,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildBannerHeader(accent),
+            Padding(
+              padding: EdgeInsets.all(isWidescreen ? 16 : 12),
+              child: isWidescreen
+                  ? _buildWidescreenBody(accent)
+                  : _buildPortraitBody(accent),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: content,
+    );
+  }
+
+  Widget _buildBannerHeader(Color accent) {
+    return SizedBox(
+      width: double.infinity,
+      child: Stack(
+        children: [
+          if (summary.bannerUrl != null && summary.bannerUrl!.isNotEmpty)
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.34,
+                child: AppNetworkImage(
+                  imageUrl: summary.bannerUrl!,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    YuYuYuAssets.twilightBg.withValues(alpha: 0.35),
+                    YuYuYuAssets.twilightSurface.withValues(alpha: 0.85),
+                    YuYuYuAssets.twilightBg,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: YuYuYuAssets.shinjuGold, width: 2),
+                        color: YuYuYuAssets.twilightCard,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: summary.avatarUrl != null && summary.avatarUrl!.isNotEmpty
+                          ? AppNetworkImage(
+                              imageUrl: summary.avatarUrl!,
+                              fit: BoxFit.cover,
+                            )
+                          : const Icon(Icons.person_rounded, color: Colors.white70),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                summary.userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Overpass',
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  summary.personaTitle,
+                                  style: const TextStyle(
+                                    fontFamily: 'Overpass',
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF160824),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Mankai Wrapped ${summary.periodLabel}  •  ${hero.shortName}',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontFamily: 'Overpass',
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: YuYuYuAssets.shinjuGoldSoft,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 82,
+                      height: 68,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          Positioned(
+                            left: 0,
+                            bottom: 2,
+                            child: Image.asset(
+                              hero.fairyAsset,
+                              width: 34,
+                              height: 34,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          Image.asset(
+                            hero.chibiAsset,
+                            width: 62,
+                            height: 62,
+                            fit: BoxFit.contain,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: YuYuYuAssets.twilightCard.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    '💬 ${hero.shortName}: "${hero.cuteGreeting}"  •  ${hero.chapterLabel}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: YuYuYuAssets.blossomTextPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWidescreenBody(Color accent) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Column 1: Activity Pulse + Milestones + Format/Score/Binge
+            SizedBox(
+              width: 256,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildPulseList(accent, compactGrid: false),
+                  const SizedBox(height: 9),
+                  _buildMilestoneColumn(accent),
+                  const SizedBox(height: 9),
+                  _buildSectionChartBox(
+                    'Format Breakdown',
+                    accent,
+                    WrappedFormatDonutChart(
+                      slices: summary.formatBreakdown,
+                      accentColor: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  _buildSectionChartBox(
+                    'Score Distribution',
+                    accent,
+                    WrappedScoreHistogram(
+                      bins: summary.scoreHistogram,
+                      accentColor: accent,
+                      height: 82,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  _buildStudiosAndBingeCard(accent),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Column 2+3: Top 5 + Stats + Analytics
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 7,
+                          child: _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 5,
+                          child: _buildMediaStatsCard(
+                            title: 'Anime Stats',
+                            primaryCount: summary.animeCompleted,
+                            primaryLabel: 'Completed',
+                            primaryDelta: summary.animeCompletedDelta,
+                            subCount: summary.episodesWatched,
+                            subLabel: 'Eps Watched',
+                            subDelta: summary.episodesDelta,
+                            dropped: summary.animeDropped,
+                            paused: summary.animePaused,
+                            meanScore: summary.animeMeanScore,
+                            accent: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (summary.year != null &&
+                      (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
+                    const SizedBox(height: 10),
+                    _buildSplitSection(
+                      leftTitle: 'Best New ${summary.year}',
+                      leftItems: summary.topNewAnime,
+                      leftAccent: const Color(0xFF67E8F9),
+                      rightTitle: 'Rewatches ${summary.year}',
+                      rightItems: summary.topRewatchAnime,
+                      rightAccent: YuYuYuAssets.shinjuGoldSoft,
+                      accent: accent,
+                      splitSlots: 4,
+                      isAnimeRow: true,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: _buildMediaStatsCard(
+                            title: 'Manga Stats',
+                            primaryCount: summary.mangaCompleted,
+                            primaryLabel: 'Completed',
+                            primaryDelta: summary.mangaCompletedDelta,
+                            subCount: summary.chaptersRead,
+                            subLabel: 'Chapters Read',
+                            subDelta: summary.chaptersDelta,
+                            dropped: summary.mangaDropped,
+                            paused: summary.mangaPaused,
+                            meanScore: summary.mangaMeanScore,
+                            accent: YuYuYuAssets.shinjuGold,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 7,
+                          child: _buildTop5Card(
+                            'Top Manga',
+                            summary.topManga,
+                            YuYuYuAssets.shinjuGold,
+                            maxSlots: 5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (summary.year != null &&
+                      (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
+                    const SizedBox(height: 10),
+                    _buildSplitSection(
+                      leftTitle: 'New Manga ${summary.year}',
+                      leftItems: summary.topNewManga,
+                      leftAccent: const Color(0xFF67E8F9),
+                      rightTitle: 'Rereads ${summary.year}',
+                      rightItems: summary.topRereadManga,
+                      rightAccent: YuYuYuAssets.shinjuGoldSoft,
+                      accent: YuYuYuAssets.shinjuGold,
+                      splitSlots: 4,
+                      isAnimeRow: false,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: _buildTagCloudCard(accent, maxTags: 10),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(flex: 5, child: _buildFirstLastCard(accent)),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 6,
+                                      child: _buildHottestTakeCard(accent, compact: true),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Expanded(
+                                child: _glassBox(
+                                  accent,
+                                  child: WrappedDualLineChart(
+                                    current: summary.monthlyActivityCurrent,
+                                    previous: summary.monthlyActivityPrev,
+                                    accentColor: accent,
+                                    currentLabel: summary.periodLabel,
+                                    previousLabel: summary.prevPeriodLabel,
+                                    height: 124,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 4,
+                          child: _glassBox(
+                            accent,
+                            child: WrappedGenreRadarChart(
+                              axes: summary.radarAxes,
+                              current: summary.genreRadarCurrent,
+                              previous: summary.genreRadarPrev,
+                              accentColor: accent,
+                              currentLabel: summary.periodLabel,
+                              previousLabel: summary.prevPeriodLabel,
+                              height: 196,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _buildPosterFooter(accent),
+      ],
+    );
+  }
+
+  Widget _buildPortraitBody(Color accent) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildMilestoneRow(accent),
+        const SizedBox(height: 8),
+        _buildPulseList(accent, compactGrid: true),
+        const SizedBox(height: 8),
+        _buildCompactStatsBar(
+          title: 'Anime',
+          subCount: summary.episodesWatched,
+          subLabel: 'Eps',
+          subDelta: summary.episodesDelta,
+          primaryCount: summary.animeCompleted,
+          primaryLabel: 'Done',
+          primaryDelta: summary.animeCompletedDelta,
+          dropped: summary.animeDropped,
+          paused: summary.animePaused,
+          meanScore: summary.animeMeanScore,
+          accent: accent,
+        ),
+        const SizedBox(height: 6),
+        _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
+        if (summary.year != null &&
+            (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
+          const SizedBox(height: 6),
+          _buildSplitSection(
+            leftTitle: 'Best New ${summary.year}',
+            leftItems: summary.topNewAnime,
+            leftAccent: const Color(0xFF67E8F9),
+            rightTitle: 'Rewatches ${summary.year}',
+            rightItems: summary.topRewatchAnime,
+            rightAccent: YuYuYuAssets.shinjuGoldSoft,
+            accent: accent,
+            splitSlots: 3,
+            isAnimeRow: true,
+          ),
+        ],
+        const SizedBox(height: 8),
+        _buildCompactStatsBar(
+          title: 'Manga',
+          subCount: summary.chaptersRead,
+          subLabel: 'Chapters',
+          subDelta: summary.chaptersDelta,
+          primaryCount: summary.mangaCompleted,
+          primaryLabel: 'Done',
+          primaryDelta: summary.mangaCompletedDelta,
+          dropped: summary.mangaDropped,
+          paused: summary.mangaPaused,
+          meanScore: summary.mangaMeanScore,
+          accent: YuYuYuAssets.shinjuGold,
+        ),
+        const SizedBox(height: 6),
+        _buildTop5Card('Top Manga', summary.topManga, YuYuYuAssets.shinjuGold, maxSlots: 5),
+        if (summary.year != null &&
+            (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
+          const SizedBox(height: 6),
+          _buildSplitSection(
+            leftTitle: 'New Manga ${summary.year}',
+            leftItems: summary.topNewManga,
+            leftAccent: const Color(0xFF67E8F9),
+            rightTitle: 'Rereads ${summary.year}',
+            rightItems: summary.topRereadManga,
+            rightAccent: YuYuYuAssets.shinjuGoldSoft,
+            accent: YuYuYuAssets.shinjuGold,
+            splitSlots: 3,
+            isAnimeRow: false,
+          ),
+        ],
+        const SizedBox(height: 8),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildFirstLastCard(accent)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildHottestTakeCard(accent)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _glassBox(
+                  accent,
+                  padding: const EdgeInsets.all(10),
+                  child: WrappedDualLineChart(
+                    current: summary.monthlyActivityCurrent,
+                    previous: summary.monthlyActivityPrev,
+                    accentColor: accent,
+                    currentLabel: summary.periodLabel,
+                    previousLabel: summary.prevPeriodLabel,
+                    height: 118,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _glassBox(
+                  accent,
+                  padding: const EdgeInsets.all(10),
+                  child: WrappedGenreRadarChart(
+                    axes: summary.radarAxes,
+                    current: summary.genreRadarCurrent,
+                    previous: summary.genreRadarPrev,
+                    accentColor: accent,
+                    currentLabel: summary.periodLabel,
+                    previousLabel: summary.prevPeriodLabel,
+                    height: 146,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildSectionChartBox(
+                      'Format Breakdown',
+                      accent,
+                      WrappedFormatDonutChart(
+                        slices: summary.formatBreakdown,
+                        accentColor: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(child: _buildStudiosAndBingeCard(accent)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildSectionChartBox(
+                      'Score Distribution',
+                      accent,
+                      WrappedScoreHistogram(
+                        bins: summary.scoreHistogram,
+                        accentColor: accent,
+                        height: 76,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(child: _buildTagCloudCard(accent, maxTags: 8)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildPosterFooter(accent),
+      ],
+    );
+  }
+
+  Widget _glassBox(Color accent, {required Widget child, EdgeInsets padding = const EdgeInsets.all(11)}) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: YuYuYuAssets.twilightCard.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildPulseList(Color accent, {required bool compactGrid}) {
+    final items = <(String, String)>[
+      (
+        'Days Active',
+        summary.year == null
+            ? '${summary.daysActive} Days'
+            : '${summary.daysActive}/${summary.totalDaysInPeriod}',
+      ),
+      ('Peak Day', summary.mostActiveDayLabel),
+      ('Posts', '${summary.statusPostsCount}'),
+      ('Messages', '${summary.messagesReceivedCount}'),
+      ('List Acts', '${summary.listActivityCount}'),
+      ('Club Vibe', summary.sociabilityLabel),
+      ('Purification', summary.purificationLabel),
+      (
+        'Top Fan',
+        summary.biggestFanLikes > 0
+            ? '${summary.biggestFanName} (${summary.biggestFanLikes}♥)'
+            : summary.biggestFanName,
+      ),
+    ];
+
+    if (!compactGrid) {
+      return Column(
+        children: items.map((kv) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: _glassBox(
+              accent,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                children: [
+                  Text(
+                    kv.$1,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: YuYuYuAssets.blossomTextSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          kv.$2,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    }
+
+    // 4-column x 2-row compact grid for Portrait canonical 540px width
+    return Column(
+      children: [
+        for (int row = 0; row < 2; row++)
+          Padding(
+            padding: EdgeInsets.only(bottom: row == 0 ? 6 : 0),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: List.generate(4, (col) {
+                  final idx = row * 4 + col;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: col == 3 ? 0 : 6),
+                      child: _pulsePill(items[idx].$1, items[idx].$2, accent),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _pulsePill(String k, String v, Color accent) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              k,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: YuYuYuAssets.blossomTextSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 1),
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                v,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMilestoneColumn(Color accent) {
+    return Column(
+      children: [
+        _milestoneCard('Hero Club Rank', summary.heroRank, 'Mankai Grade', accent),
+        const SizedBox(height: 7),
+        _milestoneCard('Udon Energy', '${summary.udonBowlsEquivalent} 🍜', 'Sanuki Bowls', YuYuYuAssets.shinjuGold),
+        const SizedBox(height: 7),
+        _milestoneCard('Rewatch Lore', '${summary.animeRewatches + summary.mangaRereads}×', '${summary.hoursWatched.round()}h Total', accent),
+      ],
+    );
+  }
+
+  Widget _buildMilestoneRow(Color accent) {
+    return Row(
+      children: [
+        Expanded(child: _milestoneCard('Hero Rank', summary.heroRank, 'Grade', accent)),
+        const SizedBox(width: 6),
+        Expanded(child: _milestoneCard('Udon', '${summary.udonBowlsEquivalent}🍜', 'Bowls', YuYuYuAssets.shinjuGold)),
+        const SizedBox(width: 6),
+        Expanded(child: _milestoneCard('Rewatch', '${summary.animeRewatches + summary.mangaRereads}×', '${summary.hoursWatched.round()}h', accent)),
+      ],
+    );
+  }
+
+  Widget _milestoneCard(String label, String big, String sub, Color accent) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: YuYuYuAssets.blossomTextSecondary,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              big,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+                color: YuYuYuAssets.shinjuGold,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              sub,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSplitSection({
+    required String leftTitle,
+    required List<WrappedMediaEntry> leftItems,
+    required Color leftAccent,
+    required String rightTitle,
+    required List<WrappedMediaEntry> rightItems,
+    required Color rightAccent,
+    required Color accent,
+    required int splitSlots,
+    required bool isAnimeRow,
+  }) {
+    final hasLeft = leftItems.isNotEmpty;
+    final hasRight = rightItems.isNotEmpty;
+    if (hasLeft && hasRight) {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _buildTop5Card(
+                leftTitle,
+                leftItems,
+                leftAccent,
+                maxSlots: splitSlots,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildTop5Card(
+                rightTitle,
+                rightItems,
+                rightAccent,
+                maxSlots: splitSlots,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    // Single active side: pair with compact highlight box so posters stay proportional.
+    final activeTitle = hasLeft ? leftTitle : rightTitle;
+    final activeItems = hasLeft ? leftItems : rightItems;
+    final activeAccent = hasLeft ? leftAccent : rightAccent;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 6,
+            child: _buildTop5Card(
+              activeTitle,
+              activeItems,
+              activeAccent,
+              maxSlots: splitSlots,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 5,
+            child: _buildEraHighlightBox(accent, isAnimeRow: isAnimeRow),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEraHighlightBox(Color accent, {required bool isAnimeRow}) {
+    final heading = isAnimeRow ? 'Pace & Timeline' : 'Release & Volume';
+    final statA = isAnimeRow
+        ? ('Fastest Binge', summary.fastestBingeLabel)
+        : ('Volumes Read', '${summary.volumesRead} Vols');
+    final statB = isAnimeRow
+        ? ('Backlog Survivor', summary.backlogSurvivorLabel)
+        : ('Classic / Latest', summary.oldestTitleLabel);
+
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            statA.$1,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: YuYuYuAssets.blossomTextSecondary,
+            ),
+          ),
+          Text(
+            statA.$2,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            statB.$1,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: YuYuYuAssets.blossomTextSecondary,
+            ),
+          ),
+          Text(
+            statB.$2,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: YuYuYuAssets.blossomTextPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionChartBox(String title, Color accent, Widget child) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 7),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStudiosAndBingeCard(Color accent) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Top Studios & Pace',
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (summary.topStudios.isNotEmpty) ...[
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: summary.topStudios.take(4).map((studio) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    studio,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 7),
+          ],
+          Text(
+            '⚡ ${summary.fastestBingeLabel}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '🐢 ${summary.backlogSurvivorLabel}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: YuYuYuAssets.blossomTextSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPosterFooter(Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.22)),
+      ),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '🌸 Mankai × AniList Wrapped ${summary.periodLabel}  •  ${summary.userName}  •  ${hero.name}',
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: YuYuYuAssets.shinjuGoldSoft.withValues(alpha: 0.9),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTop5Card(
+    String title,
+    List<WrappedMediaEntry> items,
+    Color accent, {
+    int maxSlots = 5,
+  }) {
+    final shown = items.take(maxSlots).toList();
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                shown.isEmpty ? 'No entries' : 'Top ${shown.length}',
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (shown.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  'No titles recorded for this period',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: List.generate(maxSlots, (i) {
+                if (i >= shown.length) {
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: i == maxSlots - 1 ? 0 : 6),
+                      child: const SizedBox.shrink(),
+                    ),
+                  );
+                }
+                final item = shown[i];
+                final isFirst = i == 0;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i == maxSlots - 1 ? 0 : 6),
+                    child: Column(
+                      children: [
+                        Text(
+                          isFirst ? '★ #1' : '${i + 1}',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: isFirst ? YuYuYuAssets.shinjuGold : accent,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        AspectRatio(
+                          aspectRatio: 0.72,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isFirst
+                                    ? YuYuYuAssets.shinjuGold
+                                    : Colors.white.withValues(alpha: 0.16),
+                                width: isFirst ? 1.8 : 1.0,
+                              ),
+                              color: YuYuYuAssets.twilightInput,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: item.coverUrl != null
+                                ? AppNetworkImage(
+                                    imageUrl: item.coverUrl!,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Center(
+                                    child: Text(
+                                      item.preferredTitle(titleLanguage),
+                                      maxLines: 2,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 9,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _fmtShortDelta(int d) {
+    if (summary.year == null) return 'All-Time';
+    final sign = d >= 0 ? '+' : '';
+    final prev = summary.prevPeriodLabel;
+    final shortPrev = prev.length == 4 ? prev.substring(2) : prev;
+    return '$sign$d vs $shortPrev';
+  }
+
+  Widget _buildCompactStatsBar({
+    required String title,
+    required int primaryCount,
+    required String primaryLabel,
+    required int primaryDelta,
+    required int subCount,
+    required String subLabel,
+    required int subDelta,
+    required int dropped,
+    required int paused,
+    required double meanScore,
+    required Color accent,
+  }) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: accent.withValues(alpha: 0.35)),
+            ),
+            child: Text(
+              title,
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '$subCount $subLabel',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _fmtShortDelta(subDelta),
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '$primaryCount $primaryLabel',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _fmtShortDelta(primaryDelta),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: YuYuYuAssets.blossomTextSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  meanScore > 0 ? '${meanScore.toStringAsFixed(1)}% Mean' : '- Mean',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: YuYuYuAssets.shinjuGold,
+                  ),
+                ),
+              ),
+              Text(
+                '${dropped}D · ${paused}P',
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: YuYuYuAssets.blossomTextSecondary,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMediaStatsCard({
+    required String title,
+    required int primaryCount,
+    required String primaryLabel,
+    required int primaryDelta,
+    required int subCount,
+    required String subLabel,
+    required int subDelta,
+    required int dropped,
+    required int paused,
+    required double meanScore,
+    required Color accent,
+  }) {
+    Widget deltaPill(int d) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.25),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accent.withValues(alpha: 0.28)),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            _fmtShortDelta(d),
+            maxLines: 1,
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return _glassBox(
+      accent,
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Text(
+                      '$subCount',
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        height: 1.0,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(child: deltaPill(subDelta)),
+                  ],
+                ),
+                Text(
+                  subLabel,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Text(
+                      '$primaryCount',
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        height: 1.0,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(child: deltaPill(primaryDelta)),
+                  ],
+                ),
+                Text(
+                  primaryLabel,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '$dropped Dropped',
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: YuYuYuAssets.blossomTextSecondary,
+                ),
+              ),
+              Text(
+                '$paused Paused',
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: YuYuYuAssets.blossomTextSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                meanScore > 0 ? '${meanScore.toStringAsFixed(1)}%' : '-',
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: YuYuYuAssets.shinjuGold,
+                ),
+              ),
+              const Text(
+                'Mean Score',
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: YuYuYuAssets.blossomTextSecondary,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTagCloudCard(Color accent, {int maxTags = 14}) {
+    final shownTags = summary.topTags.take(maxTags).toList();
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Top Tags Cloud',
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (shownTags.isEmpty)
+            const Text(
+              'No dominant tags for this period.',
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11,
+                color: YuYuYuAssets.blossomTextSecondary,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: List.generate(shownTags.length, (i) {
+                final tag = shownTags[i];
+                final color = i % 3 == 0
+                    ? accent
+                    : (i % 3 == 1
+                        ? YuYuYuAssets.shinjuGold
+                        : YuYuYuAssets.blossomTextPrimary);
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: color.withValues(alpha: 0.28)),
+                  ),
+                  child: Text(
+                    tag.name,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: tag.tier == 3 ? 11.5 : (tag.tier == 2 ? 10.5 : 9.5),
+                      fontWeight: tag.tier >= 2 ? FontWeight.w800 : FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                );
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFirstLastCard(Color accent) {
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'First & Last',
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(child: _miniLabeledCover(summary.firstCompleted, 'First', accent)),
+              const SizedBox(width: 6),
+              Expanded(child: _miniLabeledCover(summary.lastCompleted, 'Last', YuYuYuAssets.shinjuGold)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniLabeledCover(WrappedMediaEntry? entry, String label, Color accent) {
+    return Column(
+      children: [
+        AspectRatio(
+          aspectRatio: 0.72,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: accent.withValues(alpha: 0.4)),
+              color: YuYuYuAssets.twilightInput,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: entry?.coverUrl != null
+                ? AppNetworkImage(imageUrl: entry!.coverUrl!, fit: BoxFit.cover)
+                : const Icon(Icons.auto_stories_rounded, size: 18, color: Colors.white38),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            color: accent,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHottestTakeCard(Color accent, {bool compact = false}) {
+    final ht = summary.hottestTake;
+    final sign = ht != null && ht.scoreDiff >= 0 ? '+' : '';
+    return _glassBox(
+      accent,
+      padding: const EdgeInsets.all(9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Hottest Take',
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (ht == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'Need rated titles',
+                style: TextStyle(fontSize: 10.5, color: YuYuYuAssets.blossomTextSecondary),
+              ),
+            )
+          else
+            Expanded(
+              child: Center(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: compact ? 38 : 68,
+                      child: AspectRatio(
+                        aspectRatio: 0.72,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.55),
+                            ),
+                            color: YuYuYuAssets.twilightInput,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ht.entry.coverUrl != null
+                              ? AppNetworkImage(imageUrl: ht.entry.coverUrl!, fit: BoxFit.cover)
+                              : const Icon(Icons.whatshot_rounded, size: 18, color: Colors.white54),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: compact ? 7 : 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$sign${ht.scoreDiff}',
+                            style: TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: compact ? 16 : 22,
+                              fontWeight: FontWeight.w900,
+                              color: accent,
+                              height: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            ht.entry.preferredTitle(titleLanguage),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: compact ? 9.2 : 11.0,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${ht.entry.normalizedScore.round()}% vs ${ht.entry.globalAverageScore}% avg',
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontFamily: 'Overpass',
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: YuYuYuAssets.blossomTextSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -383,54 +383,107 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     final step = _stepForFormat(scoreFormat);
     final displayScore = _normalizedScoreValue(scoreFormat, _score);
 
+    final saveFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+
     return Container(
-      padding: EdgeInsets.only(
-        left: AppSpacing.p20,
-        right: AppSpacing.p20,
-        top: AppSpacing.p16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.p20,
-      ),
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
       decoration: BoxDecoration(
         color: context.appSurface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.r24)),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder,
-                  borderRadius: AppSpacing.borderRadiusFull,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Sticky Top Header with Delete & Save actions (never obscured by bottom nav bar)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.p20, AppSpacing.p12, AppSpacing.p16, AppSpacing.p10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: context.appBorder,
+                          borderRadius: AppSpacing.borderRadiusFull,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Edit List Entry',
+                              maxLines: 1,
+                              style: AppTypography.style(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: context.appTextPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (widget.initialEntry != null)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded, color: AppColors.statusDropped),
+                            onPressed: _isSaving ? null : _deleteEntry,
+                            tooltip: 'Delete from list',
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          height: 38,
+                          child: ElevatedButton.icon(
+                            onPressed: _isSaving ? null : _saveEntry,
+                            icon: _isSaving
+                                ? SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: saveFg,
+                                    ),
+                                  )
+                                : Icon(Icons.check_rounded, size: 17, color: saveFg),
+                            label: Text(
+                              'Save',
+                              style: AppTypography.style(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: saveFg,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: saveFg,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadius12),
+                              elevation: 0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.p12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Edit List Entry',
-                  style: AppTypography.style(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: context.appTextPrimary,
-                  ),
-                ),
-                if (widget.initialEntry != null)
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.statusDropped),
-                    onPressed: _deleteEntry,
-                    tooltip: 'Delete from list',
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.p12),
+              Divider(height: 1, color: context.appBorder),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.p20, AppSpacing.p16, AppSpacing.p20, AppSpacing.p24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
 
             // Status Selector
             Text(
@@ -706,39 +759,12 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
               activeTrackColor: accent,
               onChanged: (v) => setState(() => _isPrivate = v),
             ),
-            const SizedBox(height: AppSpacing.p12),
-
-            // Save Button
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _saveEntry,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadius12),
-                ),
-                child: _isSaving
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
-                        ),
-                      )
-                    : Text(
-                        'Save Entry',
-                        style: AppTypography.style(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                          color: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
-                        ),
-                      ),
-              ),
-            ),
           ],
+        ),
+      ),
+    ),
+            ],
+          ),
         ),
       ),
     );
