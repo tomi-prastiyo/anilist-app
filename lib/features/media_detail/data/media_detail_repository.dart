@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 
@@ -278,7 +277,6 @@ class MediaDetailRepository {
     ];
   }
 
-  @visibleForTesting
   static Map<String, List<Map<String, dynamic>>> parseAndSortThemes(
     List<dynamic> rawItems, {
     int? requireAnilistId,

@@ -8,6 +8,8 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -25,6 +27,10 @@ class MainActivity : FlutterActivity() {
     private var currentTrackId: String? = null
     private var pendingUrls: List<String> = emptyList()
     private var pendingUrlIndex: Int = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var fadeRunnable: Runnable? = null
+    private var currentFadeInMs: Int = 0
+    private var currentTargetVolume: Float = 1.0f
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -89,14 +95,17 @@ class MainActivity : FlutterActivity() {
                     "play" -> {
                         val trackId = call.argument<String>("trackId")
                         val urls = call.argument<List<String>>("urls")
+                        val fadeInMs = (call.argument<Number>("fadeInMs")?.toInt() ?: 0).coerceAtLeast(0)
+                        val volume = (call.argument<Number>("volume")?.toFloat() ?: 1.0f).coerceIn(0f, 1f)
                         if (trackId.isNullOrBlank() || urls.isNullOrEmpty()) {
                             result.error("INVALID_ARGS", "Missing trackId or URLs", null)
                             return@setMethodCallHandler
                         }
-                        playThemeUrls(trackId, urls)
+                        playThemeUrls(trackId, urls, fadeInMs, volume)
                         result.success(true)
                     }
                     "pause" -> {
+                        cancelFade()
                         try {
                             if (themePlayer?.isPlaying == true) {
                                 themePlayer?.pause()
@@ -106,9 +115,19 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "resume" -> {
+                        val fadeInMs = (call.argument<Number>("fadeInMs")?.toInt() ?: 0).coerceAtLeast(0)
                         try {
-                            if (themePlayer != null && themePlayer?.isPlaying == false) {
-                                themePlayer?.start()
+                            val mp = themePlayer
+                            if (mp != null && !mp.isPlaying) {
+                                cancelFade()
+                                if (fadeInMs > 0) {
+                                    mp.setVolume(0f, 0f)
+                                    mp.start()
+                                    startFadeIn(mp, fadeInMs, currentTargetVolume)
+                                } else {
+                                    mp.setVolume(currentTargetVolume, currentTargetVolume)
+                                    mp.start()
+                                }
                                 notifyAudioState(currentTrackId, "playing")
                             }
                         } catch (_: Exception) {
@@ -129,11 +148,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun playThemeUrls(trackId: String, urls: List<String>) {
+    private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
         releaseThemePlayer()
         currentTrackId = trackId
         pendingUrls = urls
         pendingUrlIndex = 0
+        currentFadeInMs = fadeInMs
+        currentTargetVolume = volume.coerceIn(0f, 1f)
         notifyAudioState(trackId, "loading")
         startNextUrl()
     }
@@ -157,7 +178,15 @@ class MainActivity : FlutterActivity() {
                 setDataSource(url)
                 setOnPreparedListener { mp ->
                     if (currentTrackId == trackId && themePlayer === mp) {
-                        mp.start()
+                        cancelFade()
+                        if (currentFadeInMs > 0) {
+                            mp.setVolume(0f, 0f)
+                            mp.start()
+                            startFadeIn(mp, currentFadeInMs, currentTargetVolume)
+                        } else {
+                            mp.setVolume(currentTargetVolume, currentTargetVolume)
+                            mp.start()
+                        }
                         notifyAudioState(trackId, "playing")
                     }
                 }
@@ -169,6 +198,7 @@ class MainActivity : FlutterActivity() {
                 }
                 setOnErrorListener { mp, _, _ ->
                     if (currentTrackId == trackId && themePlayer === mp) {
+                        cancelFade()
                         try {
                             mp.release()
                         } catch (_: Exception) {}
@@ -188,7 +218,52 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun cancelFade() {
+        fadeRunnable?.let { mainHandler.removeCallbacks(it) }
+        fadeRunnable = null
+    }
+
+    private fun startFadeIn(mp: MediaPlayer, durationMs: Int, target: Float) {
+        cancelFade()
+        if (durationMs <= 0 || target <= 0f) {
+            try {
+                if (themePlayer === mp) {
+                    mp.setVolume(target, target)
+                }
+            } catch (_: Exception) {}
+            return
+        }
+        val stepMs = 50L
+        val totalSteps = (durationMs / stepMs.toInt()).coerceAtLeast(1)
+        var step = 0
+        val runnable = object : Runnable {
+            override fun run() {
+                try {
+                    if (themePlayer !== mp || !mp.isPlaying) {
+                        cancelFade()
+                        return
+                    }
+                    step += 1
+                    val fraction = (step.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
+                    // Perceptual ease-in curve so volume rises gently from silence
+                    val vol = (target * fraction * fraction).coerceIn(0f, target)
+                    mp.setVolume(vol, vol)
+                    if (step < totalSteps) {
+                        mainHandler.postDelayed(this, stepMs)
+                    } else {
+                        fadeRunnable = null
+                    }
+                } catch (_: Exception) {
+                    cancelFade()
+                }
+            }
+        }
+        fadeRunnable = runnable
+        mainHandler.postDelayed(runnable, stepMs)
+    }
+
     private fun releaseThemePlayer() {
+        cancelFade()
         try {
             themePlayer?.let { mp ->
                 if (mp.isPlaying) mp.stop()
@@ -199,6 +274,8 @@ class MainActivity : FlutterActivity() {
         currentTrackId = null
         pendingUrls = emptyList()
         pendingUrlIndex = 0
+        currentFadeInMs = 0
+        currentTargetVolume = 1.0f
     }
 
     private fun notifyAudioState(trackId: String?, status: String) {

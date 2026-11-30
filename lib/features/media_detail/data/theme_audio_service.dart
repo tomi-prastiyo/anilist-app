@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -31,6 +32,10 @@ class ThemeAudioService {
   static final ThemeAudioService instance = ThemeAudioService._();
 
   final ValueNotifier<ThemeAudioState> state = ValueNotifier(const ThemeAudioState());
+  final StreamController<String> _completedController = StreamController<String>.broadcast();
+
+  /// Fires whenever a track finishes playing natively (before state resets to idle).
+  Stream<String> get onTrackCompleted => _completedController.stream;
 
   ThemeAudioService._() {
     _channel.setMethodCallHandler(_handleNativeCall);
@@ -53,13 +58,26 @@ class ThemeAudioService {
       trackId: mapped == ThemeAudioStatus.idle ? null : trackId,
       status: mapped,
     );
+    if (rawStatus == 'completed' && trackId != null) {
+      _completedController.add(trackId);
+    }
   }
 
-  Future<void> play(String trackId, List<String> urls) async {
+  Future<void> play(
+    String trackId,
+    List<String> urls, {
+    int fadeInMs = 0,
+    double volume = 1.0,
+  }) async {
     if (urls.isEmpty) return;
     state.value = ThemeAudioState(trackId: trackId, status: ThemeAudioStatus.loading);
     try {
-      await _channel.invokeMethod('play', {'trackId': trackId, 'urls': urls});
+      await _channel.invokeMethod('play', {
+        'trackId': trackId,
+        'urls': urls,
+        'fadeInMs': fadeInMs,
+        'volume': volume,
+      });
     } on MissingPluginException {
       state.value = const ThemeAudioState(status: ThemeAudioStatus.idle);
     } catch (_) {
@@ -79,9 +97,9 @@ class ThemeAudioService {
     } catch (_) {}
   }
 
-  Future<void> resume() async {
+  Future<void> resume({int fadeInMs = 0}) async {
     try {
-      await _channel.invokeMethod('resume');
+      await _channel.invokeMethod('resume', {'fadeInMs': fadeInMs});
       final cur = state.value;
       if (cur.trackId != null) {
         state.value = ThemeAudioState(trackId: cur.trackId, status: ThemeAudioStatus.playing);
