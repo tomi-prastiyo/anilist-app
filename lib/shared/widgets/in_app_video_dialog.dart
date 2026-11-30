@@ -34,6 +34,7 @@ class InAppVideoDialog {
   static void show(
     BuildContext context, {
     required String url,
+    String? fallbackUrl,
     required bool isYoutube,
     required Color accentColor,
     String? title,
@@ -91,6 +92,7 @@ class InAppVideoDialog {
               aspectRatio: 16 / 9,
               child: InlineVideoWebView(
                 url: url,
+                fallbackUrl: fallbackUrl,
                 isYoutube: isYoutube,
                 autoplayWithSound: true,
               ),
@@ -140,12 +142,14 @@ class InAppVideoDialog {
 /// Shared inline 16:9 WebView player for HTML5 `<video>` streams and YouTube embeds.
 class InlineVideoWebView extends StatefulWidget {
   final String url;
+  final String? fallbackUrl;
   final bool isYoutube;
   final bool autoplayWithSound;
 
   const InlineVideoWebView({
     super.key,
     required this.url,
+    this.fallbackUrl,
     required this.isYoutube,
     this.autoplayWithSound = false,
   });
@@ -215,6 +219,10 @@ class _InlineVideoWebViewState extends State<InlineVideoWebView> {
       );
     } else {
       final escaped = _htmlEscapeAttr(widget.url);
+      final fb = widget.fallbackUrl?.trim();
+      final fallbackSource = (fb != null && fb.isNotEmpty && fb != widget.url)
+          ? '\n    <source src="${_htmlEscapeAttr(fb)}" />'
+          : '';
       final mutedAttr = widget.autoplayWithSound ? '' : 'muted';
       final html = '''
 <!DOCTYPE html>
@@ -228,7 +236,7 @@ class _InlineVideoWebViewState extends State<InlineVideoWebView> {
 </head>
 <body>
   <video controls autoplay loop playsinline $mutedAttr preload="auto">
-    <source src="$escaped" />
+    <source src="$escaped" />$fallbackSource
   </video>
 </body>
 </html>

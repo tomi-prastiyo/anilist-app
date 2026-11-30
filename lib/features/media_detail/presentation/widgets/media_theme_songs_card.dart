@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../shared/widgets/in_app_video_dialog.dart';
 import '../../data/theme_audio_service.dart';
 
 class _ThemeTabMeta {
@@ -118,20 +118,34 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     return '$tabKey:$type:$name:$artist';
   }
 
+  List<String> _buildCdnUrlsFromRaw(String? rawAsset) {
+    final asset = rawAsset?.trim() ?? '';
+    if (asset.isEmpty) return const [];
+    if (asset.startsWith('http://') || asset.startsWith('https://')) {
+      return [asset];
+    }
+    return [
+      'https://eudist.animemusicquiz.com/$asset',
+      'https://naedist.animemusicquiz.com/$asset',
+    ];
+  }
+
   List<String> _extractAudioUrls(Map<String, dynamic> song) {
     final rawUrls = song['audioUrls'];
     if (rawUrls is List && rawUrls.isNotEmpty) {
       return rawUrls.whereType<String>().where((u) => u.isNotEmpty).toList();
     }
-    final audio = (song['audio'] as String?)?.trim() ?? '';
-    if (audio.isEmpty) return const [];
-    if (audio.startsWith('http://') || audio.startsWith('https://')) {
-      return [audio];
+    return _buildCdnUrlsFromRaw(song['audio'] as String?);
+  }
+
+  List<String> _extractVideoUrls(Map<String, dynamic> song) {
+    final rawUrls = song['videoUrls'];
+    if (rawUrls is List && rawUrls.isNotEmpty) {
+      return rawUrls.whereType<String>().where((u) => u.isNotEmpty).toList();
     }
-    return [
-      'https://eudist.animemusicquiz.com/$audio',
-      'https://naedist.animemusicquiz.com/$audio',
-    ];
+    final hqUrls = _buildCdnUrlsFromRaw(song['hq'] as String?);
+    if (hqUrls.isNotEmpty) return hqUrls;
+    return _buildCdnUrlsFromRaw(song['mq'] as String?);
   }
 
   String _formatShortBadge(String type, String tabKey, Map<String, dynamic> song) {
@@ -183,17 +197,24 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     await ThemeAudioService.instance.play(trackId, urls);
   }
 
-  Future<void> _openAnimeThemes(Map<String, dynamic> song) async {
-    HapticFeedback.lightImpact();
-    final directUrl = (song['animeThemesUrl'] as String?)?.trim();
-    final songName = song['name'] as String? ?? '';
-    final target = (directUrl != null && directUrl.isNotEmpty)
-        ? directUrl
-        : 'https://animethemes.moe/search?q=${Uri.encodeComponent('${widget.animeTitle} $songName'.trim())}';
-    final url = Uri.parse(target);
-    try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+  Future<void> _playVideoInApp(
+    Map<String, dynamic> song,
+    String badge,
+    Color badgeColor,
+  ) async {
+    final videoUrls = _extractVideoUrls(song);
+    if (videoUrls.isEmpty) return;
+    await ThemeAudioService.instance.stop();
+    if (!mounted) return;
+    final name = song['name'] as String? ?? 'Unknown Title';
+    InAppVideoDialog.show(
+      context,
+      url: videoUrls.first,
+      fallbackUrl: videoUrls.length > 1 ? videoUrls[1] : null,
+      isYoutube: false,
+      accentColor: badgeColor,
+      title: '$badge • $name',
+    );
   }
 
   void _copySongInfo(String songName, String artist, String type) {
@@ -416,6 +437,7 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                     final durationLabel = _formatDuration(song['songLength']);
                     final trackId = _trackId(activeTab.keyName, song);
                     final audioUrls = _extractAudioUrls(song);
+                    final videoUrls = _extractVideoUrls(song);
                     final isThisTrack = audioState.trackId == trackId;
                     final isLoadingTrack =
                         isThisTrack && audioState.status == ThemeAudioStatus.loading;
@@ -520,28 +542,76 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                               ),
                             ),
 
-                          // AnimeThemes Watch Button
-                          IconButton(
-                            icon: const Icon(
-                              Icons.live_tv_rounded,
-                              size: 20,
-                              color: Color(0xFF2EC4B6),
+                          // In-App Video Player Button (AniSongDB WebM)
+                          if (videoUrls.isNotEmpty)
+                            IconButton(
+                              icon: Icon(
+                                Icons.smart_display_rounded,
+                                size: 21,
+                                color: badgeColor,
+                              ),
+                              tooltip: 'Watch video in app',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _playVideoInApp(song, badge, badgeColor),
                             ),
-                            tooltip: 'Watch on AnimeThemes',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _openAnimeThemes(song),
-                          ),
 
-                          // Copy Track Info Button
-                          IconButton(
-                            icon: Icon(
-                              Icons.copy_rounded,
-                              size: 17,
-                              color: context.appTextMuted,
+                          // External Redirects & Track Options
+                          SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: PopupMenuButton<String>(
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 19,
+                                color: context.appTextSecondary,
+                              ),
+                              tooltip: 'Open link & options',
+                              padding: EdgeInsets.zero,
+                              color: context.appSurface,
+                              onSelected: (value) {
+                                if (value == 'open_audio' && audioUrls.isNotEmpty) {
+                                  launchExternalVideoOrWebUrl(audioUrls.first);
+                                } else if (value == 'open_video' && videoUrls.isNotEmpty) {
+                                  launchExternalVideoOrWebUrl(videoUrls.first);
+                                } else if (value == 'copy') {
+                                  _copySongInfo(name, artist, type);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                if (audioUrls.isNotEmpty)
+                                  const PopupMenuItem<String>(
+                                    value: 'open_audio',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.audiotrack_rounded, size: 17),
+                                        SizedBox(width: 8),
+                                        Text('Open Audio Link', style: TextStyle(fontSize: 12.5)),
+                                      ],
+                                    ),
+                                  ),
+                                if (videoUrls.isNotEmpty)
+                                  const PopupMenuItem<String>(
+                                    value: 'open_video',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.videocam_rounded, size: 17),
+                                        SizedBox(width: 8),
+                                        Text('Open Video Link', style: TextStyle(fontSize: 12.5)),
+                                      ],
+                                    ),
+                                  ),
+                                const PopupMenuItem<String>(
+                                  value: 'copy',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.copy_rounded, size: 16),
+                                      SizedBox(width: 8),
+                                      Text('Copy Track Info', style: TextStyle(fontSize: 12.5)),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            tooltip: 'Copy track info',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _copySongInfo(name, artist, type),
                           ),
                         ],
                       ),
@@ -563,6 +633,7 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
   ) {
     final name = song['name'] as String? ?? 'Unknown Title';
     final artist = song['artist'] as String? ?? 'Unknown Artist';
+    final audioUrls = _extractAudioUrls(song);
     final isLoading = audioState.status == ThemeAudioStatus.loading;
     final isPlaying = audioState.status == ThemeAudioStatus.playing;
     final isError = audioState.status == ThemeAudioStatus.error;
@@ -602,7 +673,7 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                     ),
                   ),
                   Text(
-                    isError ? 'Tap AnimeThemes icon to watch externally' : artist,
+                    isError ? 'Tap link icon to open audio externally' : artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -614,6 +685,14 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                 ],
               ),
             ),
+            if (audioUrls.isNotEmpty)
+              IconButton(
+                icon: Icon(Icons.open_in_new_rounded, size: 17, color: context.appTextSecondary),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                tooltip: 'Open audio link',
+                onPressed: () => launchExternalVideoOrWebUrl(audioUrls.first),
+              ),
             if (!isError && !isLoading)
               IconButton(
                 icon: Icon(

@@ -47,6 +47,7 @@ import 'package:anilist_app/features/profile/presentation/profile_screen.dart';
 import 'package:anilist_app/features/profile/presentation/widgets/profile_favorites_tab.dart';
 import 'package:anilist_app/features/search/data/search_repository.dart';
 import 'package:anilist_app/features/search/presentation/search_screen.dart';
+import 'package:anilist_app/features/search/presentation/widgets/search_filter_bottom_sheet.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_models.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_repository.dart';
 import 'package:anilist_app/features/wrapped/presentation/wrapped_screen.dart';
@@ -3291,6 +3292,7 @@ void main() {
           'songArtist': 'Sanshuu Chuugaku Yuusha-bu',
           'isDub': false,
           'audio': '2ugvn2.mp3',
+          'HQ': '0grh9w.webm',
         },
         {
           'songType': 'Opening 1',
@@ -3305,6 +3307,7 @@ void main() {
           'songArtist': 'Emi Evans',
           'isDub': false,
           'audio': '9ebszj.mp3',
+          'MQ': 'yuugao_mq.webm',
         },
       ]);
 
@@ -3314,14 +3317,22 @@ void main() {
         'https://eudist.animemusicquiz.com/2ugvn2.mp3',
         'https://naedist.animemusicquiz.com/2ugvn2.mp3',
       ]);
+      expect(parsed['openings']!.first['videoUrls'], [
+        'https://eudist.animemusicquiz.com/0grh9w.webm',
+        'https://naedist.animemusicquiz.com/0grh9w.webm',
+      ]);
 
       expect(parsed['endings']!.map((e) => e['shortBadge']).toList(), ['ED 1', 'ED 4']);
       expect(parsed['insertSongs']!.length, 1);
       expect(parsed['insertSongs']!.first['name'], 'Yuugao');
       expect(parsed['insertSongs']!.first['shortBadge'], 'IN');
+      expect(parsed['insertSongs']!.first['videoUrls'], [
+        'https://eudist.animemusicquiz.com/yuugao_mq.webm',
+        'https://naedist.animemusicquiz.com/yuugao_mq.webm',
+      ]);
     });
 
-    testWidgets('MediaThemeSongsCard shows Inserts tab only when present and avoids 360dp overflow', (tester) async {
+    testWidgets('MediaThemeSongsCard supports in-app audio/video & external redirect menu without 360dp overflow', (tester) async {
       tester.view.physicalSize = const Size(1080, 2412);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -3343,6 +3354,7 @@ void main() {
                     'artist': 'Sanshuu Chuugaku Yuusha-bu',
                     'songLength': 90,
                     'audioUrls': ['https://eudist.animemusicquiz.com/2ugvn2.mp3'],
+                    'videoUrls': ['https://eudist.animemusicquiz.com/0grh9w.webm'],
                   },
                 ],
                 endings: const [
@@ -3353,6 +3365,7 @@ void main() {
                     'artist': 'Sanshuu Chuugaku Yuusha-bu',
                     'songLength': 90,
                     'audioUrls': ['https://eudist.animemusicquiz.com/zkdur1.mp3'],
+                    'videoUrls': ['https://eudist.animemusicquiz.com/2b3a68.webm'],
                   },
                 ],
                 insertSongs: const [
@@ -3363,6 +3376,7 @@ void main() {
                     'artist': 'Emi Evans',
                     'songLength': 185,
                     'audioUrls': ['https://eudist.animemusicquiz.com/9ebszj.mp3'],
+                    'videoUrls': ['https://eudist.animemusicquiz.com/168zj0.webm'],
                   },
                 ],
               ),
@@ -3376,9 +3390,21 @@ void main() {
       expect(find.text('Endings (1)'), findsOneWidget);
       expect(find.text('Inserts (1)'), findsOneWidget);
       expect(find.text('Hoshi to Hana'), findsOneWidget);
-      expect(find.byTooltip('Watch on AnimeThemes'), findsWidgets);
+      expect(find.byTooltip('Play preview in app'), findsWidgets);
+      expect(find.byTooltip('Watch video in app'), findsWidgets);
+      expect(find.byTooltip('Watch on AnimeThemes'), findsNothing);
       expect(find.byTooltip('Search on YouTube'), findsNothing);
 
+      // Open external links & track options menu
+      await tester.tap(find.byTooltip('Open link & options').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Open Audio Link'), findsOneWidget);
+      expect(find.text('Open Video Link'), findsOneWidget);
+      expect(find.text('Copy Track Info'), findsOneWidget);
+
+      // Close menu & switch to Inserts tab
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Inserts (1)'));
       await tester.pump();
       expect(find.text('Yuugao'), findsOneWidget);
@@ -3405,88 +3431,95 @@ void main() {
       expect(find.text('Inserts (0)'), findsNothing);
       expect(find.text('1 track'), findsOneWidget);
     });
+  });
 
-    test('mergeAnimeThemesData attaches direct OP/ED links, .ogg audio mirrors, Insert pageUrl, and fallback', () {
-      final animeNode = {
-        'slug': 'yuuki_yuuna_wa_yuusha_de_aru',
-        'siteUrl': 'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru',
-        'animethemes': [
-          {
-            'type': 'OP',
-            'sequence': 1,
-            'slug': 'OP1',
-            'song': {
-              'title': {'romaji': 'Hoshi to Hana'},
-            },
-            'animethemeentries': [
-              {
-                'version': 1,
-                'videos': {
-                  'edges': [
-                    {
-                      'node': {
-                        'tags': 'NCBD',
-                        'link': 'https://v.animethemes.moe/YuukiYuuna-OP1.webm',
-                        'audio': {'link': 'https://a.animethemes.moe/YuukiYuuna-OP1.ogg'},
-                      },
-                    },
-                  ],
+  group('Anime Search Year & Season Filter Tests', () {
+    testWidgets('SearchFilterBottomSheet exposes Year & Season for Anime only and applies values', (tester) async {
+      SearchFilterData? applied;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: ctx,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => SearchFilterBottomSheet(
+                      initialFilter: SearchFilterData(),
+                      isAnime: true,
+                      onApply: (f) => applied = f,
+                    ),
+                  );
                 },
-              },
-            ],
-          },
-        ],
-      };
-
-      final merged = MediaDetailRepository.mergeAnimeThemesData({
-        'openings': [
-          {
-            'type': 'Opening 1',
-            'shortBadge': 'OP 1',
-            'name': 'Hoshi to Hana',
-            'artist': 'Sanshuu Chuugaku Yuusha-bu',
-            'audioUrls': ['https://eudist.animemusicquiz.com/2ugvn2.mp3'],
-          },
-        ],
-        'endings': [],
-        'insertSongs': [
-          {
-            'type': 'Insert Song',
-            'shortBadge': 'IN',
-            'name': 'Yuugao',
-            'artist': 'Emi Evans',
-            'audioUrls': ['https://eudist.animemusicquiz.com/9ebszj.mp3'],
-          },
-        ],
-      }, animeNode);
-
-      final op = merged['openings']!.first;
-      expect(
-        op['animeThemesUrl'],
-        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru/OP1-NCBD',
-      );
-      expect(op['audioUrls'], [
-        'https://eudist.animemusicquiz.com/2ugvn2.mp3',
-        'https://a.animethemes.moe/YuukiYuuna-OP1.ogg',
-      ]);
-
-      final ins = merged['insertSongs']!.first;
-      expect(
-        ins['animeThemesUrl'],
-        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru',
+                child: const Text('Open Filter'),
+              ),
+            ),
+          ),
+        ),
       );
 
-      // Backup population when AniSongDB returns completely empty
-      final backupOnly = MediaDetailRepository.mergeAnimeThemesData(
-        {'openings': [], 'endings': [], 'insertSongs': []},
-        animeNode,
+      await tester.tap(find.text('Open Filter'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Year & Season'), findsOneWidget);
+      expect(find.text('Any Year'), findsOneWidget);
+      expect(find.text('Winter'), findsOneWidget);
+      expect(find.text('Spring'), findsOneWidget);
+      expect(find.text('Summer'), findsOneWidget);
+      expect(find.text('Fall'), findsOneWidget);
+
+      await tester.tap(find.text('Any Year'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2025').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Spring'));
+      await tester.pump();
+
+      await tester.tap(find.text('Apply Filters'));
+      await tester.pumpAndSettle();
+
+      expect(applied, isNotNull);
+      expect(applied!.seasonYear, 2025);
+      expect(applied!.season, 'SPRING');
+      expect(applied!.activeFilterCountFor(isAnime: true), 2);
+      expect(applied!.activeFilterCountFor(isAnime: false), 0);
+
+      // Manga filter hides Year & Season controls
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: SearchFilterBottomSheet(
+              initialFilter: SearchFilterData(),
+              isAnime: false,
+              onApply: (_) {},
+            ),
+          ),
+        ),
       );
-      expect(backupOnly['openings']!.length, 1);
-      expect(backupOnly['openings']!.first['name'], 'Hoshi to Hana');
-      expect(
-        backupOnly['openings']!.first['animeThemesUrl'],
-        'https://animethemes.moe/anime/yuuki_yuuna_wa_yuusha_de_aru/OP1-NCBD',
+      expect(find.text('Year & Season'), findsNothing);
+      expect(find.text('Spring'), findsNothing);
+    });
+
+    test('SearchRepository.searchMedia passes season & seasonYear for ANIME', () async {
+      final spyApi = _SpyApiClient();
+      final repo = SearchRepository(spyApi);
+
+      await repo.searchMedia(
+        page: 1,
+        type: 'ANIME',
+        season: 'SPRING',
+        seasonYear: 2025,
       );
+
+      expect(spyApi.lastVariables?['type'], 'ANIME');
+      expect(spyApi.lastVariables?['season'], 'SPRING');
+      expect(spyApi.lastVariables?['seasonYear'], 2025);
     });
   });
 }

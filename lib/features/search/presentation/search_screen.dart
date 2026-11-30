@@ -141,7 +141,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   String _buildCacheKey(String tab, int page) {
     final includeAdult = ref.read(adultContentProvider);
-    return '$tab::${_searchQuery.trim()}::${_filterData.includedGenres.join(',')}:${_filterData.excludedGenres.join(',')}:${_filterData.formats.join(',')}:${_filterData.statuses.join(',')}:${_filterData.seasonYear}:${_filterData.sortBy}::adult=$includeAdult::$page';
+    return '$tab::${_searchQuery.trim()}::${_filterData.includedGenres.join(',')}:${_filterData.excludedGenres.join(',')}:${_filterData.formats.join(',')}:${_filterData.statuses.join(',')}:${_filterData.seasonYear}:${_filterData.season}:${_filterData.sortBy}::adult=$includeAdult::$page';
   }
 
   Future<void> _performSearch({bool reset = false}) async {
@@ -193,7 +193,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           genreNotIn: _filterData.excludedGenres.isEmpty ? null : _filterData.excludedGenres,
           formatIn: _filterData.formats.isEmpty ? null : _filterData.formats,
           statusIn: _filterData.statuses.isEmpty ? null : _filterData.statuses,
-          seasonYear: _filterData.seasonYear,
+          season: activeTab == 'Anime' ? _filterData.season : null,
+          seasonYear: activeTab == 'Anime' ? _filterData.seasonYear : null,
           sortBy: _filterData.sortBy,
           includeAdult: ref.read(adultContentProvider),
         );
@@ -266,10 +267,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => SearchFilterBottomSheet(
         initialFilter: _filterData,
         includeAdult: ref.read(adultContentProvider),
+        isAnime: _selectedTabIndex == 0,
         onApply: _updateFilters,
       ),
     );
@@ -323,20 +326,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         final cleanedGenres = Map<String, GenreFilterState>.from(_filterData.genres)
           ..remove('Hentai');
         setState(() {
-          _filterData = SearchFilterData(
-            genres: cleanedGenres,
-            formats: _filterData.formats,
-            statuses: _filterData.statuses,
-            seasonYear: _filterData.seasonYear,
-            sortBy: _filterData.sortBy,
-          );
+          _filterData = _filterData.copyWith(genres: cleanedGenres);
         });
       }
       _searchCache.clear();
       _hasNextPageCache.clear();
       _performSearch(reset: true);
     });
-    final filterCount = _filterData.activeFilterCount;
+    final filterCount = _filterData.activeFilterCountFor(isAnime: _selectedTabIndex == 0);
     final isMediaTab = _selectedTabIndex == 0 || _selectedTabIndex == 1;
     final activeAccent = _getTabAccentColor(_selectedTabIndex);
 
@@ -456,7 +453,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               statusIn: _filterData.statuses.isEmpty
                                   ? null
                                   : _filterData.statuses,
-                              seasonYear: _filterData.seasonYear,
+                              season: isAnimeTab ? _filterData.season : null,
+                              seasonYear: isAnimeTab ? _filterData.seasonYear : null,
                               includeAdult: ref.read(adultContentProvider),
                               knownLastPage: _lastSearchLastPage,
                             );
@@ -756,13 +754,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         onRemove: () {
           final updatedGenres = Map<String, GenreFilterState>.from(_filterData.genres)
             ..remove(g);
-          _updateFilters(SearchFilterData(
-            genres: updatedGenres,
-            formats: _filterData.formats,
-            statuses: _filterData.statuses,
-            seasonYear: _filterData.seasonYear,
-            sortBy: _filterData.sortBy,
-          ));
+          _updateFilters(_filterData.copyWith(genres: updatedGenres));
         },
       ));
     }
@@ -774,13 +766,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         onRemove: () {
           final updatedGenres = Map<String, GenreFilterState>.from(_filterData.genres)
             ..remove(g);
-          _updateFilters(SearchFilterData(
-            genres: updatedGenres,
-            formats: _filterData.formats,
-            statuses: _filterData.statuses,
-            seasonYear: _filterData.seasonYear,
-            sortBy: _filterData.sortBy,
-          ));
+          _updateFilters(_filterData.copyWith(genres: updatedGenres));
         },
       ));
     }
@@ -791,13 +777,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         color: activeAccent,
         onRemove: () {
           final updatedFormats = List<String>.from(_filterData.formats)..remove(f);
-          _updateFilters(SearchFilterData(
-            genres: _filterData.genres,
-            formats: updatedFormats,
-            statuses: _filterData.statuses,
-            seasonYear: _filterData.seasonYear,
-            sortBy: _filterData.sortBy,
-          ));
+          _updateFilters(_filterData.copyWith(formats: updatedFormats));
         },
       ));
     }
@@ -808,28 +788,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         color: activeAccent,
         onRemove: () {
           final updatedStatuses = List<String>.from(_filterData.statuses)..remove(s);
-          _updateFilters(SearchFilterData(
-            genres: _filterData.genres,
-            formats: _filterData.formats,
-            statuses: updatedStatuses,
-            seasonYear: _filterData.seasonYear,
-            sortBy: _filterData.sortBy,
-          ));
+          _updateFilters(_filterData.copyWith(statuses: updatedStatuses));
         },
       ));
     }
 
-    if (_filterData.seasonYear != null) {
+    if (_selectedTabIndex == 0 && _filterData.seasonYear != null) {
       chips.add(_buildRemovableFilterChip(
-        label: '${_filterData.seasonYear}',
+        label: 'Year: ${_filterData.seasonYear}',
         color: activeAccent,
-        onRemove: () => _updateFilters(SearchFilterData(
-          genres: _filterData.genres,
-          formats: _filterData.formats,
-          statuses: _filterData.statuses,
-          seasonYear: null,
-          sortBy: _filterData.sortBy,
-        )),
+        onRemove: () => _updateFilters(_filterData.copyWith(clearSeasonYear: true)),
+      ));
+    }
+
+    if (_selectedTabIndex == 0 && _filterData.season != null && _filterData.season!.isNotEmpty) {
+      final rawSeason = _filterData.season!;
+      final labelSeason = rawSeason.length > 1
+          ? '${rawSeason[0].toUpperCase()}${rawSeason.substring(1).toLowerCase()}'
+          : rawSeason;
+      chips.add(_buildRemovableFilterChip(
+        label: 'Season: $labelSeason',
+        color: activeAccent,
+        onRemove: () => _updateFilters(_filterData.copyWith(clearSeason: true)),
       ));
     }
 
@@ -846,13 +826,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       chips.add(_buildRemovableFilterChip(
         label: 'Sort: $friendlySort',
         color: activeAccent,
-        onRemove: () => _updateFilters(SearchFilterData(
-          genres: _filterData.genres,
-          formats: _filterData.formats,
-          statuses: _filterData.statuses,
-          seasonYear: _filterData.seasonYear,
-          sortBy: 'POPULARITY_DESC',
-        )),
+        onRemove: () => _updateFilters(_filterData.copyWith(sortBy: 'POPULARITY_DESC')),
       ));
     }
 

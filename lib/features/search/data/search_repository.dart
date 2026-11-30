@@ -23,6 +23,7 @@ class SearchRepository {
       $genreNotIn: [String],
       $formatIn: [MediaFormat],
       $statusIn: [MediaStatus],
+      $season: MediaSeason,
       $seasonYear: Int,
       $isAdult: Boolean
     ) {
@@ -40,6 +41,7 @@ class SearchRepository {
           genre_not_in: $genreNotIn,
           format_in: $formatIn,
           status_in: $statusIn,
+          season: $season,
           seasonYear: $seasonYear,
           isAdult: $isAdult
         ) {
@@ -150,6 +152,7 @@ class SearchRepository {
     List<String>? genreNotIn,
     List<String>? formatIn,
     List<String>? statusIn,
+    String? season,
     int? seasonYear,
     String? sortBy,
     bool includeAdult = false,
@@ -166,6 +169,7 @@ class SearchRepository {
     if (genreNotIn != null && genreNotIn.isNotEmpty) vars['genreNotIn'] = genreNotIn;
     if (formatIn != null && formatIn.isNotEmpty) vars['formatIn'] = formatIn;
     if (statusIn != null && statusIn.isNotEmpty) vars['statusIn'] = statusIn;
+    if (type == 'ANIME' && season != null && season.isNotEmpty) vars['season'] = season;
     if (seasonYear != null) vars['seasonYear'] = seasonYear;
 
     final response = await _apiClient.postGraphQL(
@@ -184,6 +188,7 @@ class SearchRepository {
     List<String>? genreNotIn,
     List<String>? formatIn,
     List<String>? statusIn,
+    String? season,
     int? seasonYear,
     bool includeAdult = false,
     int? knownLastPage,
@@ -201,6 +206,7 @@ class SearchRepository {
         genreNotIn: genreNotIn,
         formatIn: formatIn,
         statusIn: statusIn,
+        season: season,
         seasonYear: seasonYear,
         sortBy: 'POPULARITY_DESC',
         includeAdult: includeAdult,
@@ -224,6 +230,7 @@ class SearchRepository {
         genreNotIn: genreNotIn,
         formatIn: formatIn,
         statusIn: statusIn,
+        season: season,
         seasonYear: seasonYear,
         sortBy: 'POPULARITY_DESC',
         includeAdult: includeAdult,
