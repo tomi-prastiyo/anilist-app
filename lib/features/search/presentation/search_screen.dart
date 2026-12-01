@@ -607,7 +607,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   Widget _buildQuickExploreAndRecent(Color activeAccent) {
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      padding: const EdgeInsets.only(top: 4, bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -634,69 +634,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     MaterialPageRoute(builder: (_) => const AiringScheduleScreen()),
                   ),
                 ),
-                if (_recentSearches.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  Center(
-                    child: Container(
-                      width: 1,
-                      height: 16,
-                      color: context.appBorder,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  ..._recentSearches.map(
-                    (term) => Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InputChip(
-                        label: Text(
-                          term,
-                          style: TextStyle(
-                            fontFamily: 'Overpass',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: context.appTextPrimary,
-                          ),
-                        ),
-                        avatar: Icon(Icons.history_rounded, size: 13, color: activeAccent),
-                        onPressed: () => _applyRecentSearch(term),
-                        onDeleted: () async {
-                          await ref.read(localStorageServiceProvider).removeRecentSearch(term);
-                          if (mounted) {
-                            setState(() {
-                              _recentSearches =
-                                  ref.read(localStorageServiceProvider).getRecentSearches();
-                            });
-                          }
-                        },
-                        deleteIconColor: context.appTextMuted,
-                        backgroundColor: context.appSurface,
-                        side: BorderSide(color: context.appBorder),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () async {
-                      await ref.read(localStorageServiceProvider).clearRecentSearches();
-                      if (mounted) setState(() => _recentSearches = []);
-                    },
-                    child: Text(
-                      'Clear',
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: context.appTextMuted,
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(width: 8),
                 _buildExploreChip(
                   icon: Icons.music_note_rounded,
@@ -709,7 +646,153 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               ],
             ),
           ),
+          if (_recentSearches.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
+              child: Row(
+                children: [
+                  Icon(Icons.history_rounded, size: 13.5, color: activeAccent),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Recent Searches',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: context.appTextSecondary,
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () async {
+                      await ref.read(localStorageServiceProvider).clearRecentSearches();
+                      if (mounted) setState(() => _recentSearches = []);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text(
+                        'Clear',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.appTextMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            SizedBox(
+              height: 30,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
+                scrollDirection: Axis.horizontal,
+                itemCount: _recentSearches.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 6),
+                itemBuilder: (context, index) {
+                  final term = _recentSearches[index];
+                  return _buildRecentSearchChip(
+                    term: term,
+                    accent: activeAccent,
+                    onTap: () => _applyRecentSearch(term),
+                    onDelete: () async {
+                      await ref.read(localStorageServiceProvider).removeRecentSearch(term);
+                      if (mounted) {
+                        setState(() {
+                          _recentSearches =
+                              ref.read(localStorageServiceProvider).getRecentSearches();
+                        });
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildRecentSearchChip({
+    required String term,
+    required Color accent,
+    required VoidCallback onTap,
+    required VoidCallback onDelete,
+  }) {
+    return Container(
+      height: 30,
+      decoration: BoxDecoration(
+        color: context.appSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: context.appBorder),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(9),
+        child: Material(
+          color: Colors.transparent,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                onTap: onTap,
+                child: SizedBox(
+                  height: double.infinity,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 0, 4, 0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 12.5,
+                          color: accent.withValues(alpha: 0.85),
+                        ),
+                        const SizedBox(width: 5),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 160),
+                          child: Text(
+                            term,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: context.appTextPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: onDelete,
+                child: Tooltip(
+                  message: 'Remove',
+                  child: SizedBox(
+                    height: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 8, 0),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 13.5,
+                        color: context.appTextMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

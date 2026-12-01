@@ -639,9 +639,36 @@ void main() {
 
       expect(find.text('Seasonal Chart'), findsOneWidget);
       expect(find.text('Airing Schedule'), findsOneWidget);
+      expect(find.text('Anime Songs'), findsOneWidget);
+      expect(find.text('Recent Searches'), findsOneWidget);
       expect(find.text('Yuuki Yuuna'), findsOneWidget);
       expect(find.text('Madoka'), findsOneWidget);
       expect(find.text('Clear'), findsOneWidget);
+
+      // Quick Explore pills share the top strip while Recent Searches sit cleanly below
+      final seasonalRect = tester.getRect(find.text('Seasonal Chart'));
+      final airingRect = tester.getRect(find.text('Airing Schedule'));
+      final songsRect = tester.getRect(find.text('Anime Songs'));
+      final recentHeaderRect = tester.getRect(find.text('Recent Searches'));
+      final recentChipRect = tester.getRect(find.text('Yuuki Yuuna'));
+
+      expect((seasonalRect.top - airingRect.top).abs(), lessThan(2.0));
+      expect((seasonalRect.top - songsRect.top).abs(), lessThan(2.0));
+      expect(recentHeaderRect.top, greaterThan(seasonalRect.bottom));
+      expect(recentChipRect.top, greaterThan(recentHeaderRect.bottom));
+
+      // Remove a single recent chip via its close icon
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Yuuki Yuuna'), findsNothing);
+      expect(find.text('Madoka'), findsOneWidget);
+
+      // Clear remaining history and hide the Recent Searches header
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Madoka'), findsNothing);
+      expect(find.text('Recent Searches'), findsNothing);
+      expect(find.text('Anime Songs'), findsOneWidget);
     });
 
     testWidgets('AiringScheduleScreen hides My List chip and defaults to public in GuestMode',
