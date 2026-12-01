@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_avatar.dart';
@@ -16,6 +17,10 @@ import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
+import '../../oath/domain/oath_model.dart';
+import '../../oath/presentation/oath_certificate_screen.dart';
+import '../../oath/presentation/oath_provider.dart';
+import '../../oath/presentation/widgets/oath_ceremony_sheet.dart';
 import '../../profile/data/profile_repository.dart';
 import '../data/character_staff_repository.dart';
 
@@ -118,12 +123,65 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
     final siteUrl = _data!['siteUrl'] as String? ?? '';
     final description = TextUtil.stripHtml(_data!['description'] as String?);
     final mediaEdges = (_data!['media']?['edges'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final primaryMediaTitle = mediaEdges.isNotEmpty
+        ? (mediaEdges.first['node']?['title']?['userPreferred'] as String?)
+        : null;
+    final dob = _data!['dateOfBirth'] as Map<String, dynamic>?;
+    final birthMonth = dob?['month'] as int?;
+    final birthDay = dob?['day'] as int?;
+    final gender = _data!['gender'] as String?;
     final isAuthenticated = ref.watch(authControllerProvider) is Authenticated;
+    final oathState = ref.watch(oathControllerProvider);
+    final activeOath = oathState.oathFor(widget.characterId);
+
+    Future<void> handleOathTap() async {
+      HapticFeedback.lightImpact();
+      if (activeOath != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                OathCertificateScreen(initialCharacterId: widget.characterId),
+          ),
+        );
+        return;
+      }
+      final sealed = await OathCeremonySheet.show(
+        context,
+        characterId: widget.characterId,
+        characterName: name,
+        characterNativeName: nativeName,
+        characterImageUrl: imageUrl,
+        primaryMediaTitle: primaryMediaTitle,
+        birthMonth: birthMonth,
+        birthDay: birthDay,
+        characterGender: gender,
+      );
+      if (sealed != null && context.mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                OathCertificateScreen(initialCharacterId: widget.characterId),
+          ),
+        );
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: Text(name),
         actions: [
+          IconButton(
+            tooltip: activeOath != null
+                ? 'Mankai Oath Certificate'
+                : 'Mankai Oath',
+            icon: Icon(
+              activeOath != null
+                  ? activeOath.ringStyle.icon
+                  : Icons.diamond_outlined,
+              color: activeOath?.ringStyle.primaryColor,
+            ),
+            onPressed: handleOathTap,
+          ),
           if (isAuthenticated)
             FavouriteIconButton(
               isFavourite: _isFavourite,
@@ -217,6 +275,12 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _buildOathBannerCard(
+                  context,
+                  activeOath: activeOath,
+                  onTap: handleOathTap,
+                ),
+                const SizedBox(height: 14),
                 if (siteUrl.isNotEmpty) ...[
                   ExternalLinkChip(
                     site: 'AniList',
@@ -325,6 +389,132 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOathBannerCard(
+    BuildContext context, {
+    required CharacterOath? activeOath,
+    required VoidCallback onTap,
+  }) {
+    final ringColor =
+        activeOath?.ringStyle.primaryColor ?? context.appAccent;
+    final isBirthday = activeOath?.isCharacterBirthdayToday() == true;
+    final isAnniversary = activeOath?.isAnniversaryToday() == true;
+
+    return TactileScale(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: activeOath?.ringStyle.badgeGradient,
+          color: activeOath == null ? context.appSurface : null,
+          borderRadius: AppSpacing.borderRadius16,
+          border: Border.all(
+            color: activeOath != null
+                ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.72)
+                : ringColor.withValues(alpha: 0.4),
+            width: activeOath != null ? 1.4 : 1.0,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ringColor.withValues(alpha: 0.18),
+                border: Border.all(
+                  color: activeOath != null
+                      ? YuYuYuAssets.shinjuGold
+                      : ringColor.withValues(alpha: 0.55),
+                ),
+              ),
+              child: Icon(
+                activeOath?.ringStyle.icon ?? Icons.diamond_outlined,
+                size: 19,
+                color: activeOath != null
+                    ? YuYuYuAssets.shinjuGoldSoft
+                    : ringColor,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          activeOath != null
+                              ? 'Married • Day ${activeOath.daysTogether()}'
+                              : 'Mankai Oath',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            color: activeOath != null
+                                ? Colors.white
+                                : context.appTextPrimary,
+                          ),
+                        ),
+                      ),
+                      if (isBirthday || isAnniversary) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            isAnniversary ? 'Anniversary!' : 'Birthday!',
+                            style: const TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: YuYuYuAssets.shinjuGoldSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    activeOath != null
+                        ? '${activeOath.ringStyle.displayName} • View Certificate'
+                        : 'Seal a promise ring & create your Oath Certificate',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      color: activeOath != null
+                          ? YuYuYuAssets.blossomTextSecondary
+                          : context.appTextSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: activeOath != null
+                  ? YuYuYuAssets.shinjuGoldSoft
+                  : context.appTextMuted,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -15,6 +15,8 @@ import '../../activity/presentation/activity_screen.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/presentation/media_list_screen.dart';
+import '../../oath/presentation/oath_certificate_screen.dart';
+import '../../oath/presentation/oath_provider.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../wrapped/presentation/wrapped_screen.dart';
 import '../data/profile_repository.dart';
@@ -945,18 +947,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               ),
             ),
 
-          // Personal Mankai Wrapped entry banner (own profile only)
+          // Personal Mankai Wrapped & Mankai Oath showcase banners (own profile only)
           if (isOwn && profileId != null)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: _buildPersonalWrappedBanner(
-                  context,
-                  accent: accentColor,
-                  profileId: profileId,
-                  userName: userName,
-                  userAvatar: userAvatar,
-                  userBanner: userBanner,
+                child: Column(
+                  children: [
+                    _buildPersonalWrappedBanner(
+                      context,
+                      accent: accentColor,
+                      profileId: profileId,
+                      userName: userName,
+                      userAvatar: userAvatar,
+                      userBanner: userBanner,
+                    ),
+                    const SizedBox(height: 8),
+                    _buildOathShowcaseBanner(context, accent: accentColor),
+                  ],
                 ),
               ),
             ),
@@ -1294,6 +1302,207 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
                     color: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOathShowcaseBanner(
+    BuildContext context, {
+    required Color accent,
+  }) {
+    final oathState = ref.watch(oathControllerProvider);
+    final primaryOath = oathState.primaryOath;
+
+    if (primaryOath == null) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.lightImpact();
+            Navigator.of(context).push(
+              AppPageRoute(page: const OathCertificateScreen()),
+            );
+          },
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: context.appSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent.withValues(alpha: 0.14),
+                    border: Border.all(
+                      color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Icon(Icons.diamond_outlined, size: 16, color: accent),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mankai Oath',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: context.appTextPrimary,
+                        ),
+                      ),
+                      Text(
+                        'Open any character to seal your vow',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11,
+                          color: context.appTextSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 18, color: context.appTextMuted),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final extraCount = oathState.oaths.length - 1;
+    final ring = primaryOath.ringStyle;
+    final hasBirthday = primaryOath.isCharacterBirthdayToday();
+    final hasAnniversary = primaryOath.isAnniversaryToday();
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          Navigator.of(context).push(
+            AppPageRoute(
+              page: OathCertificateScreen(
+                initialCharacterId: primaryOath.characterId,
+              ),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: ring.badgeGradient,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.62),
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: ring.primaryColor, width: 1.8),
+                ),
+                child: ClipOval(
+                  child: primaryOath.characterImageUrl != null &&
+                          primaryOath.characterImageUrl!.isNotEmpty
+                      ? AppNetworkImage(
+                          imageUrl: primaryOath.characterImageUrl,
+                          fit: BoxFit.cover,
+                        )
+                      : Image.asset(
+                          'assets/images/mankai_logo.png',
+                          fit: BoxFit.cover,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(ring.icon,
+                            size: 13, color: YuYuYuAssets.shinjuGold),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            'Married to ${primaryOath.characterName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Day ${primaryOath.daysTogether()} • ${ring.displayName}'
+                      '${extraCount > 0 ? ' (+$extraCount more)' : ''}'
+                      '${hasAnniversary ? ' • Anniversary!' : (hasBirthday ? ' • Birthday!' : '')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: YuYuYuAssets.blossomTextSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: ring.primaryColor.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: ring.primaryColor.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Text(
+                  'Oath',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: ring.primaryColor,
                   ),
                 ),
               ),
