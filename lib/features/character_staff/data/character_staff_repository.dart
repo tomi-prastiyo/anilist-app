@@ -15,6 +15,7 @@ class CharacterStaffRepository {
     query CharacterQuery($id: Int) {
       Character(id: $id) {
         id
+        siteUrl
         name {
           first
           middle
@@ -61,6 +62,7 @@ class CharacterStaffRepository {
     query StaffQuery($id: Int) {
       Staff(id: $id) {
         id
+        siteUrl
         name {
           full
           native
@@ -106,6 +108,7 @@ class CharacterStaffRepository {
       Studio(id: $id) {
         id
         name
+        siteUrl
         isFavourite
         media(sort: [POPULARITY_DESC], perPage: 25) {
           nodes {

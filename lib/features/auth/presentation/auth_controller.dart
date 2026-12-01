@@ -87,6 +87,17 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Refreshes the authenticated viewer profile from AniList without logging out on transient failure.
+  Future<void> refreshViewer() async {
+    if (state is! Authenticated) return;
+    try {
+      final user = await _repo.getViewer();
+      if (state is Authenticated) {
+        state = Authenticated(user);
+      }
+    } catch (_) {}
+  }
+
   Future<void> logout() async {
     state = AuthLoading();
     await _repo.clearAuth();

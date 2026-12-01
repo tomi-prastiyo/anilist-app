@@ -52,6 +52,7 @@ class MediaListRepository {
               episodes
               chapters
               volumes
+              season
               seasonYear
               startDate {
                 year

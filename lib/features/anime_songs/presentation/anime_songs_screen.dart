@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,15 +14,20 @@ import '../../../shared/widgets/in_app_video_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_detail/data/theme_audio_service.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
+import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
 import '../data/anime_songs_repository.dart';
 
 class AnimeSongsScreen extends ConsumerStatefulWidget {
   final int initialTab; // 0 = My List, 1 = Explore
+  final int? userId;
+  final String? userName;
 
   const AnimeSongsScreen({
     super.key,
     this.initialTab = 0,
+    this.userId,
+    this.userName,
   });
 
   @override
@@ -47,9 +53,20 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   Timer? _searchDebounce;
 
   late int _selectedTab;
+  int? _targetUserId;
+  String? _targetUserName;
+  bool _isLoadingForeignList = false;
+  String? _foreignListError;
+  List<Map<String, dynamic>>? _foreignRawLists;
+  int _foreignListSeq = 0;
+
   String _searchQuery = '';
   AnimeSongCategory _categoryFilter = AnimeSongCategory.all;
   String _myListStatusFilter = 'ALL'; // ALL, CURRENT, COMPLETED, PLANNING
+  String? _seasonFilter; // WINTER, SPRING, SUMMER, FALL
+  int? _yearFilter;
+  AnimeSongSort _sortBy = AnimeSongSort.defaultOrder;
+  String _lastLoadedMyListKey = '';
 
   // My List state
   int _myListAnimeLimit = 30;
@@ -60,10 +77,18 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   List<AnimeSongItem> _myListSongs = const [];
   int _myListRequestSeq = 0;
 
+  // My List full search state (song title + artist + anime title)
+  bool _isSearchingMyList = false;
+  String? _myListSearchError;
+  List<AnimeSongItem> _myListSearchResults = const [];
+  bool _isMyListRankedTimeFallback = false;
+  int _myListSearchSeq = 0;
+
   // Explore state
   bool _isLoadingExplore = false;
   String? _exploreError;
   List<AnimeSongItem> _trendingExploreSongs = const [];
+  List<AnimeSongItem> _exploreFilteredSongs = const [];
   List<AnimeSongItem> _exploreSearchResults = const [];
   bool _isRankedTimeFallback = false;
   int _exploreRequestSeq = 0;
@@ -76,10 +101,28 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   int _consecutiveErrors = 0;
   StreamSubscription<String>? _trackCompletedSub;
 
+  bool get _isViewingOtherUser => _targetUserId != null;
+
+  bool get _hasActiveFiltersOrSort =>
+      _seasonFilter != null ||
+      _yearFilter != null ||
+      _sortBy != AnimeSongSort.defaultOrder;
+
+  List<Map<String, dynamic>>? _activeRawLists() {
+    if (_isViewingOtherUser) return _foreignRawLists;
+    return ref.read(animeListControllerProvider).valueOrNull;
+  }
+
+  String _currentMyListFilterKey() {
+    return '${_targetUserId ?? "me"}|$_myListStatusFilter|${_seasonFilter ?? ""}|${_yearFilter ?? ""}|${_sortBy.name}';
+  }
+
   @override
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab.clamp(0, 1);
+    _targetUserId = widget.userId;
+    _targetUserName = widget.userName;
     WidgetsBinding.instance.addObserver(this);
     _trackCompletedSub =
         ThemeAudioService.instance.onTrackCompleted.listen(_handleTrackCompleted);
@@ -87,15 +130,19 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
 
     Future.microtask(() {
       if (!mounted) return;
-      final auth = ref.read(authControllerProvider);
-      if (auth is Authenticated) {
-        final rawLists = ref.read(animeListControllerProvider).valueOrNull;
-        if (rawLists != null) {
-          _loadMyListSongs(rawLists);
+      if (_isViewingOtherUser) {
+        _loadForeignUserLists(_targetUserId!);
+      } else {
+        final auth = ref.read(authControllerProvider);
+        if (auth is Authenticated) {
+          final rawLists = ref.read(animeListControllerProvider).valueOrNull;
+          if (rawLists != null) {
+            _loadMyListSongs(rawLists);
+          }
         }
       }
       if (_selectedTab == 1) {
-        _loadTrendingExplore();
+        _loadExploreDefaultOrFiltered();
       }
     });
   }
@@ -138,35 +185,134 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     return _activeQueue[idx];
   }
 
+  String _friendlyErrorMessage(Object e) {
+    if (e is DioException) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        return 'Connection timed out while fetching songs. Please try again.';
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        return 'Network unavailable. Check your internet connection and retry.';
+      }
+      final code = e.response?.statusCode;
+      if (code != null && code >= 500) {
+        return 'AniSongDB server is temporarily busy ($code). Please tap Try Again.';
+      }
+      return 'Unable to load anime songs right now. Please try again.';
+    }
+    return 'Unable to load anime songs right now. Please try again.';
+  }
+
   List<int> _findMatchingAnimeIdsInRawList(
     List<Map<String, dynamic>> rawLists,
-    String query,
-  ) {
+    String query, {
+    String statusFilter = 'ALL',
+  }) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
+    final upperFilter = statusFilter.toUpperCase();
     final List<int> ids = [];
     final Set<int> seen = {};
     for (final group in rawLists) {
+      final groupStatus = (group['status'] as String?)?.toUpperCase() ?? '';
       final entries =
           (group['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
       for (final e in entries) {
+        final entryStatus = (e['status'] as String? ?? groupStatus).toUpperCase();
+        if (upperFilter != 'ALL') {
+          if (upperFilter == 'CURRENT') {
+            if (entryStatus != 'CURRENT' && entryStatus != 'REPEATING') continue;
+          } else if (entryStatus != upperFilter) {
+            continue;
+          }
+        }
         final media = e['media'] as Map<String, dynamic>?;
         final id = media?['id'] as int?;
         if (id == null || !seen.add(id)) continue;
         final title = media?['title'] as Map<String, dynamic>?;
+        final synonyms = (media?['synonyms'] as List?)?.whereType<String>().join(' ') ?? '';
         final haystack = [
           title?['romaji'] as String? ?? '',
           title?['english'] as String? ?? '',
           title?['native'] as String? ?? '',
           title?['userPreferred'] as String? ?? '',
+          synonyms,
         ].join(' ').toLowerCase();
         if (haystack.contains(q)) {
           ids.add(id);
-          if (ids.length >= 20) return ids;
+          if (ids.length >= 25) return ids;
         }
       }
     }
     return ids;
+  }
+
+  Future<void> _loadForeignUserLists(int userId) async {
+    final seq = ++_foreignListSeq;
+    setState(() {
+      _isLoadingForeignList = true;
+      _foreignListError = null;
+      _foreignRawLists = null;
+      _myListSongs = const [];
+      _myListSearchResults = const [];
+      _myListError = null;
+      _myListSearchError = null;
+      _myListAnimeLimit = 30;
+      _loadedMyListAnimeCount = 0;
+      _totalMyListAnimeCount = 0;
+      _lastLoadedMyListKey = '';
+    });
+    try {
+      final rawLists = await ref
+          .read(mediaListRepositoryProvider)
+          .fetchUserMediaLists(userId: userId, type: 'ANIME');
+      if (!mounted || seq != _foreignListSeq) return;
+      setState(() {
+        _foreignRawLists = rawLists;
+        _isLoadingForeignList = false;
+      });
+      await _loadMyListSongs(rawLists);
+      if (_searchQuery.trim().isNotEmpty) {
+        await _performMyListSearch(_searchQuery);
+      }
+    } catch (e) {
+      if (!mounted || seq != _foreignListSeq) return;
+      setState(() {
+        _foreignListError = _friendlyErrorMessage(e);
+        _isLoadingForeignList = false;
+      });
+    }
+  }
+
+  void _resetToOwnList() {
+    HapticFeedback.selectionClick();
+    _foreignListSeq++;
+    _myListSearchSeq++;
+    setState(() {
+      _targetUserId = null;
+      _targetUserName = null;
+      _foreignRawLists = null;
+      _foreignListError = null;
+      _isLoadingForeignList = false;
+      _myListSongs = const [];
+      _myListSearchResults = const [];
+      _myListError = null;
+      _myListSearchError = null;
+      _isSearchingMyList = false;
+      _isMyListRankedTimeFallback = false;
+      _myListAnimeLimit = 30;
+      _lastLoadedMyListKey = '';
+    });
+    final auth = ref.read(authControllerProvider);
+    final rawLists = ref.read(animeListControllerProvider).valueOrNull;
+    if (auth is Authenticated && rawLists != null) {
+      _loadMyListSongs(rawLists).then((_) {
+        if (mounted && _searchQuery.trim().isNotEmpty) {
+          _performMyListSearch(_searchQuery);
+        }
+      });
+    }
   }
 
   Future<void> _loadMyListSongs(
@@ -184,6 +330,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       final page = await repo.fetchMyListSongs(
         rawMediaLists: rawLists,
         titleLanguage: titleLang,
+        statusFilter: _myListStatusFilter,
+        seasonFilter: _seasonFilter,
+        yearFilter: _yearFilter,
+        sort: _sortBy,
         limit: _myListAnimeLimit,
         priorityAnilistIds: priorityIds,
       );
@@ -192,18 +342,103 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         _myListSongs = page.items;
         _loadedMyListAnimeCount = page.loadedAnimeCount;
         _totalMyListAnimeCount = page.totalAnimeCount;
+        _lastLoadedMyListKey = _currentMyListFilterKey();
         _isLoadingMyList = false;
       });
     } catch (e) {
       if (!mounted || reqId != _myListRequestSeq) return;
       setState(() {
-        _myListError = e.toString();
+        _myListError = _friendlyErrorMessage(e);
         _isLoadingMyList = false;
       });
     }
   }
 
-  Future<void> _loadTrendingExplore() async {
+  Future<void> _performMyListSearch(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      _myListSearchSeq++;
+      setState(() {
+        _myListSearchResults = const [];
+        _myListSearchError = null;
+        _isSearchingMyList = false;
+        _isMyListRankedTimeFallback = false;
+      });
+      return;
+    }
+
+    final rawLists = _activeRawLists();
+    if (rawLists == null) return;
+
+    final seq = ++_myListSearchSeq;
+    setState(() {
+      _isSearchingMyList = true;
+      _myListSearchError = null;
+    });
+
+    try {
+      final repo = ref.read(animeSongsRepositoryProvider);
+      final titleLang = ref.read(titleLanguageProvider);
+      final priorityIds = _findMatchingAnimeIdsInRawList(
+        rawLists,
+        trimmed,
+        statusFilter: _myListStatusFilter,
+      );
+      final res = await repo.searchMyListSongs(
+        query: trimmed,
+        rawMediaLists: rawLists,
+        titleLanguage: titleLang,
+        statusFilter: _myListStatusFilter,
+        seasonFilter: _seasonFilter,
+        yearFilter: _yearFilter,
+        priorityAnilistIds: priorityIds,
+      );
+      if (!mounted || seq != _myListSearchSeq) return;
+      setState(() {
+        _myListSearchResults = res.items;
+        _isMyListRankedTimeFallback = res.isRankedTimeFallback;
+        _isSearchingMyList = false;
+      });
+    } catch (e) {
+      if (!mounted || seq != _myListSearchSeq) return;
+      setState(() {
+        _myListSearchError = _friendlyErrorMessage(e);
+        _isSearchingMyList = false;
+      });
+    }
+  }
+
+  Future<void> _loadExploreDefaultOrFiltered() async {
+    if (_seasonFilter != null || _yearFilter != null) {
+      final reqId = ++_exploreRequestSeq;
+      setState(() {
+        _isLoadingExplore = true;
+        _exploreError = null;
+        _isRankedTimeFallback = false;
+      });
+      try {
+        final repo = ref.read(animeSongsRepositoryProvider);
+        final titleLang = ref.read(titleLanguageProvider);
+        final songs = await repo.fetchExploreSongsByFilter(
+          titleLanguage: titleLang,
+          season: _seasonFilter,
+          year: _yearFilter,
+        );
+        if (!mounted || reqId != _exploreRequestSeq) return;
+        setState(() {
+          _exploreFilteredSongs = songs;
+          _isLoadingExplore = false;
+        });
+      } catch (e) {
+        if (!mounted || reqId != _exploreRequestSeq) return;
+        setState(() {
+          _exploreError = _friendlyErrorMessage(e);
+          _isLoadingExplore = false;
+        });
+      }
+      return;
+    }
+
     if (_trendingExploreSongs.isNotEmpty) return;
     final reqId = ++_exploreRequestSeq;
     setState(() {
@@ -223,7 +458,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     } catch (e) {
       if (!mounted || reqId != _exploreRequestSeq) return;
       setState(() {
-        _exploreError = e.toString();
+        _exploreError = _friendlyErrorMessage(e);
         _isLoadingExplore = false;
       });
     }
@@ -237,7 +472,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         _isRankedTimeFallback = false;
         _exploreError = null;
       });
-      await _loadTrendingExplore();
+      await _loadExploreDefaultOrFiltered();
       return;
     }
 
@@ -253,7 +488,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       final result = await repo.searchExploreSongs(
         query: trimmed,
         titleLanguage: titleLang,
-        category: _categoryFilter,
       );
       if (!mounted || reqId != _exploreRequestSeq) return;
       setState(() {
@@ -264,7 +498,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     } catch (e) {
       if (!mounted || reqId != _exploreRequestSeq) return;
       setState(() {
-        _exploreError = e.toString();
+        _exploreError = _friendlyErrorMessage(e);
         _isLoadingExplore = false;
       });
     }
@@ -279,17 +513,15 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         if (!mounted) return;
         _performExploreSearch(raw);
       });
-    } else if (raw.trim().isNotEmpty &&
-        _loadedMyListAnimeCount < _totalMyListAnimeCount) {
-      _searchDebounce = Timer(const Duration(milliseconds: 320), () {
-        if (!mounted) return;
-        final rawLists = ref.read(animeListControllerProvider).valueOrNull;
-        if (rawLists == null) return;
-        final priorityIds = _findMatchingAnimeIdsInRawList(rawLists, raw);
-        if (priorityIds.isNotEmpty) {
-          _loadMyListSongs(rawLists, priorityIds: priorityIds);
-        }
-      });
+    } else {
+      if (raw.trim().isEmpty) {
+        _performMyListSearch('');
+      } else {
+        _searchDebounce = Timer(const Duration(milliseconds: 320), () {
+          if (!mounted) return;
+          _performMyListSearch(raw);
+        });
+      }
     }
   }
 
@@ -299,23 +531,77 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     _searchDebounce?.cancel();
     setState(() => _selectedTab = tabIndex);
     if (tabIndex == 0) {
-      final auth = ref.read(authControllerProvider);
-      final rawLists = ref.read(animeListControllerProvider).valueOrNull;
-      if (auth is Authenticated && rawLists != null && _myListSongs.isEmpty) {
-        _loadMyListSongs(rawLists);
+      final rawLists = _activeRawLists();
+      final canReadList =
+          _isViewingOtherUser || ref.read(authControllerProvider) is Authenticated;
+      if (canReadList && rawLists != null) {
+        if (_myListSongs.isEmpty ||
+            _lastLoadedMyListKey != _currentMyListFilterKey()) {
+          _loadMyListSongs(rawLists).then((_) {
+            if (mounted && _searchQuery.trim().isNotEmpty) {
+              _performMyListSearch(_searchQuery);
+            }
+          });
+        } else if (_searchQuery.trim().isNotEmpty &&
+            _myListSearchResults.isEmpty) {
+          _performMyListSearch(_searchQuery);
+        }
       }
     } else {
       if (_searchQuery.trim().isNotEmpty) {
         _performExploreSearch(_searchQuery);
       } else {
-        _loadTrendingExplore();
+        _loadExploreDefaultOrFiltered();
+      }
+    }
+  }
+
+  void _applyFilterAndSort({
+    required String? season,
+    required int? year,
+    required AnimeSongSort sort,
+  }) {
+    setState(() {
+      _seasonFilter = season;
+      _yearFilter = year;
+      _sortBy = sort;
+      _myListAnimeLimit = 30;
+    });
+    if (_selectedTab == 0) {
+      final rawLists = _activeRawLists();
+      if (rawLists != null) {
+        _loadMyListSongs(rawLists);
+        if (_searchQuery.trim().isNotEmpty) {
+          _performMyListSearch(_searchQuery);
+        }
+      }
+    } else {
+      if (_searchQuery.trim().isEmpty) {
+        _loadExploreDefaultOrFiltered();
       }
     }
   }
 
   List<AnimeSongItem> _visibleSongs() {
     if (_selectedTab == 0) {
-      return _myListSongs.where((item) {
+      final List<AnimeSongItem> source;
+      if (_searchQuery.trim().isNotEmpty) {
+        final merged = <AnimeSongItem>[];
+        final seen = <String>{};
+        for (final item in _myListSearchResults) {
+          if (seen.add(item.trackId)) merged.add(item);
+        }
+        for (final item in _myListSongs) {
+          if (item.matchesQuery(_searchQuery) && seen.add(item.trackId)) {
+            merged.add(item);
+          }
+        }
+        source = merged;
+      } else {
+        source = _myListSongs;
+      }
+
+      final catAndStatus = source.where((item) {
         if (_categoryFilter != AnimeSongCategory.all &&
             item.category != _categoryFilter) {
           return false;
@@ -328,18 +614,31 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             return false;
           }
         }
-        if (_searchQuery.trim().isNotEmpty && !item.matchesQuery(_searchQuery)) {
-          return false;
-        }
         return true;
       }).toList();
+
+      final bySeasonYear = AnimeSongsRepository.filterBySeasonAndYear(
+        catAndStatus,
+        seasonFilter: _seasonFilter,
+        yearFilter: _yearFilter,
+      );
+      return AnimeSongsRepository.sortSongs(bySeasonYear, _sortBy);
     }
 
     final base = _searchQuery.trim().isNotEmpty
         ? _exploreSearchResults
-        : _trendingExploreSongs;
-    if (_categoryFilter == AnimeSongCategory.all) return base;
-    return base.where((item) => item.category == _categoryFilter).toList();
+        : ((_seasonFilter != null || _yearFilter != null)
+            ? _exploreFilteredSongs
+            : _trendingExploreSongs);
+    final byCategory = _categoryFilter == AnimeSongCategory.all
+        ? base
+        : base.where((item) => item.category == _categoryFilter).toList();
+    final bySeasonYear = AnimeSongsRepository.filterBySeasonAndYear(
+      byCategory,
+      seasonFilter: _seasonFilter,
+      yearFilter: _yearFilter,
+    );
+    return AnimeSongsRepository.sortSongs(bySeasonYear, _sortBy);
   }
 
   Future<void> _playQueueAt(
@@ -517,6 +816,408 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     );
   }
 
+  String _formatSeasonLabel(String? season) {
+    switch (season?.toUpperCase()) {
+      case 'WINTER':
+        return 'Winter';
+      case 'SPRING':
+        return 'Spring';
+      case 'SUMMER':
+        return 'Summer';
+      case 'FALL':
+        return 'Fall';
+      default:
+        return '';
+    }
+  }
+
+  String _formatSortShortLabel(AnimeSongSort sort) {
+    switch (sort) {
+      case AnimeSongSort.defaultOrder:
+        return 'Default';
+      case AnimeSongSort.seasonYearDesc:
+        return 'Newest';
+      case AnimeSongSort.seasonYearAsc:
+        return 'Oldest';
+      case AnimeSongSort.animeTitleAsc:
+        return 'Anime A-Z';
+      case AnimeSongSort.songTitleAsc:
+        return 'Song A-Z';
+    }
+  }
+
+  String _formatSeasonYearHeader() {
+    final s = _formatSeasonLabel(_seasonFilter);
+    final y = _yearFilter?.toString() ?? '';
+    return [s, y].where((p) => p.isNotEmpty).join(' ');
+  }
+
+  Future<void> _showUserLookupDialog() async {
+    final controller = TextEditingController();
+    String? errorMsg;
+    bool isLookingUp = false;
+
+    final pickedUser = await showDialog<({int id, String name})>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> submit() async {
+              final username = controller.text.trim();
+              if (username.isEmpty) {
+                setDialogState(() => errorMsg = 'Enter an AniList username.');
+                return;
+              }
+              setDialogState(() {
+                isLookingUp = true;
+                errorMsg = null;
+              });
+              try {
+                final user = await ref
+                    .read(animeSongsRepositoryProvider)
+                    .lookupUserByName(username);
+                if (!dialogCtx.mounted) return;
+                if (user == null) {
+                  setDialogState(() {
+                    isLookingUp = false;
+                    errorMsg = 'User "$username" was not found.';
+                  });
+                  return;
+                }
+                Navigator.of(dialogCtx).pop((id: user.id, name: user.name));
+              } catch (e) {
+                if (!dialogCtx.mounted) return;
+                setDialogState(() {
+                  isLookingUp = false;
+                  errorMsg = 'Could not look up user right now.';
+                });
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: context.appSurface,
+              title: const Text(
+                'Browse Another Account',
+                style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enter an AniList username to browse and play theme songs from their public Anime List.',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 12.5,
+                      color: context.appTextSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    enabled: !isLookingUp,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => submit(),
+                    decoration: InputDecoration(
+                      hintText: 'AniList username...',
+                      prefixIcon: const Icon(Icons.person_search_rounded, size: 18),
+                      errorText: errorMsg,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isLookingUp ? null : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isLookingUp ? null : submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.appAccent,
+                    foregroundColor: context.appAccent.computeLuminance() > 0.55
+                        ? Colors.black
+                        : Colors.white,
+                  ),
+                  child: isLookingUp
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: context.appAccent.computeLuminance() > 0.55
+                                ? Colors.black
+                                : Colors.white,
+                          ),
+                        )
+                      : const Text('View Songs'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (pickedUser == null || !mounted) return;
+    setState(() {
+      _targetUserId = pickedUser.id;
+      _targetUserName = pickedUser.name;
+      _selectedTab = 0;
+    });
+    await _loadForeignUserLists(pickedUser.id);
+  }
+
+  Future<void> _showFilterSortSheet() async {
+    String? tempSeason = _seasonFilter;
+    int? tempYear = _yearFilter;
+    AnimeSongSort tempSort = _sortBy;
+    final currentYear = DateTime.now().year + 1;
+    final yearsList = [for (int y = currentYear; y >= 1965; y--) y];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.appSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            Widget buildChoice({
+              required String label,
+              required bool selected,
+              required VoidCallback onTap,
+            }) {
+              return ChoiceChip(
+                label: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? context.appAccent : context.appTextSecondary,
+                  ),
+                ),
+                selected: selected,
+                selectedColor: context.appAccent.withValues(alpha: 0.16),
+                backgroundColor: context.appCard,
+                side: BorderSide(
+                  color: selected ? context.appAccent : context.appBorder,
+                ),
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => onTap(),
+              );
+            }
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.8,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.tune_rounded, size: 19, color: context.appAccent),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Filter & Sort Songs',
+                                style: TextStyle(
+                                  fontFamily: 'Overpass',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                setSheetState(() {
+                                  tempSeason = null;
+                                  tempYear = null;
+                                  tempSort = AnimeSongSort.defaultOrder;
+                                });
+                              },
+                              child: const Text('Reset'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Sort By',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: context.appTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            buildChoice(
+                              label: 'Default',
+                              selected: tempSort == AnimeSongSort.defaultOrder,
+                              onTap: () => setSheetState(
+                                () => tempSort = AnimeSongSort.defaultOrder,
+                              ),
+                            ),
+                            buildChoice(
+                              label: 'Season & Year (Newest)',
+                              selected: tempSort == AnimeSongSort.seasonYearDesc,
+                              onTap: () => setSheetState(
+                                () => tempSort = AnimeSongSort.seasonYearDesc,
+                              ),
+                            ),
+                            buildChoice(
+                              label: 'Season & Year (Oldest)',
+                              selected: tempSort == AnimeSongSort.seasonYearAsc,
+                              onTap: () => setSheetState(
+                                () => tempSort = AnimeSongSort.seasonYearAsc,
+                              ),
+                            ),
+                            buildChoice(
+                              label: 'Anime Title (A-Z)',
+                              selected: tempSort == AnimeSongSort.animeTitleAsc,
+                              onTap: () => setSheetState(
+                                () => tempSort = AnimeSongSort.animeTitleAsc,
+                              ),
+                            ),
+                            buildChoice(
+                              label: 'Song Title (A-Z)',
+                              selected: tempSort == AnimeSongSort.songTitleAsc,
+                              onTap: () => setSheetState(
+                                () => tempSort = AnimeSongSort.songTitleAsc,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Season',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: context.appTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            buildChoice(
+                              label: 'All',
+                              selected: tempSeason == null,
+                              onTap: () => setSheetState(() => tempSeason = null),
+                            ),
+                            for (final entry in const [
+                              ('WINTER', 'Winter'),
+                              ('SPRING', 'Spring'),
+                              ('SUMMER', 'Summer'),
+                              ('FALL', 'Fall'),
+                            ])
+                              buildChoice(
+                                label: entry.$2,
+                                selected: tempSeason == entry.$1,
+                                onTap: () => setSheetState(() => tempSeason = entry.$1),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Year',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: context.appTextSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<int?>(
+                          key: ValueKey<int?>(tempYear),
+                          initialValue: tempYear,
+                          isDense: true,
+                          dropdownColor: context.appSurface,
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('All Years'),
+                            ),
+                            for (final y in yearsList)
+                              DropdownMenuItem<int?>(
+                                value: y,
+                                child: Text('$y'),
+                              ),
+                          ],
+                          onChanged: (val) => setSheetState(() => tempYear = val),
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(sheetCtx).pop();
+                              _applyFilterAndSort(
+                                season: tempSeason,
+                                year: tempYear,
+                                sort: tempSort,
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: context.appAccent,
+                              foregroundColor:
+                                  context.appAccent.computeLuminance() > 0.55
+                                      ? Colors.black
+                                      : Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            child: const Text(
+                              'Apply Filter & Sort',
+                              style: TextStyle(
+                                fontFamily: 'Overpass',
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -526,7 +1227,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       animeListControllerProvider,
       (prev, next) {
         final nextLists = next.valueOrNull;
-        if (nextLists != null && isAuthenticated) {
+        if (nextLists != null && isAuthenticated && !_isViewingOtherUser) {
           _loadMyListSongs(nextLists);
         }
       },
@@ -537,6 +1238,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     final activeAccent = _selectedTab == 0
         ? context.appAccent
         : (context.isYuYuYu ? YuYuYuAssets.shinjuGold : _opColor);
+    final listTabLabel =
+        _isViewingOtherUser ? "${_targetUserName ?? 'User'}'s List" : 'My List';
 
     return Scaffold(
       backgroundColor: context.appBackground,
@@ -546,9 +1249,11 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           children: [
             Icon(Icons.music_note_rounded, size: 20, color: activeAccent),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Anime Songs',
+                _isViewingOtherUser
+                    ? "${_targetUserName ?? 'User'}'s Songs"
+                    : 'Anime Songs',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -556,8 +1261,20 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           ],
         ),
         actions: [
+          IconButton(
+            constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+            padding: EdgeInsets.zero,
+            tooltip: 'Browse another account',
+            icon: Icon(Icons.person_search_rounded, size: 20, color: context.appTextPrimary),
+            onPressed: _showUserLookupDialog,
+          ),
           if (playableVisible.isNotEmpty)
             TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               onPressed: () => _playQueueAt(playableVisible, 0),
               icon: Icon(Icons.play_arrow_rounded, size: 18, color: activeAccent),
               label: Text(
@@ -582,8 +1299,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 Expanded(
                   child: _buildModeTab(
                     index: 0,
-                    label: 'My List',
-                    icon: Icons.bookmark_rounded,
+                    label: listTabLabel,
+                    icon: _isViewingOtherUser
+                        ? Icons.person_rounded
+                        : Icons.bookmark_rounded,
                     color: context.appAccent,
                   ),
                 ),
@@ -600,55 +1319,175 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             ),
           ),
 
-          // 2. Search Input Bar
+          if (_isViewingOtherUser)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(AppSpacing.p16, 0, AppSpacing.p16, 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: context.appAccent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: context.appAccent.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.person_outline_rounded, size: 16, color: context.appAccent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      "Viewing ${_targetUserName ?? 'User'}'s Anime List",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.appTextPrimary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: _resetToOwnList,
+                    child: Text(
+                      isAuthenticated ? 'Back to My List' : 'Reset',
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: context.appAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // 2. Search Input Bar + Filter & Sort Button
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                color: context.appSurface,
-                borderRadius: AppSpacing.borderRadius12,
-                border: Border.all(color: context.appBorder),
-              ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (val) {
-                  _searchDebounce?.cancel();
-                  _onSearchChanged(val);
-                  if (_selectedTab == 1) _performExploreSearch(val);
-                },
-                style: TextStyle(
-                  color: context.appTextPrimary,
-                  fontSize: 13.5,
-                  fontFamily: 'Overpass',
-                ),
-                decoration: InputDecoration(
-                  hintText: _selectedTab == 0
-                      ? 'Search anime, song title, or artist in My List...'
-                      : 'Search anime, song, or artist globally...',
-                  hintStyle: TextStyle(
-                    color: context.appTextMuted,
-                    fontSize: 12.5,
-                    fontFamily: 'Overpass',
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: context.appSurface,
+                      borderRadius: AppSpacing.borderRadius12,
+                      border: Border.all(color: context.appBorder),
+                    ),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (val) {
+                        _searchDebounce?.cancel();
+                        setState(() => _searchQuery = val);
+                        if (_selectedTab == 1) {
+                          _performExploreSearch(val);
+                        } else {
+                          _performMyListSearch(val);
+                        }
+                      },
+                      style: TextStyle(
+                        color: context.appTextPrimary,
+                        fontSize: 13.5,
+                        fontFamily: 'Overpass',
+                      ),
+                      decoration: InputDecoration(
+                        hintText: _selectedTab == 0
+                            ? (_isViewingOtherUser
+                                ? "Search anime, song title, or artist in ${_targetUserName ?? 'User'}'s List..."
+                                : 'Search anime, song title, or artist in My List...')
+                            : 'Search anime, song, or artist globally...',
+                        hintStyle: TextStyle(
+                          color: context.appTextMuted,
+                          fontSize: 12.5,
+                          fontFamily: 'Overpass',
+                        ),
+                        prefixIcon:
+                            Icon(Icons.search_rounded, size: 18, color: activeAccent),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(Icons.close_rounded,
+                                    size: 16, color: context.appTextSecondary),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _searchDebounce?.cancel();
+                                  setState(() => _searchQuery = '');
+                                  if (_selectedTab == 1) {
+                                    _performExploreSearch('');
+                                  } else {
+                                    _performMyListSearch('');
+                                  }
+                                },
+                              )
+                            : null,
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
                   ),
-                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: activeAccent),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 16, color: context.appTextSecondary),
-                          onPressed: () {
-                            _searchController.clear();
-                            _onSearchChanged('');
-                            if (_selectedTab == 1) _performExploreSearch('');
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Filter & Sort',
+                  child: Material(
+                    color: _hasActiveFiltersOrSort
+                        ? activeAccent.withValues(alpha: 0.16)
+                        : context.appSurface,
+                    borderRadius: AppSpacing.borderRadius12,
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _showFilterSortSheet();
+                      },
+                      borderRadius: AppSpacing.borderRadius12,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          borderRadius: AppSpacing.borderRadius12,
+                          border: Border.all(
+                            color: _hasActiveFiltersOrSort
+                                ? activeAccent
+                                : context.appBorder,
+                          ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(
+                              Icons.tune_rounded,
+                              size: 19,
+                              color: _hasActiveFiltersOrSort
+                                  ? activeAccent
+                                  : context.appTextSecondary,
+                            ),
+                            if (_hasActiveFiltersOrSort)
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: activeAccent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -666,7 +1505,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 _buildCategoryChip(AnimeSongCategory.ending, 'ED', _edColor),
                 const SizedBox(width: 6),
                 _buildCategoryChip(AnimeSongCategory.insert, 'Insert', _inColor),
-                if (_selectedTab == 0 && isAuthenticated) ...[
+                if (_selectedTab == 0 && (isAuthenticated || _isViewingOtherUser)) ...[
                   const SizedBox(width: 10),
                   Center(
                     child: Container(width: 1, height: 18, color: context.appBorder),
@@ -679,12 +1518,60 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   _buildStatusChip('COMPLETED', 'Completed'),
                   const SizedBox(width: 6),
                   _buildStatusChip('PLANNING', 'Planning'),
+                  const SizedBox(width: 6),
+                  _buildStatusChip('PAUSED', 'Paused'),
+                  const SizedBox(width: 6),
+                  _buildStatusChip('DROPPED', 'Dropped'),
                 ],
               ],
             ),
           ),
 
-          // 4. Ranked-Time Banner (Explore) or Quick Seed Chips
+          if (_hasActiveFiltersOrSort)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.p16, 2, AppSpacing.p16, 4),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (_sortBy != AnimeSongSort.defaultOrder)
+                      _buildRemovableChip(
+                        'Sort: ${_formatSortShortLabel(_sortBy)}',
+                        activeAccent,
+                        () => _applyFilterAndSort(
+                          season: _seasonFilter,
+                          year: _yearFilter,
+                          sort: AnimeSongSort.defaultOrder,
+                        ),
+                      ),
+                    if (_seasonFilter != null)
+                      _buildRemovableChip(
+                        _formatSeasonLabel(_seasonFilter),
+                        activeAccent,
+                        () => _applyFilterAndSort(
+                          season: null,
+                          year: _yearFilter,
+                          sort: _sortBy,
+                        ),
+                      ),
+                    if (_yearFilter != null)
+                      _buildRemovableChip(
+                        '$_yearFilter',
+                        activeAccent,
+                        () => _applyFilterAndSort(
+                          season: _seasonFilter,
+                          year: null,
+                          sort: _sortBy,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+
+          // 4. Ranked-Time Banner or Quick Seed Chips
           if (_selectedTab == 1 && _searchQuery.trim().isEmpty)
             SizedBox(
               height: 34,
@@ -721,7 +1608,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               ),
             ),
 
-          if (_selectedTab == 1 && _isRankedTimeFallback && _searchQuery.trim().isNotEmpty)
+          if (((_selectedTab == 1 && _isRankedTimeFallback) ||
+                  (_selectedTab == 0 && _isMyListRankedTimeFallback)) &&
+              _searchQuery.trim().isNotEmpty)
             Container(
               width: double.infinity,
               margin: const EdgeInsets.fromLTRB(AppSpacing.p16, 4, AppSpacing.p16, 4),
@@ -731,14 +1620,16 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded, size: 15, color: Colors.amberAccent),
-                  SizedBox(width: 6),
+                  const Icon(Icons.info_outline_rounded, size: 15, color: Colors.amberAccent),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'AMQ ranked time active — searching by anime title',
-                      style: TextStyle(
+                      _selectedTab == 0
+                          ? 'AMQ ranked time active — searching by anime title & cached tracks'
+                          : 'AMQ ranked time active — searching by anime title',
+                      style: const TextStyle(
                         fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -791,15 +1682,52 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           children: [
             Icon(icon, size: 16, color: fg),
             const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRemovableChip(String label, Color color, VoidCallback onRemove) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onRemove();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.65)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(
               label,
               style: TextStyle(
                 fontFamily: 'Overpass',
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
-                color: fg,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: color,
               ),
             ),
+            const SizedBox(width: 4),
+            Icon(Icons.close_rounded, size: 12, color: color),
           ],
         ),
       ),
@@ -816,9 +1744,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       onTap: () {
         HapticFeedback.selectionClick();
         setState(() => _categoryFilter = category);
-        if (_selectedTab == 1 && _searchQuery.trim().isNotEmpty) {
-          _performExploreSearch(_searchQuery);
-        }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
@@ -847,8 +1772,19 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     final color = context.appAccent;
     return GestureDetector(
       onTap: () {
+        if (_myListStatusFilter == value) return;
         HapticFeedback.selectionClick();
-        setState(() => _myListStatusFilter = value);
+        setState(() {
+          _myListStatusFilter = value;
+          _myListAnimeLimit = 30;
+        });
+        final rawLists = _activeRawLists();
+        if (rawLists != null) {
+          _loadMyListSongs(rawLists);
+          if (_searchQuery.trim().isNotEmpty) {
+            _performMyListSearch(_searchQuery);
+          }
+        }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -876,43 +1812,100 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     required Color activeAccent,
   }) {
     if (_selectedTab == 0) {
-      if (!isAuthenticated) {
-        return EmptyView(
-          title: 'Sign in for My List Songs',
-          subtitle:
-              'Connect your AniList account to browse and play theme songs from your Anime List, or switch to Explore.',
-          icon: Icons.music_note_rounded,
-          action: Row(
+      if (_isViewingOtherUser) {
+        if (_isLoadingForeignList && _foreignRawLists == null) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 12),
+                Text(
+                  "Loading ${_targetUserName ?? 'User'}'s Anime List...",
+                  style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
+                ),
+              ],
+            ),
+          );
+        }
+        if (_foreignListError != null && _foreignRawLists == null) {
+          return ErrorView(
+            message: _foreignListError!,
+            onRetry: () => _loadForeignUserLists(_targetUserId!),
+          );
+        }
+      } else {
+        if (!isAuthenticated) {
+          return EmptyView(
+            title: 'Sign in for My List Songs',
+            subtitle:
+                'Connect your AniList account to browse your Anime List songs, search another user, or switch to Explore.',
+            icon: Icons.music_note_rounded,
+            action: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                ElevatedButton(
+                  onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.appAccent,
+                    foregroundColor: context.appAccent.computeLuminance() > 0.55
+                        ? Colors.black
+                        : Colors.white,
+                  ),
+                  child: const Text('Sign In'),
+                ),
+                OutlinedButton(
+                  onPressed: _showUserLookupDialog,
+                  child: const Text('Browse User'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _switchTab(1),
+                  child: const Text('Explore Songs'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final animeListAsync = ref.watch(animeListControllerProvider);
+        if (animeListAsync.isLoading && _myListSongs.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+      }
+
+      if ((_isLoadingMyList || _isSearchingMyList) && visibleSongs.isEmpty) {
+        return Center(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ElevatedButton(
-                onPressed: () => ref.read(authControllerProvider.notifier).logout(),
-                style: ElevatedButton.styleFrom(backgroundColor: context.appAccent),
-                child: const Text('Sign In'),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: () => _switchTab(1),
-                child: const Text('Explore Songs'),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 12),
+              Text(
+                _isSearchingMyList
+                    ? 'Searching song titles & artists...'
+                    : 'Loading anime songs...',
+                style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
               ),
             ],
           ),
         );
       }
-
-      final animeListAsync = ref.watch(animeListControllerProvider);
-      if (animeListAsync.isLoading && _myListSongs.isEmpty) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      if (_isLoadingMyList && _myListSongs.isEmpty) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      if (_myListError != null && _myListSongs.isEmpty) {
+      if ((_myListError != null || _myListSearchError != null) &&
+          visibleSongs.isEmpty) {
         return ErrorView(
-          message: _myListError!,
+          message: (_searchQuery.trim().isNotEmpty ? _myListSearchError : _myListError) ??
+              _myListError ??
+              'Unable to load anime songs.',
           onRetry: () {
-            final rawLists = ref.read(animeListControllerProvider).valueOrNull;
-            if (rawLists != null) _loadMyListSongs(rawLists);
+            final rawLists = _activeRawLists();
+            if (rawLists != null) {
+              _loadMyListSongs(rawLists);
+              if (_searchQuery.trim().isNotEmpty) {
+                _performMyListSearch(_searchQuery);
+              }
+            }
           },
         );
       }
@@ -920,12 +1913,30 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         return EmptyView(
           title: 'No matching anime songs',
           subtitle: _searchQuery.trim().isNotEmpty
-              ? 'Try another anime title, song name, or check Explore.'
-              : 'No theme songs found for this filter yet.',
+              ? 'Try another anime title, song name, artist, or check Explore.'
+              : (_hasActiveFiltersOrSort
+                  ? 'No theme songs matched this season/year filter.'
+                  : 'No theme songs found for this filter yet.'),
           icon: Icons.queue_music_rounded,
-          action: OutlinedButton(
-            onPressed: () => _switchTab(1),
-            child: const Text('Search in Explore'),
+          action: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              if (_hasActiveFiltersOrSort)
+                OutlinedButton(
+                  onPressed: () => _applyFilterAndSort(
+                    season: null,
+                    year: null,
+                    sort: AnimeSongSort.defaultOrder,
+                  ),
+                  child: const Text('Clear Filters'),
+                ),
+              OutlinedButton(
+                onPressed: () => _switchTab(1),
+                child: const Text('Search in Explore'),
+              ),
+            ],
           ),
         );
       }
@@ -935,11 +1946,39 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
 
       return RefreshIndicator(
         onRefresh: () async {
-          final rawLists = ref.read(animeListControllerProvider).valueOrNull;
-          if (rawLists != null) await _loadMyListSongs(rawLists);
+          final rawLists = _activeRawLists();
+          if (rawLists != null) {
+            await _loadMyListSongs(rawLists);
+            if (_searchQuery.trim().isNotEmpty) {
+              await _performMyListSearch(_searchQuery);
+            }
+          }
         },
         child: _buildSongListView(
           visibleSongs: visibleSongs,
+          header: Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                Text(
+                  '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'}',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: context.appTextSecondary,
+                  ),
+                ),
+                const Spacer(),
+                if (_isLoadingMyList || _isSearchingMyList)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+          ),
           footer: canLoadMore
               ? Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 16),
@@ -949,8 +1988,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           ? null
                           : () {
                               setState(() => _myListAnimeLimit += 30);
-                              final rawLists =
-                                  ref.read(animeListControllerProvider).valueOrNull;
+                              final rawLists = _activeRawLists();
                               if (rawLists != null) _loadMyListSongs(rawLists);
                             },
                       icon: _isLoadingMyList
@@ -982,7 +2020,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           if (_searchQuery.trim().isNotEmpty) {
             _performExploreSearch(_searchQuery);
           } else {
-            _loadTrendingExplore();
+            _loadExploreDefaultOrFiltered();
           }
         },
       );
@@ -992,10 +2030,29 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         title: _searchQuery.trim().isNotEmpty
             ? 'No songs matched "$_searchQuery"'
             : 'Discover Anime Songs',
-        subtitle: 'Search by anime title, opening/ending name, or artist.',
+        subtitle: _hasActiveFiltersOrSort
+            ? 'No songs matched this season/year filter. Try adjusting or clearing filters.'
+            : 'Search by anime title, opening/ending name, or artist.',
         icon: Icons.music_off_rounded,
+        action: _hasActiveFiltersOrSort
+            ? OutlinedButton(
+                onPressed: () => _applyFilterAndSort(
+                  season: null,
+                  year: null,
+                  sort: AnimeSongSort.defaultOrder,
+                ),
+                child: const Text('Clear Filters'),
+              )
+            : null,
       );
     }
+
+    final syHeader = _formatSeasonYearHeader();
+    final exploreHeaderTitle = _searchQuery.trim().isEmpty
+        ? (syHeader.isNotEmpty
+            ? 'Popular $syHeader Songs'
+            : 'Trending Anime Songs')
+        : '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'} found';
 
     return _buildSongListView(
       visibleSongs: visibleSongs,
@@ -1003,18 +2060,19 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(
           children: [
-            Text(
-              _searchQuery.trim().isEmpty
-                  ? 'Trending Anime Songs'
-                  : '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'} found',
-              style: TextStyle(
-                fontFamily: 'Overpass',
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: context.appTextSecondary,
+            Expanded(
+              child: Text(
+                exploreHeaderTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: context.appTextSecondary,
+                ),
               ),
             ),
-            const Spacer(),
             if (_isLoadingExplore)
               const SizedBox(
                 width: 14,
@@ -1162,7 +2220,14 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  item.animeTitle,
+                  [
+                    item.animeTitle,
+                    if (item.season != null || item.seasonYear != null)
+                      [
+                        if (item.season != null) _formatSeasonLabel(item.season),
+                        if (item.seasonYear != null) '${item.seasonYear}',
+                      ].where((s) => s.isNotEmpty).join(' '),
+                  ].join(' • '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

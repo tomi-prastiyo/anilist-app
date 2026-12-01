@@ -1,5 +1,7 @@
 package com.tomiprastiyo.mankai
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.media.AudioAttributes
@@ -11,6 +13,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,9 +23,12 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val WRAPPED_CHANNEL = "com.tomiprastiyo.mankai/wrapped_export"
         private const val THEME_AUDIO_CHANNEL = "com.tomiprastiyo.mankai/theme_audio"
+        private const val PROFILE_MEDIA_CHANNEL = "com.tomiprastiyo.mankai/profile_media"
+        private const val REQUEST_PICK_IMAGE = 4102
     }
 
     private var audioChannel: MethodChannel? = null
+    private var pendingImagePickResult: MethodChannel.Result? = null
     private var themePlayer: MediaPlayer? = null
     private var currentTrackId: String? = null
     private var pendingUrls: List<String> = emptyList()
@@ -146,6 +152,31 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PROFILE_MEDIA_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickImage" -> {
+                        pendingImagePickResult?.success(null)
+                        pendingImagePickResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("image/jpeg", "image/png", "image/gif", "image/webp")
+                            )
+                        }
+                        try {
+                            startActivityForResult(intent, REQUEST_PICK_IMAGE)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingImagePickResult = null
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
@@ -288,8 +319,39 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingImagePickResult = null
         releaseThemePlayer()
         super.onDestroy()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_IMAGE) {
+            val cb = pendingImagePickResult
+            pendingImagePickResult = null
+            val sourceUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (cb == null) return
+            if (sourceUri == null) {
+                cb.success(null)
+                return
+            }
+            Thread {
+                try {
+                    val mime = contentResolver.getType(sourceUri)
+                    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "jpg"
+                    val outFile = File(cacheDir, "anilist_upload_${System.currentTimeMillis()}.$ext")
+                    contentResolver.openInputStream(sourceUri)?.use { input ->
+                        outFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: throw IllegalStateException("Cannot open selected image stream")
+                    val fileUri = Uri.fromFile(outFile).toString()
+                    runOnUiThread { cb.success(fileUri) }
+                } catch (_: Exception) {
+                    runOnUiThread { cb.success(null) }
+                }
+            }.start()
+        }
     }
 
     private fun insertPngToGallery(bytes: ByteArray, fileName: String): Pair<Uri, String> {
