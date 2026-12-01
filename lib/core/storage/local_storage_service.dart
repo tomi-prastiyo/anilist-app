@@ -34,6 +34,8 @@ class LocalStorageService {
   static const String keyNotifInboxSocial = 'key_notif_inbox_social';
   static const String keyNotifInboxAiring = 'key_notif_inbox_airing';
   static const String keyNotifCheckIntervalMinutes = 'key_notif_check_interval_minutes';
+  static const String keyCharacterOaths = 'key_character_oaths_v1';
+  static const String keyOathPrimaryId = 'key_oath_primary_id';
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) => _prefs.setString(key, value);

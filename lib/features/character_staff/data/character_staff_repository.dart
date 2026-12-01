@@ -28,6 +28,12 @@ class CharacterStaffRepository {
           large
           medium
         }
+        dateOfBirth {
+          year
+          month
+          day
+        }
+        gender
         description(asHtml: false)
         isFavourite
         media(perPage: 25, sort: [POPULARITY_DESC]) {
@@ -72,6 +78,11 @@ class CharacterStaffRepository {
         image {
           large
           medium
+        }
+        dateOfBirth {
+          year
+          month
+          day
         }
         description(asHtml: false)
         primaryOccupations
