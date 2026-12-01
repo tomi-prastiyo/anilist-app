@@ -26,6 +26,14 @@ class LocalStorageService {
   static const String keyForcedUnreadNotificationIds = 'key_forced_unread_notification_ids';
   static const String keyLastNotificationIds = 'key_last_notification_ids';
   static const String keyDisplayAdultContent = 'key_display_adult_content';
+  static const String keyNotificationsEnabled = 'key_notifications_enabled';
+  static const String keyNotifAiringReminders = 'key_notif_airing_reminders';
+  static const String keyNotifAiringLeadMinutes = 'key_notif_airing_lead_minutes';
+  static const String keyNotifAnilistInbox = 'key_notif_anilist_inbox';
+  static const String keyNotifInboxReplies = 'key_notif_inbox_replies';
+  static const String keyNotifInboxSocial = 'key_notif_inbox_social';
+  static const String keyNotifInboxAiring = 'key_notif_inbox_airing';
+  static const String keyNotifCheckIntervalMinutes = 'key_notif_check_interval_minutes';
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) => _prefs.setString(key, value);

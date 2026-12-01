@@ -1,9 +1,11 @@
 package com.tomiprastiyo.mankai
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaScannerConnection
@@ -13,7 +15,10 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.webkit.MimeTypeMap
+import androidx.core.app.ActivityCompat
+import com.tomiprastiyo.mankai.notifications.MankaiNotificationManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,11 +29,16 @@ class MainActivity : FlutterActivity() {
         private const val WRAPPED_CHANNEL = "com.tomiprastiyo.mankai/wrapped_export"
         private const val THEME_AUDIO_CHANNEL = "com.tomiprastiyo.mankai/theme_audio"
         private const val PROFILE_MEDIA_CHANNEL = "com.tomiprastiyo.mankai/profile_media"
+        private const val NOTIFICATIONS_CHANNEL = "com.tomiprastiyo.mankai/notifications"
         private const val REQUEST_PICK_IMAGE = 4102
+        private const val REQUEST_NOTIF_PERMISSION = 4103
     }
 
     private var audioChannel: MethodChannel? = null
+    private var notificationsChannel: MethodChannel? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingNotificationRoute: String? = null
     private var themePlayer: MediaPlayer? = null
     private var currentTrackId: String? = null
     private var pendingUrls: List<String> = emptyList()
@@ -177,6 +187,114 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        pendingNotificationRoute = intent?.getStringExtra(MankaiNotificationManager.EXTRA_ROUTE)
+        notificationsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIFICATIONS_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasPermission" -> {
+                        result.success(MankaiNotificationManager.hasNotificationPermission(this))
+                    }
+                    "requestPermission" -> {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            MankaiNotificationManager.hasNotificationPermission(this)
+                        ) {
+                            MankaiNotificationManager.ensureChannels(this)
+                            result.success(true)
+                        } else {
+                            pendingPermissionResult?.success(false)
+                            pendingPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQUEST_NOTIF_PERMISSION
+                            )
+                        }
+                    }
+                    "openSystemSettings" -> {
+                        try {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                }
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            try {
+                                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                }
+                                startActivity(fallback)
+                            } catch (_: Exception) {}
+                        }
+                        result.success(true)
+                    }
+                    "showTestNotification" -> {
+                        if (!MankaiNotificationManager.hasNotificationPermission(this)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val title = call.argument<String>("title") ?: "Mankai Notifications Active"
+                        val body = call.argument<String>("body")
+                            ?: "Episode reminders and AniList alerts are ready."
+                        MankaiNotificationManager.showNotification(
+                            context = this,
+                            notifId = 888001,
+                            channelId = MankaiNotificationManager.CHANNEL_ANILIST,
+                            title = title,
+                            body = body,
+                            routePayload = "notifications"
+                        )
+                        result.success(true)
+                    }
+                    "syncConfig" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val airingEnabled = call.argument<Boolean>("airingEnabled") ?: true
+                        val inboxEnabled = call.argument<Boolean>("inboxEnabled") ?: true
+                        val intervalMinutes = (call.argument<Number>("intervalMinutes")?.toInt() ?: 30)
+                        val accessToken = call.argument<String>("accessToken")
+                        val allowReplies = call.argument<Boolean>("allowReplies") ?: true
+                        val allowSocial = call.argument<Boolean>("allowSocial") ?: true
+                        val allowAiring = call.argument<Boolean>("allowAiring") ?: false
+                        val titleLanguage = call.argument<String>("titleLanguage") ?: "ROMAJI"
+                        val baselineLatestId = (call.argument<Number>("baselineLatestId")?.toInt() ?: 0)
+                        MankaiNotificationManager.syncConfig(
+                            context = this,
+                            enabled = enabled,
+                            airingEnabled = airingEnabled,
+                            inboxEnabled = inboxEnabled,
+                            intervalMinutes = intervalMinutes,
+                            accessToken = accessToken,
+                            allowReplies = allowReplies,
+                            allowSocial = allowSocial,
+                            allowAiring = allowAiring,
+                            titleLanguage = titleLanguage,
+                            baselineLatestId = baselineLatestId
+                        )
+                        result.success(true)
+                    }
+                    "scheduleAiringReminders" -> {
+                        val alarmsJson = call.argument<String>("alarmsJson") ?: "[]"
+                        MankaiNotificationManager.scheduleAiringAlarms(this, alarmsJson)
+                        result.success(true)
+                    }
+                    "cancelAll" -> {
+                        MankaiNotificationManager.cancelAll(this)
+                        result.success(true)
+                    }
+                    "getInitialRoute" -> {
+                        val route = pendingNotificationRoute
+                        pendingNotificationRoute = null
+                        result.success(route)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
@@ -318,8 +436,41 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra(MankaiNotificationManager.EXTRA_ROUTE)
+        if (!route.isNullOrBlank()) {
+            val ch = notificationsChannel
+            if (ch != null) {
+                pendingNotificationRoute = null
+                runOnUiThread { ch.invokeMethod("onNotificationTap", route) }
+            } else {
+                pendingNotificationRoute = route
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIF_PERMISSION) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                MankaiNotificationManager.ensureChannels(this)
+            }
+            val cb = pendingPermissionResult
+            pendingPermissionResult = null
+            cb?.success(granted)
+        }
+    }
+
     override fun onDestroy() {
         pendingImagePickResult = null
+        pendingPermissionResult = null
         releaseThemePlayer()
         super.onDestroy()
     }

@@ -67,6 +67,7 @@ class MediaListRepository {
                 medium
               }
               nextAiringEpisode {
+                airingAt
                 episode
                 timeUntilAiring
               }
