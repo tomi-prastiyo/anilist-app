@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
@@ -10,6 +11,7 @@ import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
+import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -113,6 +115,7 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
     final name = _data!['name']?['userPreferred'] ?? _data!['name']?['full'] ?? 'Staff';
     final nativeName = _data!['name']?['native'] as String?;
     final imageUrl = _data!['image']?['large'] as String?;
+    final siteUrl = _data!['siteUrl'] as String? ?? '';
     final description = TextUtil.stripHtml(_data!['description'] as String?);
     final occupations = (_data!['primaryOccupations'] as List?)?.join(', ');
     final charMediaEdges = (_data!['characterMedia']?['edges'] as List?)?.cast<Map<String, dynamic>>() ?? [];
@@ -215,6 +218,19 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (siteUrl.isNotEmpty) ...[
+                  ExternalLinkChip(
+                    site: 'AniList',
+                    url: siteUrl,
+                    colorHex: '#02A9FF',
+                    type: 'INFO',
+                    onTap: () => launchUrl(
+                      Uri.parse(siteUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (description.isNotEmpty) ...[
                   Text(
                     'About',

@@ -15,6 +15,7 @@ import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/mankai_cute_companion.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../notifications/presentation/notification_settings_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -129,6 +130,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final activeHeroine = ref.watch(yuyuyuHeroineProvider);
     final includeAdult = ref.watch(adultContentProvider);
     final titleLanguage = ref.watch(titleLanguageProvider);
+    final notifSettings = ref.watch(notificationSettingsProvider);
     final isAuthenticated = auth is Authenticated;
     final user = isAuthenticated ? auth.user : null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -202,12 +204,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                isAuthenticated ? 'Connected to AniList' : 'Not signed in',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: textSecondary,
+                              Expanded(
+                                child: Text(
+                                  isAuthenticated ? 'Connected to AniList' : 'Not signed in',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: textSecondary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -232,16 +238,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              Icon(Icons.public_rounded, size: 17, color: context.appAccent),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'View Profile on AniList.co',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                            ],
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Icon(Icons.public_rounded, size: 17, color: context.appAccent),
+                                const SizedBox(width: 8),
+                                const Flexible(
+                                  child: Text(
+                                    'View Profile on AniList.co',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Icon(Icons.arrow_forward_ios_rounded, size: 13, color: context.appAccent),
                         ],
                       ),
@@ -338,15 +351,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      'Hero Club Companion & Accent',
-                                      style: TextStyle(
-                                        fontFamily: 'Overpass',
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: context.appTextPrimary,
+                                    Expanded(
+                                      child: Text(
+                                        'Hero Club Companion & Accent',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Overpass',
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: context.appTextPrimary,
+                                        ),
                                       ),
                                     ),
+                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 7,
@@ -512,19 +530,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Title Language',
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          'Primary title display in lists',
-                          style: TextStyle(fontSize: 11.5, color: textSecondary),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Title Language',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Primary title display in lists',
+                            style: TextStyle(fontSize: 11.5, color: textSecondary),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
@@ -684,7 +705,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 22),
 
-          // 3. STORAGE & CACHE
+          // 3. NOTIFICATIONS SECTION
+          _buildSectionHeader('NOTIFICATIONS'),
+          _buildNotificationsCard(
+            context,
+            cardBg: cardBg,
+            cardBorder: cardBorder,
+            textSecondary: textSecondary,
+            isDark: isDark,
+            isAuthenticated: isAuthenticated,
+            notifSettings: notifSettings,
+          ),
+          const SizedBox(height: 22),
+
+          // 4. STORAGE & CACHE
           _buildSectionHeader('STORAGE & CACHE'),
           Container(
             padding: const EdgeInsets.all(16),
@@ -703,14 +737,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Image & Data Cache', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                    const SizedBox(height: 3),
-                    Text('Current size: $_cacheSizeText', style: TextStyle(fontSize: 12, color: textSecondary)),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Image & Data Cache', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Current size: $_cacheSizeText',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: _clearCache,
                   style: ElevatedButton.styleFrom(
@@ -748,7 +790,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 for (final entry in [
-                  ('App Version', '1.4.0 (Mankai)', textSecondary, FontWeight.w400, null),
+                  ('App Version', '1.5.0 (Mankai)', textSecondary, FontWeight.w400, null),
                   ('API Backend', 'AniList GraphQL v2', textSecondary, FontWeight.w400, null),
                   (
                     'Data Source',
@@ -1062,6 +1104,469 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildNotificationsCard(
+    BuildContext context, {
+    required Color cardBg,
+    required Color cardBorder,
+    required Color textSecondary,
+    required bool isDark,
+    required bool isAuthenticated,
+    required NotificationSettings notifSettings,
+  }) {
+    final notifier = ref.read(notificationSettingsProvider.notifier);
+    final accent = context.appAccent;
+    final buttonFg =
+        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Enable Notifications',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      notifSettings.statusSummary(isAuthenticated: isAuthenticated),
+                      style: TextStyle(fontSize: 11.5, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch.adaptive(
+                key: const ValueKey('notifications_master_switch'),
+                value: notifSettings.enabled,
+                activeTrackColor: accent,
+                onChanged: (next) async {
+                  HapticFeedback.selectionClick();
+                  final messenger = ScaffoldMessenger.of(context);
+                  final res = await notifier.setMasterEnabled(next);
+                  if (!mounted) return;
+                  if (res == NotificationToggleResult.permissionDenied) {
+                    messenger
+                      ..clearSnackBars()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: const Text(
+                            'Notification permission denied. Enable it in system settings.',
+                          ),
+                          backgroundColor: AppColors.statusDropped,
+                          action: SnackBarAction(
+                            label: 'Open Settings',
+                            textColor: Colors.white,
+                            onPressed: () => notifier.openSystemSettings(),
+                          ),
+                        ),
+                      );
+                  } else if (res == NotificationToggleResult.disabled) {
+                    messenger
+                      ..clearSnackBars()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'All notifications and background checks disabled',
+                          ),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                  }
+                },
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: notifSettings.enabled
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 14),
+                      Divider(color: cardBorder, height: 1),
+                      const SizedBox(height: 12),
+
+                      // Sub-setting 1: Airing Reminders
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Episode Airing Reminders',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Local schedule for anime in Watching list',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch.adaptive(
+                            key: const ValueKey('notif_airing_switch'),
+                            value: notifSettings.airingReminders,
+                            activeTrackColor: accent,
+                            onChanged: (val) {
+                              HapticFeedback.selectionClick();
+                              notifier.setAiringReminders(val);
+                            },
+                          ),
+                        ],
+                      ),
+                      if (notifSettings.airingReminders) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Reminder timing',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: textSecondary,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkBackground
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: cardBorder),
+                              ),
+                              child: DropdownButton<int>(
+                                value: [0, 15, 30, 60]
+                                        .contains(notifSettings.airingLeadMinutes)
+                                    ? notifSettings.airingLeadMinutes
+                                    : 0,
+                                dropdownColor:
+                                    isDark ? AppColors.darkSurface : Colors.white,
+                                underline: const SizedBox.shrink(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 0,
+                                    child: Text('At air time',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 15,
+                                    child: Text('15 min before',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 30,
+                                    child: Text('30 min before',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 60,
+                                    child: Text('1 hour before',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  if (val == null) return;
+                                  HapticFeedback.selectionClick();
+                                  notifier.setAiringLeadMinutes(val);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Divider(color: cardBorder, height: 1),
+                      const SizedBox(height: 12),
+
+                      // Sub-setting 2: AniList Background Inbox Alerts
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'AniList Inbox Alerts',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isAuthenticated
+                                      ? 'Periodic background check via WorkManager'
+                                      : 'Sign in with AniList to enable inbox polling',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch.adaptive(
+                            key: const ValueKey('notif_inbox_switch'),
+                            value: notifSettings.anilistInbox && isAuthenticated,
+                            activeTrackColor: accent,
+                            onChanged: isAuthenticated
+                                ? (val) {
+                                    HapticFeedback.selectionClick();
+                                    notifier.setAnilistInbox(val);
+                                  }
+                                : null,
+                          ),
+                        ],
+                      ),
+                      if (notifSettings.anilistInbox && isAuthenticated) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _buildNotifFilterChip(
+                              label: 'Replies & Mentions',
+                              selected: notifSettings.inboxReplies,
+                              accent: accent,
+                              onTap: (v) => notifier.setInboxReplies(v),
+                            ),
+                            _buildNotifFilterChip(
+                              label: 'Likes & Follows',
+                              selected: notifSettings.inboxSocial,
+                              accent: accent,
+                              onTap: (v) => notifier.setInboxSocial(v),
+                            ),
+                            _buildNotifFilterChip(
+                              label: 'Airing & Media',
+                              selected: notifSettings.inboxAiring,
+                              accent: accent,
+                              onTap: (v) => notifier.setInboxAiring(v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Check interval',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: textSecondary,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkBackground
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: cardBorder),
+                              ),
+                              child: DropdownButton<int>(
+                                value: [15, 30, 60, 180]
+                                        .contains(notifSettings.checkIntervalMinutes)
+                                    ? notifSettings.checkIntervalMinutes
+                                    : 30,
+                                dropdownColor:
+                                    isDark ? AppColors.darkSurface : Colors.white,
+                                underline: const SizedBox.shrink(),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 15,
+                                    child: Text('Every 15 min',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 30,
+                                    child: Text('Every 30 min',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 60,
+                                    child: Text('Every 1 hour',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 180,
+                                    child: Text('Every 3 hours',
+                                        style: TextStyle(fontSize: 12.5)),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  if (val == null) return;
+                                  HapticFeedback.selectionClick();
+                                  notifier.setCheckIntervalMinutes(val);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Divider(color: cardBorder, height: 1),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              HapticFeedback.lightImpact();
+                              final messenger = ScaffoldMessenger.of(context);
+                              final sent = await notifier.sendTestNotification();
+                              if (!mounted) return;
+                              messenger
+                                ..clearSnackBars()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      sent
+                                          ? 'Test notification sent!'
+                                          : 'Notification permission missing on this device',
+                                    ),
+                                    backgroundColor:
+                                        sent ? AppColors.scoreHigh : AppColors.statusDropped,
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: buttonFg,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.notifications_active_rounded,
+                              size: 16,
+                            ),
+                            label: const Text(
+                              'Send Test',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              notifier.openSystemSettings();
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: textSecondary,
+                              side: BorderSide(color: cardBorder),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            icon: const Icon(Icons.settings_outlined, size: 16),
+                            label: const Text(
+                              'System Settings',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotifFilterChip({
+    required String label,
+    required bool selected,
+    required Color accent,
+    required ValueChanged<bool> onTap,
+  }) {
+    return FilterChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontFamily: 'Overpass',
+          fontSize: 11.5,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          color: selected ? accent : context.appTextSecondary,
+        ),
+      ),
+      selected: selected,
+      onSelected: (next) {
+        HapticFeedback.selectionClick();
+        onTap(next);
+      },
+      selectedColor: accent.withValues(alpha: 0.16),
+      backgroundColor: context.appInputSurface,
+      checkmarkColor: accent,
+      side: BorderSide(color: selected ? accent : context.appBorder),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }

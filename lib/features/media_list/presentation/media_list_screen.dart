@@ -533,7 +533,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           ],
         ),
         actions: [
-          if (isAnime && !isForeignList)
+          if (isAnime)
             IconButton(
               style: IconButton.styleFrom(
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -546,7 +546,13 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               tooltip: 'Anime Songs',
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AnimeSongsScreen(initialTab: 0)),
+                  MaterialPageRoute(
+                    builder: (_) => AnimeSongsScreen(
+                      initialTab: 0,
+                      userId: isForeignList ? widget.userId : null,
+                      userName: isForeignList ? widget.userName : null,
+                    ),
+                  ),
                 );
               },
             ),

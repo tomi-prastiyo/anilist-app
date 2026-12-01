@@ -35,7 +35,7 @@ class WrappedScreen extends ConsumerStatefulWidget {
 
 class _WrappedScreenState extends ConsumerState<WrappedScreen>
     with WidgetsBindingObserver {
-  final PageController _pageController = PageController();
+  final PageController _pageController = PageController(initialPage: 0, keepPage: false);
   final GlobalKey _posterBoundaryKey = GlobalKey();
   final List<GlobalKey> _slideBoundaryKeys = List.generate(9, (_) => GlobalKey());
 
@@ -898,7 +898,13 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               ),
               const SizedBox(width: 5),
               GestureDetector(
-                onTap: () => setState(() => _showBentoView = !_showBentoView),
+                onTap: () => setState(() {
+                  final nextBento = !_showBentoView;
+                  _showBentoView = nextBento;
+                  if (!nextBento) {
+                    _currentSlide = 0;
+                  }
+                }),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(

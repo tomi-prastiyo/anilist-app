@@ -14,17 +14,29 @@ enum AnimeSongCategory {
   insert,
 }
 
+enum AnimeSongSort {
+  defaultOrder,
+  seasonYearDesc,
+  seasonYearAsc,
+  animeTitleAsc,
+  songTitleAsc,
+}
+
 class AnimeListMeta {
   final int anilistId;
   final String preferredTitle;
   final String? coverUrl;
   final String listStatus;
+  final String? season;
+  final int? seasonYear;
 
   const AnimeListMeta({
     required this.anilistId,
     required this.preferredTitle,
     this.coverUrl,
     required this.listStatus,
+    this.season,
+    this.seasonYear,
   });
 }
 
@@ -35,6 +47,8 @@ class AnimeSongItem {
   final String animeJpName;
   final String animeEnName;
   final String? animeVintage;
+  final String? season;
+  final int? seasonYear;
   final String? coverUrl;
   final String? listStatus;
   final String songType;
@@ -53,6 +67,8 @@ class AnimeSongItem {
     required this.animeJpName,
     required this.animeEnName,
     this.animeVintage,
+    this.season,
+    this.seasonYear,
     this.coverUrl,
     this.listStatus,
     required this.songType,
@@ -83,6 +99,8 @@ class AnimeSongItem {
     String? coverUrl,
     String? animeTitle,
     String? listStatus,
+    String? season,
+    int? seasonYear,
   }) {
     return AnimeSongItem(
       trackId: trackId,
@@ -91,6 +109,8 @@ class AnimeSongItem {
       animeJpName: animeJpName,
       animeEnName: animeEnName,
       animeVintage: animeVintage,
+      season: season ?? this.season,
+      seasonYear: seasonYear ?? this.seasonYear,
       coverUrl: coverUrl ?? this.coverUrl,
       listStatus: listStatus ?? this.listStatus,
       songType: songType,
@@ -119,11 +139,13 @@ class MyListSongsPage {
   final List<AnimeSongItem> items;
   final int loadedAnimeCount;
   final int totalAnimeCount;
+  final bool isRankedTimeFallback;
 
   const MyListSongsPage({
     required this.items,
     required this.loadedAnimeCount,
     required this.totalAnimeCount,
+    this.isRankedTimeFallback = false,
   });
 }
 
@@ -142,8 +164,35 @@ class AnimeSongsRepository {
 
   final Map<int, List<Map<String, dynamic>>> _rawByAnilistId = {};
   final Map<int, String?> _coverCache = {};
+  final Map<String, AnimeSongsSearchResult> _exploreSearchCache = {};
+  final Map<String, List<AnimeSongItem>> _exploreFilterCache = {};
 
   AnimeSongsRepository(this._apiClient);
+
+  static const String _searchAnimeIdsQuery = r'''
+    query SearchAnimeForSongs($search: String) {
+      Page(page: 1, perPage: 8) {
+        media(search: $search, type: ANIME, isAdult: false) {
+          id
+          title {
+            romaji
+            english
+            native
+            userPreferred
+          }
+          coverImage {
+            large
+            medium
+          }
+          season
+          seasonYear
+          startDate {
+            year
+          }
+        }
+      }
+    }
+  ''';
 
   static const String _trendingAnimeQuery = r'''
     query TrendingAnimeForSongs {
@@ -160,6 +209,49 @@ class AnimeSongsRepository {
             large
             medium
           }
+          season
+          seasonYear
+          startDate {
+            year
+          }
+        }
+      }
+    }
+  ''';
+
+  static const String _exploreBySeasonQuery = r'''
+    query ExploreAnimeBySeasonForSongs($season: MediaSeason, $seasonYear: Int) {
+      Page(page: 1, perPage: 20) {
+        media(season: $season, seasonYear: $seasonYear, type: ANIME, sort: [POPULARITY_DESC, TRENDING_DESC], isAdult: false) {
+          id
+          title {
+            romaji
+            english
+            native
+            userPreferred
+          }
+          coverImage {
+            large
+            medium
+          }
+          season
+          seasonYear
+          startDate {
+            year
+          }
+        }
+      }
+    }
+  ''';
+
+  static const String _userLookupQuery = r'''
+    query LookupUserForAnimeSongs($name: String) {
+      User(name: $name) {
+        id
+        name
+        avatar {
+          large
+          medium
         }
       }
     }
@@ -224,6 +316,135 @@ class AnimeSongsRepository {
     final numCmp = _extractThemeNumber(a.songType).compareTo(_extractThemeNumber(b.songType));
     if (numCmp != 0) return numCmp;
     return a.songName.toLowerCase().compareTo(b.songName.toLowerCase());
+  }
+
+  static final RegExp _vintageRegex = RegExp(
+    r'^(WINTER|SPRING|SUMMER|FALL|AUTUMN)\s+(\d{4})$',
+    caseSensitive: false,
+  );
+
+  /// Parses AniSongDB vintage strings like `"Fall 2023"` or `"Autumn 2022"` into `('FALL', 2023)`.
+  static (String?, int?) parseAnimeVintage(String? vintage) {
+    final trimmed = vintage?.trim() ?? '';
+    if (trimmed.isEmpty) return (null, null);
+    final match = _vintageRegex.firstMatch(trimmed);
+    if (match == null) return (null, null);
+    var season = match.group(1)!.toUpperCase();
+    if (season == 'AUTUMN') season = 'FALL';
+    final year = int.tryParse(match.group(2)!);
+    return (season, year);
+  }
+
+  static int seasonRank(String? season) {
+    switch (season?.trim().toUpperCase()) {
+      case 'WINTER':
+        return 0;
+      case 'SPRING':
+        return 1;
+      case 'SUMMER':
+        return 2;
+      case 'FALL':
+      case 'AUTUMN':
+        return 3;
+      default:
+        return -1;
+    }
+  }
+
+  static int seasonYearSortKey(String? season, int? year) {
+    if (year == null) return 0;
+    final rank = seasonRank(season);
+    return year * 10 + (rank >= 0 ? rank : 0);
+  }
+
+  static int compareSeasonYear(
+    String? seasonA,
+    int? yearA,
+    String? seasonB,
+    int? yearB, {
+    required bool descending,
+  }) {
+    if (yearA == null && yearB == null) return 0;
+    if (yearA == null) return 1;
+    if (yearB == null) return -1;
+    final yearCmp = descending ? yearB.compareTo(yearA) : yearA.compareTo(yearB);
+    if (yearCmp != 0) return yearCmp;
+    final rankA = seasonRank(seasonA);
+    final rankB = seasonRank(seasonB);
+    if (rankA < 0 && rankB < 0) return 0;
+    if (rankA < 0) return 1;
+    if (rankB < 0) return -1;
+    return descending ? rankB.compareTo(rankA) : rankA.compareTo(rankB);
+  }
+
+  /// Filters song items by optional [seasonFilter] (`WINTER`..`FALL`) and [yearFilter].
+  static List<AnimeSongItem> filterBySeasonAndYear(
+    List<AnimeSongItem> items, {
+    String? seasonFilter,
+    int? yearFilter,
+  }) {
+    final rawSeason = seasonFilter?.trim().toUpperCase();
+    final normSeason = (rawSeason == null || rawSeason.isEmpty || rawSeason == 'ALL')
+        ? null
+        : (rawSeason == 'AUTUMN' ? 'FALL' : rawSeason);
+    if (normSeason == null && yearFilter == null) {
+      return List<AnimeSongItem>.from(items);
+    }
+    return [
+      for (final item in items)
+        if ((normSeason == null || item.season?.toUpperCase() == normSeason) &&
+            (yearFilter == null || item.seasonYear == yearFilter))
+          item,
+    ];
+  }
+
+  /// Returns a sorted copy of [items] according to [sort].
+  static List<AnimeSongItem> sortSongs(
+    List<AnimeSongItem> items,
+    AnimeSongSort sort,
+  ) {
+    final copy = List<AnimeSongItem>.from(items);
+    switch (sort) {
+      case AnimeSongSort.defaultOrder:
+        return copy;
+      case AnimeSongSort.seasonYearDesc:
+      case AnimeSongSort.seasonYearAsc:
+        final descending = sort == AnimeSongSort.seasonYearDesc;
+        copy.sort((a, b) {
+          final syCmp = compareSeasonYear(
+            a.season,
+            a.seasonYear,
+            b.season,
+            b.seasonYear,
+            descending: descending,
+          );
+          if (syCmp != 0) return syCmp;
+          final titleCmp =
+              a.animeTitle.toLowerCase().compareTo(b.animeTitle.toLowerCase());
+          if (titleCmp != 0) return titleCmp;
+          return compareSongsWithinAnime(a, b);
+        });
+        return copy;
+      case AnimeSongSort.animeTitleAsc:
+        copy.sort((a, b) {
+          final titleCmp =
+              a.animeTitle.toLowerCase().compareTo(b.animeTitle.toLowerCase());
+          if (titleCmp != 0) return titleCmp;
+          return compareSongsWithinAnime(a, b);
+        });
+        return copy;
+      case AnimeSongSort.songTitleAsc:
+        copy.sort((a, b) {
+          final songCmp =
+              a.songName.toLowerCase().compareTo(b.songName.toLowerCase());
+          if (songCmp != 0) return songCmp;
+          final titleCmp =
+              a.animeTitle.toLowerCase().compareTo(b.animeTitle.toLowerCase());
+          if (titleCmp != 0) return titleCmp;
+          return compareSongsWithinAnime(a, b);
+        });
+        return copy;
+    }
   }
 
   /// Parses raw AniSongDB rows into [AnimeSongItem]s, filtering dubs, empty assets,
@@ -294,6 +515,10 @@ class AnimeSongsRepository {
 
       final coverUrl =
           meta?.coverUrl ?? (anilistId != null ? coverFallback[anilistId] : null);
+      final vintageStr = (item['animeVintage'] as String?)?.trim();
+      final (vintageSeason, vintageYear) = parseAnimeVintage(vintageStr);
+      final resolvedSeason = meta?.season?.toUpperCase() ?? vintageSeason;
+      final resolvedYear = meta?.seasonYear ?? vintageYear;
 
       results.add(
         AnimeSongItem(
@@ -302,7 +527,9 @@ class AnimeSongsRepository {
           animeTitle: animeTitle,
           animeJpName: jpName,
           animeEnName: enName,
-          animeVintage: (item['animeVintage'] as String?)?.trim(),
+          animeVintage: vintageStr,
+          season: resolvedSeason,
+          seasonYear: resolvedYear,
           coverUrl: coverUrl,
           listStatus: meta?.listStatus,
           songType: songType,
@@ -357,6 +584,9 @@ class AnimeSongsRepository {
         if (coverUrl != null && coverUrl.isNotEmpty) {
           _coverCache[id] = coverUrl;
         }
+        final rawSeason = (media?['season'] as String?)?.trim().toUpperCase();
+        final seasonYear = (media?['seasonYear'] as num?)?.toInt() ??
+            ((media?['startDate'] as Map?)?['year'] as num?)?.toInt();
 
         metas.add(
           AnimeListMeta(
@@ -364,6 +594,8 @@ class AnimeSongsRepository {
             preferredTitle: title,
             coverUrl: coverUrl,
             listStatus: (entry['status'] as String? ?? statusKey).toUpperCase(),
+            season: rawSeason?.isNotEmpty == true ? rawSeason : null,
+            seasonYear: seasonYear,
           ),
         );
       }
@@ -440,14 +672,140 @@ class AnimeSongsRepository {
     }
   }
 
+  /// Filters [extractOrderedAnimeMetas] by status, optional [seasonFilter], and optional [yearFilter].
+  List<AnimeListMeta> extractAnimeMetasForStatus(
+    List<Map<String, dynamic>> rawMediaLists,
+    String titleLanguage,
+    String statusFilter, {
+    String? seasonFilter,
+    int? yearFilter,
+  }) {
+    final ordered = extractOrderedAnimeMetas(rawMediaLists, titleLanguage);
+    final upper = statusFilter.toUpperCase();
+    final rawSeason = seasonFilter?.trim().toUpperCase();
+    final normSeason = (rawSeason == null || rawSeason.isEmpty || rawSeason == 'ALL')
+        ? null
+        : (rawSeason == 'AUTUMN' ? 'FALL' : rawSeason);
+
+    return [
+      for (final m in ordered)
+        if ((upper == 'ALL' ||
+                upper.isEmpty ||
+                (upper == 'CURRENT'
+                    ? (m.listStatus == 'CURRENT' || m.listStatus == 'REPEATING')
+                    : m.listStatus == upper)) &&
+            (normSeason == null || m.season?.toUpperCase() == normSeason) &&
+            (yearFilter == null || m.seasonYear == yearFilter))
+          m,
+    ];
+  }
+
+  /// Extracts unique AniList IDs in `rawMediaLists` whose romaji/english/native/preferred titles match [query].
+  List<int> _findMatchingAnimeIdsInRawList(
+    List<Map<String, dynamic>> rawMediaLists,
+    String query,
+    Set<int> allowedIds,
+  ) {
+    final lower = query.trim().toLowerCase();
+    if (lower.isEmpty) return const [];
+    final List<int> matches = [];
+    final Set<int> seen = {};
+    for (final group in rawMediaLists) {
+      final entries = (group['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+      for (final entry in entries) {
+        final media = entry['media'] as Map<String, dynamic>?;
+        final id = media?['id'] as int?;
+        if (id == null || !allowedIds.contains(id) || seen.contains(id)) continue;
+        final title = media?['title'] as Map<String, dynamic>?;
+        final values = [
+          title?['romaji'],
+          title?['english'],
+          title?['native'],
+          title?['userPreferred'],
+        ];
+        final matched = values.any(
+          (v) => v is String && v.toLowerCase().contains(lower),
+        );
+        if (matched) {
+          seen.add(id);
+          matches.add(id);
+        }
+      }
+    }
+    return matches;
+  }
+
+  /// Sorts tracks cleanly while grouping tracks from the same anime together in appearance order.
+  static List<AnimeSongItem> _sortGroupedWithinAnime(List<AnimeSongItem> items) {
+    if (items.length <= 1) return items;
+    final Map<int, List<AnimeSongItem>> grouped = {};
+    final List<int> order = [];
+    for (final item in items) {
+      final key = item.anilistId ?? item.animeTitle.hashCode;
+      if (!grouped.containsKey(key)) {
+        order.add(key);
+      }
+      grouped.putIfAbsent(key, () => []).add(item);
+    }
+    final List<AnimeSongItem> sorted = [];
+    for (final key in order) {
+      final group = grouped[key]!..sort(compareSongsWithinAnime);
+      sorted.addAll(group);
+    }
+    return sorted;
+  }
+
+  static List<AnimeListMeta> _sortMetasForFetch(
+    List<AnimeListMeta> metas,
+    AnimeSongSort sort,
+  ) {
+    if (sort == AnimeSongSort.defaultOrder || sort == AnimeSongSort.songTitleAsc) {
+      return metas;
+    }
+    final copy = List<AnimeListMeta>.from(metas);
+    if (sort == AnimeSongSort.animeTitleAsc) {
+      copy.sort(
+        (a, b) => a.preferredTitle.toLowerCase().compareTo(b.preferredTitle.toLowerCase()),
+      );
+      return copy;
+    }
+    final descending = sort == AnimeSongSort.seasonYearDesc;
+    copy.sort((a, b) {
+      final cmp = compareSeasonYear(
+        a.season,
+        a.seasonYear,
+        b.season,
+        b.seasonYear,
+        descending: descending,
+      );
+      if (cmp != 0) return cmp;
+      return a.preferredTitle.toLowerCase().compareTo(b.preferredTitle.toLowerCase());
+    });
+    return copy;
+  }
+
   Future<MyListSongsPage> fetchMyListSongs({
     required List<Map<String, dynamic>> rawMediaLists,
     required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    AnimeSongSort sort = AnimeSongSort.defaultOrder,
     int limit = 30,
     List<int> priorityAnilistIds = const [],
   }) async {
-    final orderedMetas = extractOrderedAnimeMetas(rawMediaLists, titleLanguage);
-    if (orderedMetas.isEmpty) {
+    final allOrderedMetas = extractOrderedAnimeMetas(rawMediaLists, titleLanguage);
+    final scopedMetas = _sortMetasForFetch(
+      extractAnimeMetasForStatus(
+        rawMediaLists,
+        titleLanguage,
+        statusFilter,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      sort,
+    );
+    if (allOrderedMetas.isEmpty || scopedMetas.isEmpty) {
       return const MyListSongsPage(
         items: [],
         loadedAnimeCount: 0,
@@ -456,27 +814,38 @@ class AnimeSongsRepository {
     }
 
     final Map<int, AnimeListMeta> metaById = {
-      for (final m in orderedMetas) m.anilistId: m,
+      for (final m in scopedMetas) m.anilistId: m,
     };
 
     final Set<int> targetIds = {};
+    final List<int> orderedTargetIds = [];
     int baseCount = 0;
-    for (final m in orderedMetas) {
+    for (final m in scopedMetas) {
       if (baseCount >= limit) break;
-      if (targetIds.add(m.anilistId)) baseCount++;
+      if (targetIds.add(m.anilistId)) {
+        orderedTargetIds.add(m.anilistId);
+        baseCount++;
+      }
     }
     for (final id in priorityAnilistIds) {
-      if (metaById.containsKey(id)) {
-        targetIds.add(id);
+      if (metaById.containsKey(id) && targetIds.add(id)) {
+        orderedTargetIds.add(id);
       }
     }
 
-    await _ensureAniSongDbCachedForIds(targetIds.toList());
+    if (targetIds.isEmpty) {
+      return MyListSongsPage(
+        items: const [],
+        loadedAnimeCount: 0,
+        totalAnimeCount: scopedMetas.length,
+      );
+    }
+
+    await _ensureAniSongDbCachedForIds(orderedTargetIds);
 
     final List<AnimeSongItem> combined = [];
-    for (final meta in orderedMetas) {
-      if (!targetIds.contains(meta.anilistId)) continue;
-      final raw = _rawByAnilistId[meta.anilistId];
+    for (final id in orderedTargetIds) {
+      final raw = _rawByAnilistId[id];
       if (raw == null || raw.isEmpty) continue;
       final parsed = parseRawSongs(
         raw,
@@ -487,22 +856,207 @@ class AnimeSongsRepository {
       combined.addAll(parsed);
     }
 
+    final filtered = filterBySeasonAndYear(
+      combined,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+    final sorted = sortSongs(filtered, sort);
+
     return MyListSongsPage(
-      items: combined,
-      loadedAnimeCount: baseCount.clamp(0, orderedMetas.length),
-      totalAnimeCount: orderedMetas.length,
+      items: sorted,
+      loadedAnimeCount: baseCount.clamp(0, scopedMetas.length),
+      totalAnimeCount: scopedMetas.length,
     );
   }
 
-  Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
+  /// Searches across ALL songs in a user's anime list by anime title, song name, or artist.
+  Future<AnimeSongsSearchResult> searchMyListSongs({
+    required String query,
+    required List<Map<String, dynamic>> rawMediaLists,
     required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    List<int> priorityAnilistIds = const [],
   }) async {
-    final res = await _apiClient.postGraphQL(query: _trendingAnimeQuery);
-    final mediaList =
-        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-    if (mediaList.isEmpty) return const [];
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const AnimeSongsSearchResult(items: []);
+    }
 
-    final Map<int, AnimeListMeta> trendingMeta = {};
+    final scopedMetas = extractAnimeMetasForStatus(
+      rawMediaLists,
+      titleLanguage,
+      statusFilter,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+    if (scopedMetas.isEmpty) {
+      return const AnimeSongsSearchResult(items: []);
+    }
+
+    final Map<int, AnimeListMeta> scopedMetaById = {
+      for (final m in scopedMetas) m.anilistId: m,
+    };
+
+    // Path A: Anime titles matching query in user's scoped list
+    final titleMatchIds = _findMatchingAnimeIdsInRawList(
+      rawMediaLists,
+      trimmed,
+      scopedMetaById.keys.toSet(),
+    );
+    if (titleMatchIds.isNotEmpty) {
+      await _ensureAniSongDbCachedForIds(titleMatchIds);
+    }
+
+    final List<AnimeSongItem> merged = [];
+    final Set<String> seenTrackIds = {};
+    void addAllUnique(Iterable<AnimeSongItem> items) {
+      for (final item in items) {
+        if (seenTrackIds.add(item.trackId)) {
+          merged.add(item);
+        }
+      }
+    }
+
+    for (final id in titleMatchIds) {
+      final raw = _rawByAnilistId[id];
+      if (raw == null || raw.isEmpty) continue;
+      final parsed = parseRawSongs(
+        raw,
+        titleLanguage: titleLanguage,
+        metaByAnilistId: scopedMetaById,
+      );
+      parsed.sort(compareSongsWithinAnime);
+      addAllUnique(parsed);
+    }
+
+    // Path B: AniSongDB song title & artist search intersected with user's list IDs
+    bool rankedTimeFallback = false;
+    List<dynamic> rawSearchRows = const [];
+    try {
+      final res = await _dio.post(
+        'https://anisongdb.com/api/search_request',
+        data: {
+          'and_logic': false,
+          'ignore_duplicate': true,
+          'opening_filter': true,
+          'ending_filter': true,
+          'insert_filter': true,
+          'song_name_search_filter': {'search': trimmed, 'partial_match': true},
+          'artist_search_filter': {'search': trimmed, 'partial_match': true},
+        },
+      );
+      if (res.data is List) rawSearchRows = res.data as List;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 400 || code == 422 || code == 500 || code == 502 || code == 503) {
+        rankedTimeFallback = true;
+      } else if (titleMatchIds.isEmpty) {
+        // Fallback to cached songs if offline/transient error when cached items exist
+        final hasAnyCached = scopedMetaById.keys.any(_rawByAnilistId.containsKey);
+        if (!hasAnyCached) rethrow;
+      }
+    }
+
+    if (rawSearchRows.isNotEmpty) {
+      final intersectedRaw = [
+        for (final row in rawSearchRows)
+          if (row is Map &&
+              row['linked_ids'] is Map &&
+              scopedMetaById.containsKey(
+                ((row['linked_ids'] as Map)['anilist'] as num?)?.toInt(),
+              ))
+            row,
+      ];
+      final parsedSongs = _sortGroupedWithinAnime(
+        parseRawSongs(
+          intersectedRaw,
+          titleLanguage: titleLanguage,
+          metaByAnilistId: scopedMetaById,
+        ),
+      );
+      addAllUnique(parsedSongs);
+    }
+
+    // Path C: Scan already cached anime in scopedMetaById for song/artist matches (especially during ranked time)
+    for (final meta in scopedMetas) {
+      final raw = _rawByAnilistId[meta.anilistId];
+      if (raw == null || raw.isEmpty) continue;
+      final parsed = parseRawSongs(
+        raw,
+        titleLanguage: titleLanguage,
+        metaByAnilistId: scopedMetaById,
+      );
+      addAllUnique(parsed.where((s) => s.matchesQuery(trimmed)));
+    }
+
+    // Also include priorityAnilistIds at the end if they matched locally and aren't in merged yet
+    if (priorityAnilistIds.isNotEmpty) {
+      final missingPriority = [
+        for (final id in priorityAnilistIds)
+          if (scopedMetaById.containsKey(id) && !_rawByAnilistId.containsKey(id)) id,
+      ];
+      if (missingPriority.isNotEmpty) {
+        await _ensureAniSongDbCachedForIds(missingPriority);
+        for (final id in missingPriority) {
+          final raw = _rawByAnilistId[id];
+          if (raw == null || raw.isEmpty) continue;
+          final parsed = parseRawSongs(
+            raw,
+            titleLanguage: titleLanguage,
+            metaByAnilistId: scopedMetaById,
+          );
+          addAllUnique(parsed.where((s) => s.matchesQuery(trimmed)));
+        }
+      }
+    }
+
+    final filtered = filterBySeasonAndYear(
+      merged,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+
+    return AnimeSongsSearchResult(
+      items: filtered,
+      isRankedTimeFallback: rankedTimeFallback,
+    );
+  }
+
+  Future<({int id, String name, String? avatarUrl})?> lookupUserByName(
+    String username,
+  ) async {
+    final trimmed = username.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      final res = await _apiClient.postGraphQL(
+        query: _userLookupQuery,
+        variables: {'name': trimmed},
+      );
+      final user = res['User'] as Map<String, dynamic>?;
+      final id = (user?['id'] as num?)?.toInt();
+      final name = user?['name'] as String?;
+      if (id == null || name == null || name.isEmpty) return null;
+      final avatar = user?['avatar'] as Map<String, dynamic>?;
+      final avatarUrl =
+          (avatar?['large'] as String?) ?? (avatar?['medium'] as String?);
+      return (id: id, name: name, avatarUrl: avatarUrl);
+    } on ApiException catch (e) {
+      if (e.message.toLowerCase().contains('not found')) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<(List<int>, Map<int, AnimeListMeta>)> _collectMetasFromMediaList(
+    List<Map<String, dynamic>> mediaList,
+    String titleLanguage,
+    String listStatus,
+  ) async {
+    final Map<int, AnimeListMeta> metaMap = {};
     final List<int> ids = [];
     for (final m in mediaList) {
       final id = m['id'] as int?;
@@ -518,13 +1072,31 @@ class AnimeSongsRepository {
       if (coverUrl != null && coverUrl.isNotEmpty) {
         _coverCache[id] = coverUrl;
       }
-      trendingMeta[id] = AnimeListMeta(
+      final rawSeason = (m['season'] as String?)?.trim().toUpperCase();
+      final seasonYear = (m['seasonYear'] as num?)?.toInt() ??
+          ((m['startDate'] as Map?)?['year'] as num?)?.toInt();
+      metaMap[id] = AnimeListMeta(
         anilistId: id,
         preferredTitle: title,
         coverUrl: coverUrl,
-        listStatus: 'TRENDING',
+        listStatus: listStatus,
+        season: rawSeason?.isNotEmpty == true ? rawSeason : null,
+        seasonYear: seasonYear,
       );
     }
+    return (ids, metaMap);
+  }
+
+  Future<List<AnimeSongItem>> _fetchSongsFromMediaList(
+    List<Map<String, dynamic>> mediaList,
+    String titleLanguage,
+    String listStatus, {
+    int? maxPerAnime,
+  }) async {
+    if (mediaList.isEmpty) return const [];
+    final (ids, metaMap) =
+        await _collectMetasFromMediaList(mediaList, titleLanguage, listStatus);
+    if (ids.isEmpty) return const [];
 
     await _ensureAniSongDbCachedForIds(ids);
 
@@ -535,14 +1107,79 @@ class AnimeSongsRepository {
       final parsed = parseRawSongs(
         raw,
         titleLanguage: titleLanguage,
-        metaByAnilistId: trendingMeta,
+        metaByAnilistId: metaMap,
         coverFallback: _coverCache,
       );
       parsed.sort(compareSongsWithinAnime);
-      songs.addAll(parsed.take(4));
+      songs.addAll(maxPerAnime != null ? parsed.take(maxPerAnime) : parsed);
+    }
+    return songs;
+  }
+
+  Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
+    required String titleLanguage,
+  }) async {
+    final res = await _apiClient.postGraphQL(query: _trendingAnimeQuery);
+    final mediaList =
+        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    return _fetchSongsFromMediaList(
+      mediaList,
+      titleLanguage,
+      'TRENDING',
+      maxPerAnime: 4,
+    );
+  }
+
+  /// Fetches popular anime songs on Explore scoped by optional [season] and [year].
+  Future<List<AnimeSongItem>> fetchExploreSongsByFilter({
+    required String titleLanguage,
+    String? season,
+    int? year,
+  }) async {
+    final rawSeason = season?.trim().toUpperCase();
+    final normSeason = (rawSeason == null || rawSeason.isEmpty || rawSeason == 'ALL')
+        ? null
+        : (rawSeason == 'AUTUMN' ? 'FALL' : rawSeason);
+    if (normSeason == null && year == null) {
+      return fetchTrendingExploreSongs(titleLanguage: titleLanguage);
     }
 
+    final cacheKey =
+        '${titleLanguage.toUpperCase()}|${normSeason ?? "ALL"}|${year ?? "ALL"}';
+    final cached = _exploreFilterCache[cacheKey];
+    if (cached != null) return cached;
+
+    final variables = <String, dynamic>{
+      'season': ?normSeason,
+      'seasonYear': ?year,
+    };
+    final res = await _apiClient.postGraphQL(
+      query: _exploreBySeasonQuery,
+      variables: variables,
+    );
+    final mediaList =
+        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final songs = await _fetchSongsFromMediaList(
+      mediaList,
+      titleLanguage,
+      'SEASONAL',
+      maxPerAnime: 4,
+    );
+    _exploreFilterCache[cacheKey] = songs;
     return songs;
+  }
+
+  Future<List<AnimeSongItem>> _fallbackSearchViaAniList(
+    String trimmed,
+    String titleLanguage,
+  ) async {
+    final res = await _apiClient.postGraphQL(
+      query: _searchAnimeIdsQuery,
+      variables: {'search': trimmed},
+    );
+    final mediaList =
+        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    return _fetchSongsFromMediaList(mediaList, titleLanguage, 'SEARCH');
   }
 
   Future<AnimeSongsSearchResult> searchExploreSongs({
@@ -555,15 +1192,21 @@ class AnimeSongsRepository {
       return const AnimeSongsSearchResult(items: []);
     }
 
-    final bool wantOp =
-        category == AnimeSongCategory.all || category == AnimeSongCategory.opening;
-    final bool wantEd =
-        category == AnimeSongCategory.all || category == AnimeSongCategory.ending;
-    final bool wantIn =
-        category == AnimeSongCategory.all || category == AnimeSongCategory.insert;
+    final cacheKey = '${titleLanguage.toUpperCase()}::${trimmed.toLowerCase()}';
+    final cached = _exploreSearchCache[cacheKey];
+    if (cached != null) {
+      final filtered = category == AnimeSongCategory.all
+          ? cached.items
+          : cached.items.where((e) => e.category == category).toList();
+      return AnimeSongsSearchResult(
+        items: filtered,
+        isRankedTimeFallback: cached.isRankedTimeFallback,
+      );
+    }
 
     List<dynamic> rawList = const [];
     bool rankedTimeFallback = false;
+    DioException? primaryError;
 
     try {
       final res = await _dio.post(
@@ -571,9 +1214,9 @@ class AnimeSongsRepository {
         data: {
           'and_logic': false,
           'ignore_duplicate': true,
-          'opening_filter': wantOp,
-          'ending_filter': wantEd,
-          'insert_filter': wantIn,
+          'opening_filter': true,
+          'ending_filter': true,
+          'insert_filter': true,
           'anime_search_filter': {'search': trimmed, 'partial_match': true},
           'song_name_search_filter': {'search': trimmed, 'partial_match': true},
           'artist_search_filter': {'search': trimmed, 'partial_match': true},
@@ -581,6 +1224,7 @@ class AnimeSongsRepository {
       );
       if (res.data is List) rawList = res.data as List;
     } on DioException catch (e) {
+      primaryError = e;
       final statusCode = e.response?.statusCode;
       if (statusCode == 400 ||
           statusCode == 422 ||
@@ -589,50 +1233,80 @@ class AnimeSongsRepository {
           statusCode == 503) {
         // AMQ disables song/artist search during ranked time (returns 400/422/503); fall back to anime title search
         rankedTimeFallback = true;
-        final res = await _dio.post(
-          'https://anisongdb.com/api/search_request',
-          data: {
-            'and_logic': false,
-            'ignore_duplicate': true,
-            'opening_filter': wantOp,
-            'ending_filter': wantEd,
-            'insert_filter': wantIn,
-            'anime_search_filter': {'search': trimmed, 'partial_match': true},
-          },
-        );
-        if (res.data is List) rawList = res.data as List;
-      } else {
-        rethrow;
+        try {
+          final res = await _dio.post(
+            'https://anisongdb.com/api/search_request',
+            data: {
+              'and_logic': false,
+              'ignore_duplicate': true,
+              'opening_filter': true,
+              'ending_filter': true,
+              'insert_filter': true,
+              'anime_search_filter': {'search': trimmed, 'partial_match': true},
+            },
+          );
+          if (res.data is List) {
+            rawList = res.data as List;
+            primaryError = null;
+          }
+        } on DioException catch (fallbackErr) {
+          primaryError = fallbackErr;
+        }
       }
     }
 
-    var parsed = parseRawSongs(
-      rawList,
-      titleLanguage: titleLanguage,
-      coverFallback: _coverCache,
-      filterCategory: category,
+    var parsed = _sortGroupedWithinAnime(
+      parseRawSongs(
+        rawList,
+        titleLanguage: titleLanguage,
+        coverFallback: _coverCache,
+      ),
     );
 
-    final idsForCovers = parsed
-        .map((e) => e.anilistId)
-        .whereType<int>()
-        .toSet()
-        .toList();
-    if (idsForCovers.isNotEmpty) {
-      await _enrichCovers(idsForCovers);
-      parsed = [
-        for (final item in parsed)
-          if (item.coverUrl == null &&
-              item.anilistId != null &&
-              _coverCache[item.anilistId!] != null)
-            item.copyWith(coverUrl: _coverCache[item.anilistId!])
-          else
-            item,
-      ];
+    if (parsed.isEmpty) {
+      try {
+        final fallback = await _fallbackSearchViaAniList(trimmed, titleLanguage);
+        if (fallback.isNotEmpty) {
+          parsed = fallback;
+          primaryError = null;
+        } else if (primaryError != null) {
+          throw primaryError;
+        }
+      } catch (fallbackErr) {
+        if (primaryError != null) throw primaryError;
+        rethrow;
+      }
+    } else {
+      final idsForCovers = parsed
+          .map((e) => e.anilistId)
+          .whereType<int>()
+          .toSet()
+          .toList();
+      if (idsForCovers.isNotEmpty) {
+        await _enrichCovers(idsForCovers);
+        parsed = [
+          for (final item in parsed)
+            if (item.coverUrl == null &&
+                item.anilistId != null &&
+                _coverCache[item.anilistId!] != null)
+              item.copyWith(coverUrl: _coverCache[item.anilistId!])
+            else
+              item,
+        ];
+      }
     }
 
-    return AnimeSongsSearchResult(
+    final fullResult = AnimeSongsSearchResult(
       items: parsed,
+      isRankedTimeFallback: rankedTimeFallback,
+    );
+    _exploreSearchCache[cacheKey] = fullResult;
+
+    final filtered = category == AnimeSongCategory.all
+        ? parsed
+        : parsed.where((e) => e.category == category).toList();
+    return AnimeSongsSearchResult(
+      items: filtered,
       isRankedTimeFallback: rankedTimeFallback,
     );
   }

@@ -16,6 +16,7 @@ import '../../../shared/badges/status_chip.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
+import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_editor/presentation/media_editor_bottom_sheet.dart';
@@ -893,56 +894,72 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           const SizedBox(height: 18),
         ],
 
-        // External Links
-        if (externalLinks.isNotEmpty) ...[
-          Text(
-            'External Links',
-            style: TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: context.appTextPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: externalLinks.map((link) {
-              final site = link['site'] as String? ?? 'Link';
-              final url = link['url'] as String? ?? '';
-              return InkWell(
-                onTap: url.isNotEmpty ? () => _launchExternalUrl(url) : null,
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: context.appCard,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: context.appBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.open_in_new_rounded, size: 13, color: context.appAccent),
-                      const SizedBox(width: 6),
-                      Text(
-                        site,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: context.appTextPrimary,
-                        ),
-                      ),
-                    ],
+        // External Links (with branded logos + AniList & MAL entries)
+        Builder(
+          builder: (context) {
+            final mediaTypeLower = (media['type'] as String? ?? 'ANIME').toLowerCase();
+            final siteUrl = media['siteUrl'] as String? ??
+                'https://anilist.co/$mediaTypeLower/${widget.mediaId}';
+            final idMal = (media['idMal'] as num?)?.toInt();
+            final hasAniList = externalLinks.any(
+              (l) => (l['site'] as String? ?? '').toLowerCase() == 'anilist',
+            );
+            final hasMal = externalLinks.any(
+              (l) => (l['site'] as String? ?? '').toLowerCase() == 'myanimelist',
+            );
+            final List<Map<String, dynamic>> displayExternalLinks = [
+              if (!hasAniList && siteUrl.isNotEmpty)
+                {
+                  'site': 'AniList',
+                  'url': siteUrl,
+                  'color': '#02A9FF',
+                  'type': 'INFO',
+                },
+              if (!hasMal && idMal != null)
+                {
+                  'site': 'MyAnimeList',
+                  'url': 'https://myanimelist.net/$mediaTypeLower/$idMal',
+                  'color': '#2E51A2',
+                  'type': 'INFO',
+                },
+              ...externalLinks,
+            ];
+            if (displayExternalLinks.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'External Links',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: context.appTextPrimary,
                   ),
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-        ],
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: displayExternalLinks.map((link) {
+                    final site = link['site'] as String? ?? 'Link';
+                    final url = link['url'] as String? ?? '';
+                    return ExternalLinkChip(
+                      site: site,
+                      url: url,
+                      iconUrl: link['icon'] as String?,
+                      colorHex: link['color'] as String?,
+                      type: link['type'] as String?,
+                      language: link['language'] as String?,
+                      onTap: url.isNotEmpty ? () => _launchExternalUrl(url) : null,
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 18),
+              ],
+            );
+          },
+        ),
 
         // Recommendations Carousel
         if (recNodes.isNotEmpty) ...[

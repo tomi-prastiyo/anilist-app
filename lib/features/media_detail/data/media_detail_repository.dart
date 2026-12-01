@@ -27,6 +27,7 @@ class MediaDetailRepository {
       Media(id: $id) {
         id
         idMal
+        siteUrl
         title {
           romaji
           english
@@ -99,6 +100,8 @@ class MediaDetailRepository {
           site
           icon
           color
+          type
+          language
         }
         relations {
           edges {

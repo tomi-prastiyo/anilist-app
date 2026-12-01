@@ -27,6 +27,8 @@ import 'package:anilist_app/features/activity/presentation/activity_screen.dart'
 import 'package:anilist_app/features/activity/presentation/widgets/activity_card.dart';
 import 'package:anilist_app/features/anime_songs/data/anime_songs_repository.dart';
 import 'package:anilist_app/features/anime_songs/presentation/anime_songs_screen.dart';
+import 'package:anilist_app/features/profile/data/profile_repository.dart';
+import 'package:anilist_app/shared/widgets/external_link_chip.dart';
 import 'package:anilist_app/features/auth/data/auth_repository.dart';
 import 'package:anilist_app/features/auth/domain/models/user_model.dart';
 import 'package:anilist_app/features/auth/presentation/auth_controller.dart';
@@ -45,13 +47,16 @@ import 'package:anilist_app/features/media_list/data/media_list_repository.dart'
 import 'package:anilist_app/features/media_list/presentation/media_list_controller.dart';
 import 'package:anilist_app/features/media_list/presentation/media_list_screen.dart';
 import 'package:anilist_app/features/navigation/presentation/main_shell_screen.dart';
+import 'package:anilist_app/features/notifications/data/local_notification_service.dart';
 import 'package:anilist_app/features/notifications/data/notifications_repository.dart';
 import 'package:anilist_app/features/notifications/presentation/notification_read_controller.dart';
+import 'package:anilist_app/features/notifications/presentation/notification_settings_provider.dart';
 import 'package:anilist_app/features/profile/presentation/profile_screen.dart';
 import 'package:anilist_app/features/profile/presentation/widgets/profile_favorites_tab.dart';
 import 'package:anilist_app/features/search/data/search_repository.dart';
 import 'package:anilist_app/features/search/presentation/search_screen.dart';
 import 'package:anilist_app/features/search/presentation/widgets/search_filter_bottom_sheet.dart';
+import 'package:anilist_app/features/settings/presentation/settings_screen.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_models.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_repository.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_soundtrack_service.dart';
@@ -3198,6 +3203,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.textContaining('Mimori'), findsWidgets);
+
+      // Switching back from Bento to Story must reset slide progress & indicator back to 1 / 9
+      await tester.tap(find.text('Story'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('PERSONAL ANILIST WRAPPED'), findsOneWidget);
     });
 
     testWidgets(
@@ -4519,28 +4531,78 @@ class _StaticAuthController extends AuthController {
 
 class _FakeAnimeSongsRepository extends AnimeSongsRepository {
   final List<AnimeSongItem> myListSongs;
+  final List<AnimeSongItem> myListSearchExtraSongs;
   final List<AnimeSongItem> trendingSongs;
+  final List<AnimeSongItem> seasonalExploreSongs;
   final AnimeSongsSearchResult searchResult;
+  final ({int id, String name, String? avatarUrl})? lookupResult;
   String? lastExploreQuery;
+  String? lastMyListQuery;
+  int exploreSearchCalls = 0;
+  int myListSearchCalls = 0;
+  int exploreFilterCalls = 0;
+  final List<String> statusFiltersSeen = [];
+  final List<AnimeSongSort> sortsSeen = [];
+  final List<String?> seasonsSeen = [];
+  final List<int?> yearsSeen = [];
 
   _FakeAnimeSongsRepository({
     required this.myListSongs,
+    this.myListSearchExtraSongs = const [],
     required this.trendingSongs,
+    this.seasonalExploreSongs = const [],
     required this.searchResult,
+    this.lookupResult,
   }) : super(ApiClient(SecureStorageService()));
 
   @override
   Future<MyListSongsPage> fetchMyListSongs({
     required List<Map<String, dynamic>> rawMediaLists,
     required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    AnimeSongSort sort = AnimeSongSort.defaultOrder,
     int limit = 30,
     List<int> priorityAnilistIds = const [],
   }) async {
+    statusFiltersSeen.add(statusFilter);
+    sortsSeen.add(sort);
+    seasonsSeen.add(seasonFilter);
+    yearsSeen.add(yearFilter);
+    final filtered = AnimeSongsRepository.filterBySeasonAndYear(
+      myListSongs,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+    final sorted = AnimeSongsRepository.sortSongs(filtered, sort);
     return MyListSongsPage(
-      items: myListSongs,
-      loadedAnimeCount: myListSongs.map((e) => e.anilistId).whereType<int>().toSet().length,
+      items: sorted,
+      loadedAnimeCount: sorted.map((e) => e.anilistId).whereType<int>().toSet().length,
       totalAnimeCount: myListSongs.map((e) => e.anilistId).whereType<int>().toSet().length,
     );
+  }
+
+  @override
+  Future<AnimeSongsSearchResult> searchMyListSongs({
+    required String query,
+    required List<Map<String, dynamic>> rawMediaLists,
+    required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    List<int> priorityAnilistIds = const [],
+  }) async {
+    myListSearchCalls++;
+    lastMyListQuery = query;
+    final pool = [...myListSongs, ...myListSearchExtraSongs];
+    final matched = pool.where((e) => e.matchesQuery(query)).toList();
+    final filtered = AnimeSongsRepository.filterBySeasonAndYear(
+      matched,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+    return AnimeSongsSearchResult(items: filtered);
   }
 
   @override
@@ -4551,11 +4613,35 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
   }
 
   @override
+  Future<List<AnimeSongItem>> fetchExploreSongsByFilter({
+    required String titleLanguage,
+    String? season,
+    int? year,
+  }) async {
+    exploreFilterCalls++;
+    seasonsSeen.add(season);
+    yearsSeen.add(year);
+    if (seasonalExploreSongs.isNotEmpty) {
+      return AnimeSongsRepository.filterBySeasonAndYear(
+        seasonalExploreSongs,
+        seasonFilter: season,
+        yearFilter: year,
+      );
+    }
+    return AnimeSongsRepository.filterBySeasonAndYear(
+      trendingSongs,
+      seasonFilter: season,
+      yearFilter: year,
+    );
+  }
+
+  @override
   Future<AnimeSongsSearchResult> searchExploreSongs({
     required String query,
     required String titleLanguage,
     AnimeSongCategory category = AnimeSongCategory.all,
   }) async {
+    exploreSearchCalls++;
     lastExploreQuery = query;
     final filtered = category == AnimeSongCategory.all
         ? searchResult.items
@@ -4564,6 +4650,68 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
       items: filtered,
       isRankedTimeFallback: searchResult.isRankedTimeFallback,
     );
+  }
+
+  @override
+  Future<({int id, String name, String? avatarUrl})?> lookupUserByName(
+    String username,
+  ) async {
+    return lookupResult;
+  }
+}
+
+class _FakeProfileMediaTestRepository extends ProfileRepository {
+  _FakeProfileMediaTestRepository() : super(ApiClient(SecureStorageService()));
+
+  @override
+  Future<Map<String, dynamic>> fetchUserProfile({
+    int? userId,
+    String? userName,
+  }) async {
+    return {
+      'id': userId ?? 123,
+      'name': userName ?? 'Hero',
+      'about': 'Yuusha-bu',
+      'aboutHtml': '<p>Yuusha-bu</p>',
+      'isFollowing': false,
+      'isFollower': false,
+      'avatar': {'large': null, 'medium': null},
+      'bannerImage': null,
+      'statistics': {
+        'anime': {
+          'count': 5,
+          'meanScore': 80,
+          'standardDeviation': 5,
+          'minutesWatched': 1200,
+          'episodesWatched': 50,
+          'statuses': const [],
+          'scores': const [],
+          'formats': const [],
+          'genres': const [],
+        },
+        'manga': {
+          'count': 2,
+          'meanScore': 82,
+          'chaptersRead': 20,
+          'volumesRead': 2,
+          'statuses': const [],
+          'scores': const [],
+          'genres': const [],
+        },
+      },
+      'favourites': {
+        'anime': {'pageInfo': {'hasNextPage': false}, 'nodes': const []},
+        'manga': {'pageInfo': {'hasNextPage': false}, 'nodes': const []},
+        'characters': {'pageInfo': {'hasNextPage': false}, 'nodes': const []},
+        'staff': {'pageInfo': {'hasNextPage': false}, 'nodes': const []},
+        'studios': {'nodes': const []},
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, int>> fetchFollowCounts({required int userId}) async {
+    return {'following': 12, 'followers': 34};
   }
 }
 
@@ -4858,6 +5006,720 @@ void _registerAnimeSongsTests() {
       expect(find.text('Open Video Link'), findsOneWidget);
       expect(find.text('Open Anime Detail'), findsOneWidget);
       expect(find.text('Copy Track Info'), findsOneWidget);
+
+      // Dismiss popup menu, verify OP filter in Explore filters locally (no duplicate API call)
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      final callsBeforeChip = fakeSongsRepo.exploreSearchCalls;
+      await tester.tap(find.text('OP'));
+      await tester.pump();
+      expect(fakeSongsRepo.exploreSearchCalls, callsBeforeChip);
+      expect(find.text('Guren no Yumiya'), findsOneWidget);
+
+      // Switch back to My List and tap Completed status chip -> passes statusFilter COMPLETED
+      await tester.tap(find.text('My List'));
+      await tester.pump();
+      await tester.tap(find.text('All'));
+      await tester.pump();
+      await tester.drag(
+        find.byType(ListView).first,
+        const Offset(-280, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.ensureVisible(find.text('Completed'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Completed'));
+      await tester.pump();
+      expect(fakeSongsRepo.statusFiltersSeen, contains('COMPLETED'));
+    });
+
+    test('extractAnimeMetasForStatus isolates COMPLETED entries beyond initial CURRENT page', () {
+      final repo = AnimeSongsRepository(ApiClient(SecureStorageService()));
+      final rawLists = [
+        {
+          'status': 'CURRENT',
+          'entries': [
+            for (int i = 1; i <= 40; i++)
+              {
+                'status': 'CURRENT',
+                'media': {
+                  'id': i,
+                  'title': {'romaji': 'Watching $i'},
+                },
+              },
+          ],
+        },
+        {
+          'status': 'COMPLETED',
+          'entries': [
+            {
+              'status': 'COMPLETED',
+              'media': {
+                'id': 999,
+                'title': {'romaji': 'Completed Gem'},
+              },
+            },
+          ],
+        },
+      ];
+
+      final completed = repo.extractAnimeMetasForStatus(rawLists, 'ROMAJI', 'COMPLETED');
+      expect(completed.length, 1);
+      expect(completed.first.anilistId, 999);
+      expect(completed.first.preferredTitle, 'Completed Gem');
+    });
+
+    testWidgets('ExternalLinkChip displays branded glyphs & language tags cleanly without overflow', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2412);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.yuyuyuTheme(),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  ExternalLinkChip(
+                    site: 'AniList',
+                    url: 'https://anilist.co/anime/154587',
+                    colorHex: '#02A9FF',
+                    type: 'INFO',
+                  ),
+                  ExternalLinkChip(
+                    site: 'MyAnimeList',
+                    url: 'https://myanimelist.net/anime/52991',
+                    colorHex: '#2E51A2',
+                    type: 'INFO',
+                  ),
+                  ExternalLinkChip(
+                    site: 'Official Site',
+                    url: 'https://frieren-anime.jp/',
+                    type: 'INFO',
+                    language: 'Japanese',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      expect(find.text('AL'), findsOneWidget);
+      expect(find.text('MAL'), findsOneWidget);
+      expect(find.text('AniList'), findsOneWidget);
+      expect(find.text('MyAnimeList'), findsOneWidget);
+      expect(find.text('Official Site'), findsOneWidget);
+      expect(find.text('JP'), findsOneWidget);
+      expect(find.byIcon(Icons.language_rounded), findsOneWidget);
+    });
+
+    testWidgets('ProfileScreen exposes Edit Avatar & Edit Banner only on own authenticated profile', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeProfileRepo = _FakeProfileMediaTestRepository();
+      final fakeMediaRepo = _FakeShelfAnimeRepository();
+      final animeController = MediaListController(fakeMediaRepo, 123, 'ANIME');
+      final mangaController = MediaListController(fakeMediaRepo, 123, 'MANGA');
+
+      tester.view.physicalSize = const Size(1440, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Own authenticated profile
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            profileRepositoryProvider.overrideWithValue(fakeProfileRepo),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            mangaListControllerProvider.overrideWith((ref) => mangaController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const ProfileScreen(),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Edit Banner'), findsOneWidget);
+      expect(find.bySemanticsLabel('Edit Avatar'), findsOneWidget);
+
+      // Foreign user profile must NOT expose Edit Banner / Edit Avatar
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            profileRepositoryProvider.overrideWithValue(fakeProfileRepo),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            mangaListControllerProvider.overrideWith((ref) => mangaController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const ProfileScreen(userId: 999, userName: 'FriendUser'),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Edit Banner'), findsNothing);
+      expect(find.bySemanticsLabel('Edit Avatar'), findsNothing);
+      expect(find.text("FriendUser's Anime Songs"), findsOneWidget);
+    });
+
+    test('parseAnimeVintage, filterBySeasonAndYear, sortSongs, and seasonal extractAnimeMetasForStatus', () {
+      expect(AnimeSongsRepository.parseAnimeVintage('Fall 2023'), ('FALL', 2023));
+      expect(AnimeSongsRepository.parseAnimeVintage('Autumn 2022'), ('FALL', 2022));
+      expect(AnimeSongsRepository.parseAnimeVintage('Winter 2021'), ('WINTER', 2021));
+      expect(AnimeSongsRepository.parseAnimeVintage(null), (null, null));
+
+      const s1 = AnimeSongItem(
+        trackId: 't1',
+        anilistId: 1,
+        animeTitle: 'Bocchi the Rock!',
+        animeJpName: 'Bocchi the Rock!',
+        animeEnName: 'Bocchi the Rock!',
+        season: 'FALL',
+        seasonYear: 2022,
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Seishun Complex',
+        artist: 'Kessoku Band',
+        audioUrls: ['https://example.com/1.mp3'],
+        videoUrls: [],
+      );
+      const s2 = AnimeSongItem(
+        trackId: 't2',
+        anilistId: 2,
+        animeTitle: 'Frieren',
+        animeJpName: 'Sousou no Frieren',
+        animeEnName: 'Frieren',
+        season: 'FALL',
+        seasonYear: 2023,
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Yuusha',
+        artist: 'YOASOBI',
+        audioUrls: ['https://example.com/2.mp3'],
+        videoUrls: [],
+      );
+      const sNoYear = AnimeSongItem(
+        trackId: 't3',
+        anilistId: 3,
+        animeTitle: 'Unknown Era OVA',
+        animeJpName: 'Unknown Era OVA',
+        animeEnName: 'Unknown Era OVA',
+        season: null,
+        seasonYear: null,
+        songType: 'Ending 1',
+        shortBadge: 'ED 1',
+        category: AnimeSongCategory.ending,
+        songName: 'Mystery Track',
+        artist: 'Unknown',
+        audioUrls: ['https://example.com/3.mp3'],
+        videoUrls: [],
+      );
+
+      final fall2023 = AnimeSongsRepository.filterBySeasonAndYear(
+        [s1, s2, sNoYear],
+        seasonFilter: 'FALL',
+        yearFilter: 2023,
+      );
+      expect(fall2023.map((e) => e.trackId).toList(), ['t2']);
+
+      final desc = AnimeSongsRepository.sortSongs(
+        [s1, sNoYear, s2],
+        AnimeSongSort.seasonYearDesc,
+      );
+      expect(desc.map((e) => e.trackId).toList(), ['t2', 't1', 't3']);
+
+      final asc = AnimeSongsRepository.sortSongs(
+        [s2, sNoYear, s1],
+        AnimeSongSort.seasonYearAsc,
+      );
+      expect(asc.map((e) => e.trackId).toList(), ['t1', 't2', 't3']);
+
+      final repo = AnimeSongsRepository(ApiClient(SecureStorageService()));
+      final rawLists = [
+        {
+          'status': 'CURRENT',
+          'entries': [
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 10,
+                'title': {'romaji': 'Spring Show'},
+                'season': 'SPRING',
+                'seasonYear': 2024,
+              },
+            },
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 11,
+                'title': {'romaji': 'Fall Show'},
+                'season': 'FALL',
+                'seasonYear': 2023,
+              },
+            },
+          ],
+        },
+      ];
+      final scoped = repo.extractAnimeMetasForStatus(
+        rawLists,
+        'ROMAJI',
+        'ALL',
+        seasonFilter: 'FALL',
+        yearFilter: 2023,
+      );
+      expect(scoped.length, 1);
+      expect(scoped.first.anilistId, 11);
+    });
+
+    testWidgets('AnimeSongsScreen supports My List artist search, Filter & Sort sheet, and another account list', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      const myTrack = AnimeSongItem(
+        trackId: 'my1',
+        anilistId: 101,
+        animeTitle: 'Yuuki Yuuna',
+        animeJpName: 'Yuuki Yuuna',
+        animeEnName: 'Yuki Yuna',
+        season: 'FALL',
+        seasonYear: 2014,
+        listStatus: 'CURRENT',
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Hoshi to Hana',
+        artist: 'Sanshuu Chuugaku Yuusha-bu',
+        audioUrls: ['https://example.com/hoshi.mp3'],
+        videoUrls: [],
+      );
+      const hiddenArtistTrack = AnimeSongItem(
+        trackId: 'my2',
+        anilistId: 202,
+        animeTitle: 'Oshi no Ko',
+        animeJpName: 'Oshi no Ko',
+        animeEnName: 'Oshi no Ko',
+        season: 'SPRING',
+        seasonYear: 2023,
+        listStatus: 'COMPLETED',
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Idol',
+        artist: 'YOASOBI',
+        audioUrls: ['https://example.com/idol.mp3'],
+        videoUrls: [],
+      );
+
+      final fakeSongsRepo = _FakeAnimeSongsRepository(
+        myListSongs: const [myTrack],
+        myListSearchExtraSongs: const [hiddenArtistTrack],
+        trendingSongs: const [],
+        seasonalExploreSongs: const [myTrack, hiddenArtistTrack],
+        searchResult: const AnimeSongsSearchResult(items: []),
+        lookupResult: const (id: 999, name: 'FriendUser', avatarUrl: null),
+      );
+      final fakeMediaRepo = _FakeShelfAnimeRepository();
+      final animeController = MediaListController(fakeMediaRepo, 123, 'ANIME');
+
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            animeSongsRepositoryProvider.overrideWithValue(fakeSongsRepo),
+            mediaListRepositoryProvider.overrideWithValue(fakeMediaRepo),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const AnimeSongsScreen(initialTab: 0),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+
+      // Search by artist on My List -> finds hidden track beyond loaded 30-entry slice
+      await tester.enterText(find.byType(TextField), 'YOASOBI');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(fakeSongsRepo.lastMyListQuery, 'YOASOBI');
+      expect(find.text('Idol'), findsOneWidget);
+
+      // Clear search & open Filter & Sort sheet
+      await tester.tap(find.byIcon(Icons.close_rounded).first);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Filter & Sort'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Season & Year (Newest)'));
+      await tester.pump();
+      await tester.tap(find.text('Fall'));
+      await tester.pump();
+      await tester.tap(find.text('Apply Filter & Sort'));
+      await tester.pumpAndSettle();
+
+      expect(fakeSongsRepo.sortsSeen, contains(AnimeSongSort.seasonYearDesc));
+      expect(fakeSongsRepo.seasonsSeen, contains('FALL'));
+      expect(find.text('Sort: Newest'), findsOneWidget);
+      expect(find.text('Fall'), findsOneWidget);
+
+      // Switching to Explore while Fall filter is active triggers seasonal Explore query
+      await tester.tap(find.text('Explore'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(fakeSongsRepo.exploreFilterCalls, greaterThan(0));
+      expect(find.text('Popular Fall Songs'), findsOneWidget);
+      await tester.tap(find.text('My List'));
+      await tester.pump();
+
+      // Switch to another user's account via lookup dialog
+      await tester.tap(find.byTooltip('Browse another account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'FriendUser');
+      await tester.tap(find.text('View Songs'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("FriendUser's Songs"), findsOneWidget);
+      expect(find.text("Viewing FriendUser's Anime List"), findsOneWidget);
+      expect(find.text('Back to My List'), findsOneWidget);
+    });
+  });
+
+  _registerNotificationSettingsTests();
+}
+
+class _FakeLocalNotificationService extends LocalNotificationService {
+  bool grantPermission = true;
+  int requestPermissionCalls = 0;
+  int syncConfigCalls = 0;
+  int cancelAllCalls = 0;
+  int scheduleCalls = 0;
+  int testNotifCalls = 0;
+  Map<String, dynamic>? lastSyncConfig;
+  List<AiringReminderItem> lastScheduled = const [];
+
+  @override
+  Future<bool> hasPermission() async => grantPermission;
+
+  @override
+  Future<bool> requestPermission() async {
+    requestPermissionCalls++;
+    return grantPermission;
+  }
+
+  @override
+  Future<bool> showTestNotification({
+    String title = 'Mankai Notifications Active',
+    String body = 'Episode reminders and AniList background alerts are enabled.',
+  }) async {
+    testNotifCalls++;
+    return grantPermission;
+  }
+
+  @override
+  Future<void> syncConfig({
+    required bool enabled,
+    required bool airingEnabled,
+    required bool inboxEnabled,
+    required int intervalMinutes,
+    required String? accessToken,
+    required bool allowReplies,
+    required bool allowSocial,
+    required bool allowAiring,
+    required String titleLanguage,
+    required int baselineLatestId,
+  }) async {
+    syncConfigCalls++;
+    lastSyncConfig = {
+      'enabled': enabled,
+      'airingEnabled': airingEnabled,
+      'inboxEnabled': inboxEnabled,
+      'intervalMinutes': intervalMinutes,
+      'accessToken': accessToken,
+      'allowReplies': allowReplies,
+      'allowSocial': allowSocial,
+      'allowAiring': allowAiring,
+      'titleLanguage': titleLanguage,
+      'baselineLatestId': baselineLatestId,
+    };
+  }
+
+  @override
+  Future<void> scheduleAiringReminders(List<AiringReminderItem> items) async {
+    scheduleCalls++;
+    lastScheduled = items;
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    cancelAllCalls++;
+  }
+}
+
+void _registerNotificationSettingsTests() {
+  group('Local Notifications & Settings Tests', () {
+    test('extractUpcomingAiringReminders scopes to CURRENT/REPEATING, applies leadMinutes, dedups, and sorts', () {
+      final now = DateTime.fromMillisecondsSinceEpoch(1_700_000_000_000);
+      final nowSec = now.millisecondsSinceEpoch ~/ 1000;
+
+      final rawLists = [
+        {
+          'status': 'CURRENT',
+          'entries': [
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 10,
+                'title': {'romaji': 'Later Show'},
+                'nextAiringEpisode': {
+                  'episode': 5,
+                  'airingAt': nowSec + 7200,
+                },
+              },
+            },
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 20,
+                'title': {'romaji': 'Sooner Show'},
+                'nextAiringEpisode': {
+                  'episode': 2,
+                  'airingAt': nowSec + 3600,
+                },
+              },
+            },
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 20,
+                'title': {'romaji': 'Sooner Show'},
+                'nextAiringEpisode': {
+                  'episode': 2,
+                  'airingAt': nowSec + 3600,
+                },
+              },
+            },
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 30,
+                'title': {'romaji': 'Already Triggered By Lead'},
+                'nextAiringEpisode': {
+                  'episode': 4,
+                  'airingAt': nowSec + 600, // 10 min away < 15 min lead
+                },
+              },
+            },
+            {
+              'status': 'CURRENT',
+              'media': {
+                'id': 40,
+                'title': {'romaji': 'Too Far Show'},
+                'nextAiringEpisode': {
+                  'episode': 8,
+                  'airingAt': nowSec + 8 * 86400, // > 7 days
+                },
+              },
+            },
+          ],
+        },
+        {
+          'status': 'REPEATING',
+          'entries': [
+            {
+              'status': 'REPEATING',
+              'media': {
+                'id': 50,
+                'title': {'romaji': 'Rewatch Show'},
+                'nextAiringEpisode': {
+                  'episode': 11,
+                  'timeUntilAiring': 5400,
+                },
+              },
+            },
+          ],
+        },
+        {
+          'status': 'PLANNING',
+          'entries': [
+            {
+              'status': 'PLANNING',
+              'media': {
+                'id': 60,
+                'title': {'romaji': 'Planning Ignored'},
+                'nextAiringEpisode': {
+                  'episode': 1,
+                  'airingAt': nowSec + 2400,
+                },
+              },
+            },
+          ],
+        },
+      ];
+
+      final extracted = LocalNotificationService.extractUpcomingAiringReminders(
+        rawMediaLists: rawLists,
+        titleLanguage: 'ROMAJI',
+        leadMinutes: 15,
+        now: now,
+      );
+
+      expect(extracted.map((e) => e.mediaId).toList(), [20, 50, 10]);
+      expect(extracted.first.triggerAtEpochMs, (nowSec + 3600 - 15 * 60) * 1000);
+      expect(extracted.first.leadMinutes, 15);
+    });
+
+    test('NotificationSettingsNotifier defaults OFF, honors denied permission, and cancels on disable', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = LocalStorageService(prefs);
+      final fakeService = _FakeLocalNotificationService();
+      final secureStorage = SecureStorageService();
+
+      final notifier = NotificationSettingsNotifier(
+        storage: storage,
+        secureStorage: secureStorage,
+        service: fakeService,
+        isAuthenticated: false,
+        titleLanguage: 'ROMAJI',
+      );
+
+      expect(notifier.state.enabled, isFalse);
+
+      // Permission denied keeps master toggle OFF
+      fakeService.grantPermission = false;
+      final deniedRes = await notifier.setMasterEnabled(true);
+      expect(deniedRes, NotificationToggleResult.permissionDenied);
+      expect(notifier.state.enabled, isFalse);
+      expect(storage.getBool(LocalStorageService.keyNotificationsEnabled), isFalse);
+
+      // Permission granted enables & syncs
+      fakeService.grantPermission = true;
+      final okRes = await notifier.setMasterEnabled(true);
+      expect(okRes, NotificationToggleResult.enabled);
+      expect(notifier.state.enabled, isTrue);
+      expect(fakeService.syncConfigCalls, 1);
+
+      // Disabling cancels all native alarms & WorkManager jobs
+      final offRes = await notifier.setMasterEnabled(false);
+      expect(offRes, NotificationToggleResult.disabled);
+      expect(notifier.state.enabled, isFalse);
+      expect(fakeService.cancelAllCalls, 1);
+    });
+
+    testWidgets('SettingsScreen collapses notifications by default and reveals/toggles cleanly on 360dp', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeNotif = _FakeLocalNotificationService();
+      final fakeMediaRepo = _FakeShelfAnimeRepository();
+      final animeController = MediaListController(fakeMediaRepo, 123, 'ANIME');
+
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            localNotificationServiceProvider.overrideWithValue(fakeNotif),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        find.text('NOTIFICATIONS'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Master switch defaults OFF and sub-options stay hidden
+      expect(find.text('Enable Notifications'), findsOneWidget);
+      expect(find.text('Episode Airing Reminders'), findsNothing);
+      expect(find.text('AniList Inbox Alerts'), findsNothing);
+      expect(find.text('Send Test'), findsNothing);
+
+      // Toggle Master Switch ON -> sub-options and Send Test appear without overflow
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('notifications_master_switch')),
+      );
+      await tester.tap(find.byKey(const ValueKey('notifications_master_switch')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(fakeNotif.requestPermissionCalls, 1);
+      expect(find.text('Episode Airing Reminders'), findsOneWidget);
+      expect(find.text('AniList Inbox Alerts'), findsOneWidget);
+      expect(find.text('Send Test'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Send Test'));
+      await tester.tap(find.text('Send Test'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(fakeNotif.testNotifCalls, 1);
+
+      // Toggle Master Switch OFF -> cancels all and collapses sub-options
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('notifications_master_switch')),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('notifications_master_switch')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(fakeNotif.cancelAllCalls, 1);
+      expect(find.text('Episode Airing Reminders'), findsNothing);
+      expect(find.text('Send Test'), findsNothing);
     });
   });
 }

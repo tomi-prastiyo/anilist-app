@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,11 +12,13 @@ import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../activity/presentation/activity_screen.dart';
+import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/presentation/media_list_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../wrapped/presentation/wrapped_screen.dart';
 import '../data/profile_repository.dart';
+import 'anilist_profile_media_webview_screen.dart';
 import 'user_follows_screen.dart';
 import 'widgets/profile_favorites_tab.dart';
 import 'widgets/profile_stats_tab.dart';
@@ -176,6 +179,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _openEditAvatarAndBanner() async {
+    final prevAvatar = _userProfile?['avatar']?['large'] as String?;
+    final prevBanner = _userProfile?['bannerImage'] as String?;
+
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => const AniListProfileMediaWebViewScreen(),
+      ),
+    );
+    if (!mounted) return;
+
+    if (prevAvatar != null && prevAvatar.isNotEmpty) {
+      await CachedNetworkImage.evictFromCache(prevAvatar);
+    }
+    if (prevBanner != null && prevBanner.isNotEmpty) {
+      await CachedNetworkImage.evictFromCache(prevBanner);
+    }
+
+    await ref.read(authControllerProvider.notifier).refreshViewer();
+    await _loadProfile(silent: false);
   }
 
   @override
@@ -409,6 +434,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     ),
                   ),
 
+                  // Edit Banner CTA (own authenticated profile)
+                  if (isOwn && isAuthenticated)
+                    Positioned(
+                      top: MediaQuery.paddingOf(context).top + 10,
+                      left: 14,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _openEditAvatarAndBanner,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.52),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.photo_camera_outlined,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Edit Banner',
+                                  style: TextStyle(
+                                    fontFamily: 'Overpass',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
                   // User Info Area (Overlapping Banner)
                   Positioned(
                     bottom: 10,
@@ -417,42 +486,88 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        // Circular Pop-out Avatar
-                        Container(
-                          width: 86,
-                          height: 86,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: context.isYuYuYu
-                                  ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.85)
-                                  : context.appSurface,
-                              width: context.isYuYuYu ? 3.0 : 3.5,
-                            ),
-                            color: context.appSurface,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.6),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4),
-                              ),
-                              if (context.isYuYuYu)
-                                BoxShadow(
-                                  color: context.appAccent.withValues(alpha: 0.35),
-                                  blurRadius: 14,
-                                )
-                              else
-                                BoxShadow(
-                                  color: accentColor.withValues(alpha: 0.35),
-                                  blurRadius: 10,
+                        // Circular Pop-out Avatar (+ Edit Avatar badge on own profile)
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 86,
+                              height: 86,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: context.isYuYuYu
+                                      ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.85)
+                                      : context.appSurface,
+                                  width: context.isYuYuYu ? 3.0 : 3.5,
                                 ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: userAvatar != null
-                                ? AppNetworkImage(imageUrl: userAvatar, fit: BoxFit.cover)
-                                : const Icon(Icons.person, size: 40, color: AppColors.darkTextSecondary),
-                          ),
+                                color: context.appSurface,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.6),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                  if (context.isYuYuYu)
+                                    BoxShadow(
+                                      color: context.appAccent.withValues(alpha: 0.35),
+                                      blurRadius: 14,
+                                    )
+                                  else
+                                    BoxShadow(
+                                      color: accentColor.withValues(alpha: 0.35),
+                                      blurRadius: 10,
+                                    ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: userAvatar != null
+                                    ? AppNetworkImage(imageUrl: userAvatar, fit: BoxFit.cover)
+                                    : const Icon(Icons.person, size: 40, color: AppColors.darkTextSecondary),
+                              ),
+                            ),
+                            if (isOwn && isAuthenticated)
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Semantics(
+                                  label: 'Edit Avatar',
+                                  button: true,
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: _openEditAvatarAndBanner,
+                                      customBorder: const CircleBorder(),
+                                      child: Container(
+                                        width: 26,
+                                        height: 26,
+                                        decoration: BoxDecoration(
+                                          color: accentColor,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: context.appSurface,
+                                            width: 2,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(alpha: 0.45),
+                                              blurRadius: 6,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(
+                                          Icons.camera_alt_rounded,
+                                          size: 13,
+                                          color: accentColor.computeLuminance() > 0.55
+                                              ? Colors.black
+                                              : Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(width: 14),
 
@@ -654,7 +769,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                               const SizedBox(height: 6),
 
                               // Interactive Following & Followers Counters (Optimized Touch Targets)
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
                                 children: [
                                   GestureDetector(
                                     behavior: HitTestBehavior.opaque,
@@ -692,7 +809,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
                                   GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () => _openFollowsScreen(1),
@@ -795,6 +911,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                     ),
                   ],
+                ),
+              ),
+            ),
+
+          // Foreign user Anime Songs shortcut
+          if (!isOwn && profileId != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: _buildListShortcutCard(
+                  context,
+                  icon: Icons.music_note_rounded,
+                  title: "${userName ?? 'User'}'s Anime Songs",
+                  count: count,
+                  subtitle: 'Listen to theme songs from their list',
+                  accent: context.isYuYuYu
+                      ? YuYuYuAssets.shinjuGold
+                      : context.appAccent,
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(context).push(
+                      AppPageRoute(
+                        page: AnimeSongsScreen(
+                          initialTab: 0,
+                          userId: profileId,
+                          userName: userName,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -969,6 +1115,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     required IconData icon,
     required String title,
     required int count,
+    String? subtitle,
     required Color accent,
     required VoidCallback onTap,
   }) {
@@ -1022,7 +1169,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                     ),
                     Text(
-                      '$count entries',
+                      subtitle ?? '$count entries',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

@@ -52,6 +52,7 @@ class MediaListRepository {
               episodes
               chapters
               volumes
+              season
               seasonYear
               startDate {
                 year
@@ -66,6 +67,7 @@ class MediaListRepository {
                 medium
               }
               nextAiringEpisode {
+                airingAt
                 episode
                 timeUntilAiring
               }

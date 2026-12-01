@@ -1,22 +1,31 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/home_screen.dart';
+import '../../media_detail/presentation/media_detail_screen.dart';
+import '../../media_list/presentation/media_list_controller.dart';
 import '../../media_list/presentation/media_list_screen.dart';
+import '../../notifications/data/local_notification_service.dart';
+import '../../notifications/presentation/notification_settings_provider.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../search/presentation/search_screen.dart';
 
-class MainShellScreen extends StatefulWidget {
+class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
   @override
-  State<MainShellScreen> createState() => _MainShellScreenState();
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _currentIndex = 0;
   final Set<int> _activatedTabs = {0};
+  StreamSubscription<String>? _notifTapSub;
 
   final List<Widget> _screens = const [
     HomeScreen(),
@@ -27,7 +36,82 @@ class _MainShellScreenState extends State<MainShellScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final notifService = ref.read(localNotificationServiceProvider);
+    notifService.init();
+    _notifTapSub = notifService.onNotificationTap.listen(_handleNotificationRoute);
+
+    Future.microtask(() async {
+      if (!mounted) return;
+      final settings = ref.read(notificationSettingsProvider);
+      if (settings.enabled) {
+        final rawLists = ref.read(animeListControllerProvider).valueOrNull;
+        await ref
+            .read(notificationSettingsProvider.notifier)
+            .syncNative(rawAnimeLists: rawLists);
+      }
+      final initialRoute = await notifService.getInitialRoute();
+      if (mounted && initialRoute != null && initialRoute.isNotEmpty) {
+        _handleNotificationRoute(initialRoute);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifTapSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleNotificationRoute(String route) {
+    if (!mounted) return;
+    if (route == 'notifications') {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+      );
+      return;
+    }
+    if (route.startsWith('media:')) {
+      final id = int.tryParse(route.substring('media:'.length));
+      if (id != null && id > 0) {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => MediaDetailScreen(mediaId: id)),
+        );
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<List<Map<String, dynamic>>>>(
+      animeListControllerProvider,
+      (prev, next) {
+        final lists = next.valueOrNull;
+        if (lists != null) {
+          final settings = ref.read(notificationSettingsProvider);
+          if (settings.enabled && settings.airingReminders) {
+            ref
+                .read(notificationSettingsProvider.notifier)
+                .syncNative(rawAnimeLists: lists);
+          }
+        }
+      },
+    );
+
+    ref.listen<AuthState>(
+      authControllerProvider,
+      (prev, next) {
+        if (next is Unauthenticated) {
+          ref.read(localNotificationServiceProvider).cancelAll();
+        } else if (next is Authenticated) {
+          final settings = ref.read(notificationSettingsProvider);
+          if (settings.enabled) {
+            ref.read(notificationSettingsProvider.notifier).syncNative();
+          }
+        }
+      },
+    );
     return Scaffold(
       backgroundColor: context.appBackground,
       body: IndexedStack(
