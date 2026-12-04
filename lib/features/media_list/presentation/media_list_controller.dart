@@ -1,14 +1,57 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/media_progress_util.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../data/media_list_repository.dart';
+
+void Function(Map<String, dynamic> payload) _buildMalMirrorHook(
+  Ref ref, {
+  required String mediaType,
+  required String scoreFormat,
+}) {
+  return (payload) {
+    try {
+      final controller = ref.read(malAddonControllerProvider.notifier);
+      unawaited(
+        controller.mirrorEntrySaved(
+          mediaType: mediaType,
+          malId: payload['malId'] as int?,
+          title: payload['title'] as String?,
+          status: payload['status'] as String?,
+          progress: payload['progress'] as int?,
+          progressVolumes: payload['progressVolumes'] as int?,
+          rawScore: (payload['score'] as num?)?.toDouble(),
+          scoreFormat: scoreFormat,
+          repeat: payload['repeat'] as int?,
+          startedAt: payload['startedAt'] as Map<String, dynamic>?,
+          completedAt: payload['completedAt'] as Map<String, dynamic>?,
+        ),
+      );
+    } catch (_) {
+      // Never block or fail AniList updates if MAL provider is unavailable.
+    }
+  };
+}
 
 final animeListControllerProvider =
     StateNotifierProvider<MediaListController, AsyncValue<List<Map<String, dynamic>>>>((ref) {
   final repo = ref.watch(mediaListRepositoryProvider);
   final auth = ref.watch(authControllerProvider);
   final userId = auth is Authenticated ? auth.user.id : null;
-  return MediaListController(repo, userId, 'ANIME');
+  final scoreFormat =
+      auth is Authenticated ? auth.user.scoreFormat : 'POINT_100';
+  return MediaListController(
+    repo,
+    userId,
+    'ANIME',
+    onEntryMirrored: _buildMalMirrorHook(
+      ref,
+      mediaType: 'ANIME',
+      scoreFormat: scoreFormat,
+    ),
+  );
 });
 
 final mangaListControllerProvider =
@@ -16,16 +59,33 @@ final mangaListControllerProvider =
   final repo = ref.watch(mediaListRepositoryProvider);
   final auth = ref.watch(authControllerProvider);
   final userId = auth is Authenticated ? auth.user.id : null;
-  return MediaListController(repo, userId, 'MANGA');
+  final scoreFormat =
+      auth is Authenticated ? auth.user.scoreFormat : 'POINT_100';
+  return MediaListController(
+    repo,
+    userId,
+    'MANGA',
+    onEntryMirrored: _buildMalMirrorHook(
+      ref,
+      mediaType: 'MANGA',
+      scoreFormat: scoreFormat,
+    ),
+  );
 });
 
 class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dynamic>>>> {
   final MediaListRepository _repo;
   final int? _userId;
   final String _type;
+  final void Function(Map<String, dynamic> payload)? _onEntryMirrored;
 
-  MediaListController(this._repo, this._userId, this._type)
-      : super(const AsyncValue.loading()) {
+  MediaListController(
+    this._repo,
+    this._userId,
+    this._type, {
+    void Function(Map<String, dynamic> payload)? onEntryMirrored,
+  })  : _onEntryMirrored = onEntryMirrored,
+        super(const AsyncValue.loading()) {
     loadLists();
   }
 
@@ -154,6 +214,24 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
     return null;
   }
 
+  void _notifyMalMirror(
+    Map<String, dynamic>? existing,
+    Map<String, dynamic> fields,
+  ) {
+    final cb = _onEntryMirrored;
+    if (cb == null) return;
+    final media = existing?['media'] as Map<String, dynamic>?;
+    final malId = (media?['idMal'] as num?)?.toInt();
+    final title = (media?['title'] as Map?)?['userPreferred'] as String? ??
+        (media?['title'] as Map?)?['romaji'] as String? ??
+        (media?['title'] as Map?)?['english'] as String?;
+    cb({
+      'malId': malId,
+      'title': title,
+      ...fields,
+    });
+  }
+
   /// Increments progress by 1 with instant optimistic UI update.
   /// Handles start/finish date auto-fill, status promotion (`PLANNING -> CURRENT`),
   /// manga volume completion sync, and `REPEATING -> COMPLETED` repeat bumps.
@@ -212,16 +290,28 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
         }
         return entry;
       },
-      request: () => _repo.saveMediaListEntry(
-        id: entryId,
-        mediaId: mediaId,
-        progress: res.progress,
-        progressVolumes: res.volumesChanged ? res.progressVolumes : null,
-        status: res.statusChanged ? res.status : null,
-        repeat: res.repeatChanged ? res.repeat : null,
-        startedAt: res.startedAtChanged ? res.startedAt : null,
-        completedAt: res.completedAtChanged ? res.completedAt : null,
-      ),
+      request: () async {
+        await _repo.saveMediaListEntry(
+          id: entryId,
+          mediaId: mediaId,
+          progress: res.progress,
+          progressVolumes: res.volumesChanged ? res.progressVolumes : null,
+          status: res.statusChanged ? res.status : null,
+          repeat: res.repeatChanged ? res.repeat : null,
+          startedAt: res.startedAtChanged ? res.startedAt : null,
+          completedAt: res.completedAtChanged ? res.completedAt : null,
+        );
+        _notifyMalMirror(existing, {
+          'progress': res.progress,
+          if (res.volumesChanged) 'progressVolumes': res.progressVolumes,
+          if (res.statusChanged) 'status': res.status,
+          if (res.repeatChanged) 'repeat': res.repeat,
+          if (res.startedAtChanged && res.startedAt != null)
+            'startedAt': res.startedAt,
+          if (res.completedAtChanged && res.completedAt != null)
+            'completedAt': res.completedAt,
+        });
+      },
     );
   }
 
@@ -257,13 +347,21 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
         }
         return entry;
       },
-      request: () => _repo.saveMediaListEntry(
-        id: entryId,
-        mediaId: mediaId,
-        progressVolumes: res.progressVolumes,
-        status: res.statusChanged ? res.status : null,
-        startedAt: res.startedAtChanged ? res.startedAt : null,
-      ),
+      request: () async {
+        await _repo.saveMediaListEntry(
+          id: entryId,
+          mediaId: mediaId,
+          progressVolumes: res.progressVolumes,
+          status: res.statusChanged ? res.status : null,
+          startedAt: res.startedAtChanged ? res.startedAt : null,
+        );
+        _notifyMalMirror(existing, {
+          'progressVolumes': res.progressVolumes,
+          if (res.statusChanged) 'status': res.status,
+          if (res.startedAtChanged && res.startedAt != null)
+            'startedAt': res.startedAt,
+        });
+      },
     );
   }
 
@@ -273,6 +371,7 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
     required int mediaId,
     required double score,
   }) async {
+    final existing = _findEntryById(entryId);
     final nowTimestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     await _updateEntryOptimistically(
       entryId: entryId,
@@ -281,11 +380,14 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
         entry['updatedAt'] = nowTimestamp;
         return entry;
       },
-      request: () => _repo.saveMediaListEntry(
-        id: entryId,
-        mediaId: mediaId,
-        score: score,
-      ),
+      request: () async {
+        await _repo.saveMediaListEntry(
+          id: entryId,
+          mediaId: mediaId,
+          score: score,
+        );
+        _notifyMalMirror(existing, {'score': score});
+      },
     );
   }
 }

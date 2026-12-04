@@ -10,6 +10,16 @@ class ApiConstants {
   static const String anilistDeveloperUrl =
       '$anilistWebsiteUrl/settings/developer';
 
+  // MyAnimeList (MAL) Add-on OAuth2 PKCE & API v2 endpoints
+  static const String malClientId = String.fromEnvironment(
+    'MAL_CLIENT_ID',
+    defaultValue: '27a12c9a5b256d3d2bd5974ef9229737',
+  );
+  static const String malRedirectUri = 'mankai://mal-callback';
+  static const String malAuthUrl = 'https://myanimelist.net/v1/oauth2/authorize';
+  static const String malTokenUrl = 'https://myanimelist.net/v1/oauth2/token';
+  static const String malApiBaseUrl = 'https://api.myanimelist.net/v2';
+
   // API rate limit values
   static const int maxRequestsPerMinute = 85; // Safe threshold under 90
   static const Duration requestTimeout = Duration(seconds: 20);

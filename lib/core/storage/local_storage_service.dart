@@ -36,6 +36,14 @@ class LocalStorageService {
   static const String keyNotifCheckIntervalMinutes = 'key_notif_check_interval_minutes';
   static const String keyCharacterOaths = 'key_character_oaths_v1';
   static const String keyOathPrimaryId = 'key_oath_primary_id';
+  static const String keyMalAddonEnabled = 'key_mal_addon_enabled';
+  static const String keyMalAutoSync = 'key_mal_auto_sync';
+  static const String keyMalSyncScores = 'key_mal_sync_scores';
+  static const String keyMalUsername = 'key_mal_username';
+  static const String keyMalAvatarUrl = 'key_mal_avatar_url';
+  static const String keyMalLastSyncAt = 'key_mal_last_sync_at';
+  static const String keyMalLastSyncSummary = 'key_mal_last_sync_summary';
+  static const String keyMalPendingQueue = 'key_mal_pending_queue_v1';
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) => _prefs.setString(key, value);

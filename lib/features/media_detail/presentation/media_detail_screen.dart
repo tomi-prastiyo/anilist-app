@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -21,6 +23,7 @@ import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/airing_schedule_screen.dart';
+import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../../media_editor/presentation/media_editor_bottom_sheet.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -208,6 +211,11 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       backgroundColor: Colors.transparent,
       builder: (context) => MediaEditorBottomSheet(
         mediaId: widget.mediaId,
+        malId: (_mediaData!['idMal'] as num?)?.toInt(),
+        mediaTitle: TextUtil.getPreferredTitle(
+          _mediaData!['title'] as Map<String, dynamic>?,
+          preference: ref.read(titleLanguageProvider),
+        ),
         mediaType: type,
         maxCount: episodes ?? chapters,
         maxVolumes: volumes,
@@ -288,6 +296,26 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       } else {
         ref.read(mangaListControllerProvider.notifier).loadLists();
       }
+      try {
+        final malId = (_mediaData!['idMal'] as num?)?.toInt();
+        final mediaTitle = TextUtil.getPreferredTitle(
+          _mediaData!['title'] as Map<String, dynamic>?,
+          preference: ref.read(titleLanguageProvider),
+        );
+        unawaited(
+          ref.read(malAddonControllerProvider.notifier).mirrorEntrySaved(
+                mediaType: type,
+                malId: malId,
+                title: mediaTitle,
+                progress: res.progress,
+                progressVolumes: res.volumesChanged ? res.progressVolumes : null,
+                status: res.statusChanged ? res.status : null,
+                repeat: res.repeatChanged ? res.repeat : null,
+                startedAt: res.startedAtChanged ? res.startedAt : null,
+                completedAt: res.completedAtChanged ? res.completedAt : null,
+              ),
+        );
+      } catch (_) {}
       if (mounted) {
         final unit = isAnime ? 'Ep' : 'Ch';
         final completedSuffix = res.isCompleted && prevStatus != 'COMPLETED'

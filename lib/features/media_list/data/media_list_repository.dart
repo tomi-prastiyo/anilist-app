@@ -40,6 +40,7 @@ class MediaListRepository {
             updatedAt
             media {
               id
+              idMal
               title {
                 romaji
                 english

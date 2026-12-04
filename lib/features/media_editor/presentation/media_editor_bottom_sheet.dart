@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,11 +10,14 @@ import '../../../core/utils/date_util.dart';
 import '../../../core/utils/media_progress_util.dart';
 import '../../../core/utils/score_util.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
 
 class MediaEditorBottomSheet extends ConsumerStatefulWidget {
   final int mediaId;
+  final int? malId;
+  final String? mediaTitle;
   final String mediaType; // ANIME or MANGA
   final int? maxCount;
   final int? maxVolumes;
@@ -22,6 +27,8 @@ class MediaEditorBottomSheet extends ConsumerStatefulWidget {
   const MediaEditorBottomSheet({
     super.key,
     required this.mediaId,
+    this.malId,
+    this.mediaTitle,
     required this.mediaType,
     this.maxCount,
     this.maxVolumes,
@@ -294,6 +301,29 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
         ref.read(mangaListControllerProvider.notifier).loadLists();
       }
 
+      try {
+        final auth = ref.read(authControllerProvider);
+        final scoreFormat =
+            auth is Authenticated ? auth.user.scoreFormat : 'POINT_100';
+        unawaited(
+          ref.read(malAddonControllerProvider.notifier).mirrorEntrySaved(
+                mediaType: widget.mediaType,
+                malId: widget.malId,
+                title: widget.mediaTitle,
+                status: _status,
+                progress: _progress,
+                progressVolumes:
+                    widget.mediaType == 'MANGA' ? _progressVolumes : null,
+                rawScore: _score > 0 ? _score : 0.0,
+                scoreFormat: scoreFormat,
+                repeat: _repeat,
+                startedAt: _clearStartedAt ? null : _startedAt,
+                completedAt: _clearCompletedAt ? null : _completedAt,
+                notes: _notesController.text.trim(),
+              ),
+        );
+      } catch (_) {}
+
       widget.onSaved();
       if (mounted) Navigator.of(context).pop();
       messenger?.showSnackBar(
@@ -353,6 +383,16 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
         } else {
           ref.read(mangaListControllerProvider.notifier).loadLists();
         }
+
+        try {
+          unawaited(
+            ref.read(malAddonControllerProvider.notifier).mirrorEntryDeleted(
+                  mediaType: widget.mediaType,
+                  malId: widget.malId,
+                  title: widget.mediaTitle,
+                ),
+          );
+        } catch (_) {}
 
         widget.onSaved();
         if (mounted) Navigator.of(context).pop();

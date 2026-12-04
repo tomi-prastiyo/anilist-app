@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anilist_app/core/animations/app_motion.dart';
+import 'package:anilist_app/core/constants/api_constants.dart';
 import 'package:anilist_app/core/constants/app_colors.dart';
 import 'package:anilist_app/core/constants/yuyuyu_assets.dart';
 import 'package:anilist_app/core/network/api_client.dart';
@@ -46,6 +47,11 @@ import 'package:anilist_app/features/home/presentation/home_screen.dart';
 import 'package:anilist_app/features/home/presentation/widgets/anime_in_progress_shelf.dart';
 import 'package:anilist_app/features/home/presentation/widgets/home_activity_feed.dart';
 import 'package:anilist_app/features/home/presentation/widgets/yuyuyu_hero_banner.dart';
+import 'package:anilist_app/features/mal_addon/data/mal_api_client.dart';
+import 'package:anilist_app/features/mal_addon/data/mal_sync_mapper.dart';
+import 'package:anilist_app/features/mal_addon/data/mal_sync_queue.dart';
+import 'package:anilist_app/features/mal_addon/presentation/mal_addon_controller.dart';
+import 'package:anilist_app/features/mal_addon/presentation/mal_addon_settings_screen.dart';
 import 'package:anilist_app/features/media_detail/data/media_detail_repository.dart';
 import 'package:anilist_app/features/media_detail/data/theme_audio_service.dart';
 import 'package:anilist_app/features/media_detail/presentation/widgets/media_theme_songs_card.dart';
@@ -6749,6 +6755,266 @@ void _registerNotificationSettingsTests() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('MAL Add-On (Fase 1) Tests', () {
+    test('MalSyncMapper maps Anime/Manga statuses, 5 score scales, and dates accurately', () {
+      expect(MalSyncMapper.mapAniListStatusToMal('CURRENT', isManga: false), 'watching');
+      expect(MalSyncMapper.mapAniListStatusToMal('CURRENT', isManga: true), 'reading');
+      expect(MalSyncMapper.mapAniListStatusToMal('REPEATING', isManga: false), 'watching');
+      expect(MalSyncMapper.mapAniListStatusToMal('COMPLETED', isManga: true), 'completed');
+      expect(MalSyncMapper.mapAniListStatusToMal('PAUSED', isManga: false), 'on_hold');
+      expect(MalSyncMapper.mapAniListStatusToMal('DROPPED', isManga: true), 'dropped');
+      expect(MalSyncMapper.mapAniListStatusToMal('PLANNING', isManga: false), 'plan_to_watch');
+      expect(MalSyncMapper.mapAniListStatusToMal('PLANNING', isManga: true), 'plan_to_read');
+
+      expect(MalSyncMapper.isRepeatingStatus('REPEATING'), isTrue);
+      expect(MalSyncMapper.isRepeatingStatus('CURRENT'), isFalse);
+
+      expect(MalSyncMapper.convertAniListScoreToMal(null, scoreFormat: 'POINT_100'), 0);
+      expect(MalSyncMapper.convertAniListScoreToMal(0, scoreFormat: 'POINT_100'), 0);
+      expect(MalSyncMapper.convertAniListScoreToMal(85, scoreFormat: 'POINT_100'), 9);
+      expect(MalSyncMapper.convertAniListScoreToMal(8.5, scoreFormat: 'POINT_10_DECIMAL'), 9);
+      expect(MalSyncMapper.convertAniListScoreToMal(8, scoreFormat: 'POINT_10'), 8);
+      expect(MalSyncMapper.convertAniListScoreToMal(4, scoreFormat: 'POINT_5'), 8);
+      expect(MalSyncMapper.convertAniListScoreToMal(1, scoreFormat: 'POINT_3'), 3);
+      expect(MalSyncMapper.convertAniListScoreToMal(2, scoreFormat: 'POINT_3'), 6);
+      expect(MalSyncMapper.convertAniListScoreToMal(3, scoreFormat: 'POINT_3'), 9);
+
+      expect(
+        MalSyncMapper.formatFuzzyDateForMal({'year': 2026, 'month': 4, 'day': 5}),
+        '2026-04-05',
+      );
+      expect(
+        MalSyncMapper.formatFuzzyDateForMal({'year': 2026, 'month': 4, 'day': null}),
+        isNull,
+      );
+
+      final animePatch = MalSyncMapper.buildMalPatchBody(
+        isManga: false,
+        status: 'REPEATING',
+        progress: 7,
+        malScore: 9,
+        repeat: 2,
+        startedAt: {'year': 2026, 'month': 1, 'day': 2},
+        completedAt: {'year': 2026, 'month': 3, 'day': 15},
+      );
+      expect(animePatch['status'], 'watching');
+      expect(animePatch['is_rewatching'], isTrue);
+      expect(animePatch['num_watched_episodes'], 7);
+      expect(animePatch['num_times_rewatched'], 2);
+      expect(animePatch['score'], 9);
+      expect(animePatch['start_date'], '2026-01-02');
+      expect(animePatch['finish_date'], '2026-03-15');
+
+      final mangaPatch = MalSyncMapper.buildMalPatchBody(
+        isManga: true,
+        status: 'CURRENT',
+        progress: 42,
+        progressVolumes: 6,
+      );
+      expect(mangaPatch['status'], 'reading');
+      expect(mangaPatch['is_rereading'], isFalse);
+      expect(mangaPatch['num_chapters_read'], 42);
+      expect(mangaPatch['num_volumes_read'], 6);
+    });
+
+    test('MalApiClient builds PKCE plain authorization URI and valid verifier', () {
+      final verifier = MalApiClient.generateCodeVerifier();
+      expect(verifier.length, 128);
+      expect(RegExp(r'^[A-Za-z0-9\-._~]+$').hasMatch(verifier), isTrue);
+
+      final uri = MalApiClient.buildAuthorizationUri(
+        codeVerifier: verifier,
+        state: 'mankaiState123',
+      );
+      expect(uri.host, 'myanimelist.net');
+      expect(uri.path, '/v1/oauth2/authorize');
+      expect(uri.queryParameters['client_id'], ApiConstants.malClientId);
+      expect(uri.queryParameters['redirect_uri'], ApiConstants.malRedirectUri);
+      expect(uri.queryParameters['code_challenge'], verifier);
+      expect(uri.queryParameters['code_challenge_method'], 'plain');
+      expect(uri.queryParameters['response_type'], 'code');
+    });
+
+    test('MalSyncQueueStore deduplicates by mediaType+malId and round-trips JSON', () {
+      const t1 = MalSyncTask(
+        action: 'upsert',
+        mediaType: 'ANIME',
+        malId: 25519,
+        title: 'Yuuki Yuuna',
+        fields: {'num_watched_episodes': 4},
+        enqueuedAtEpochSec: 1000,
+      );
+      const t2 = MalSyncTask(
+        action: 'upsert',
+        mediaType: 'ANIME',
+        malId: 25519,
+        title: 'Yuuki Yuuna',
+        fields: {'num_watched_episodes': 5},
+        enqueuedAtEpochSec: 1020,
+      );
+      const tManga = MalSyncTask(
+        action: 'upsert',
+        mediaType: 'MANGA',
+        malId: 25519,
+        title: 'Manga Same ID',
+        fields: {'num_chapters_read': 2},
+        enqueuedAtEpochSec: 1030,
+      );
+
+      var queue = MalSyncQueueStore.upsertTask(const [], t1);
+      queue = MalSyncQueueStore.upsertTask(queue, t2);
+      queue = MalSyncQueueStore.upsertTask(queue, tManga);
+      expect(queue.length, 2);
+
+      final decoded = MalSyncQueueStore.decode(MalSyncQueueStore.encode(queue));
+      expect(decoded.length, 2);
+      expect(decoded.first.fields['num_watched_episodes'], 5);
+      expect(decoded.last.mediaType, 'MANGA');
+    });
+
+    test('MalAddonController defaults OFF, mirrors updates, skips null idMal & queues errors for retry', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = LocalStorageService(prefs);
+      final fakeSecure = _FakeMalSecureStorage();
+      final fakeApi = _FakeMalApiClient(fakeSecure);
+      final controller = MalAddonController(
+        storage,
+        fakeSecure,
+        fakeApi,
+        hydrateToken: false,
+      );
+
+      expect(controller.state.enabled, isFalse);
+      expect(controller.state.isConnected, isFalse);
+
+      // Should skip cleanly when disabled
+      await controller.mirrorEntrySaved(
+        mediaType: 'ANIME',
+        malId: 25519,
+        title: 'Yuuki Yuuna',
+        progress: 3,
+      );
+      expect(fakeApi.patchCalls.length, 0);
+
+      // Connect OAuth
+      final err = await controller.completeOAuthLogin(
+        code: 'auth_code',
+        codeVerifier: 'verifier_value',
+      );
+      expect(err, isNull);
+      expect(controller.state.enabled, isTrue);
+      expect(controller.state.isConnected, isTrue);
+      expect(controller.state.username, 'PdBearMAL');
+
+      // Missing idMal should skip without error or API call
+      await controller.mirrorEntrySaved(
+        mediaType: 'ANIME',
+        malId: null,
+        title: 'Donghua Without MAL',
+        progress: 2,
+      );
+      expect(fakeApi.patchCalls.length, 0);
+      expect(controller.state.lastSyncSummary, contains('Skipped'));
+
+      // Live mirror succeeds
+      await controller.mirrorEntrySaved(
+        mediaType: 'ANIME',
+        malId: 25519,
+        title: 'Yuuki Yuuna',
+        status: 'CURRENT',
+        progress: 6,
+        rawScore: 90,
+        scoreFormat: 'POINT_100',
+      );
+      expect(fakeApi.patchCalls.length, 1);
+      expect(fakeApi.patchCalls.first['num_watched_episodes'], 6);
+      expect(fakeApi.patchCalls.first['score'], 9);
+      expect(controller.state.pendingQueue, isEmpty);
+
+      // Simulate MAL offline -> enqueues without throwing
+      fakeApi.shouldFail = true;
+      await controller.mirrorEntrySaved(
+        mediaType: 'ANIME',
+        malId: 25519,
+        title: 'Yuuki Yuuna',
+        status: 'CURRENT',
+        progress: 7,
+      );
+      expect(controller.state.pendingQueue.length, 1);
+      expect(controller.state.pendingQueue.first.fields['num_watched_episodes'], 7);
+
+      // Recover & retry queue
+      fakeApi.shouldFail = false;
+      final retryRes = await controller.retryPendingQueue(spacing: Duration.zero);
+      expect(retryRes.synced, 1);
+      expect(retryRes.failed, 0);
+      expect(controller.state.pendingQueue, isEmpty);
+      expect(fakeApi.patchCalls.length, 2);
+
+      // MediaListRepository query includes idMal
+      expect(MediaListRepository.mediaListCollectionQuery, contains('idMal'));
+    });
+
+    testWidgets('SettingsScreen shows ADD-ONS MyAnimeList tile & MalAddonSettingsScreen toggles cleanly on 360dp', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            authControllerProvider.overrideWith((ref) {
+              return _StaticAuthController(ref.watch(authRepositoryProvider));
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await tester.scrollUntilVisible(
+        find.text('ADD-ONS'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      expect(find.text('ADD-ONS'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('settings_mal_addon_tile')),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      expect(find.text('MyAnimeList (MAL)'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settings_mal_addon_tile')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(MalAddonSettingsScreen), findsOneWidget);
+      expect(find.text('MyAnimeList Add-on'), findsOneWidget);
+      expect(find.text('Enable MyAnimeList Add-on'), findsOneWidget);
+
+      await tester.tap(find.byType(Switch).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Connect MyAnimeList Account'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
 class _FakeOathCharacterRepo extends CharacterStaffRepository {
@@ -6784,5 +7050,97 @@ class _FakeOathCharacterRepo extends CharacterStaffRepository {
         ],
       },
     };
+  }
+}
+
+class _FakeMalSecureStorage extends SecureStorageService {
+  String? _access;
+  String? _refresh;
+  int? _expires;
+
+  @override
+  Future<void> saveMalTokens({
+    required String accessToken,
+    required String refreshToken,
+    required int expiresAtEpochSec,
+  }) async {
+    _access = accessToken;
+    _refresh = refreshToken;
+    _expires = expiresAtEpochSec;
+  }
+
+  @override
+  Future<String?> getMalAccessToken() async => _access;
+
+  @override
+  Future<String?> getMalRefreshToken() async => _refresh;
+
+  @override
+  Future<int?> getMalTokenExpiresAt() async => _expires;
+
+  @override
+  Future<void> clearMalTokens() async {
+    _access = null;
+    _refresh = null;
+    _expires = null;
+  }
+}
+
+class _FakeMalApiClient extends MalApiClient {
+  bool shouldFail = false;
+  final List<Map<String, dynamic>> patchCalls = [];
+  final List<(bool, int)> deleteCalls = [];
+
+  _FakeMalApiClient(super.secureStorage);
+
+  @override
+  Future<({String accessToken, String refreshToken, int expiresAtEpochSec})>
+      exchangeCodeForTokens({
+    required String code,
+    required String codeVerifier,
+    String? clientId,
+    String? redirectUri,
+  }) async {
+    const expires = 9999999999;
+    await _fakePersist();
+    return (
+      accessToken: 'mal_tok',
+      refreshToken: 'mal_ref',
+      expiresAtEpochSec: expires,
+    );
+  }
+
+  Future<void> _fakePersist() async {}
+
+  @override
+  Future<({int id, String name, String? picture})> fetchCurrentUser() async {
+    return (id: 12345, name: 'PdBearMAL', picture: null);
+  }
+
+  @override
+  Future<void> updateMediaListStatus({
+    required bool isManga,
+    required int malId,
+    required Map<String, dynamic> fields,
+  }) async {
+    if (shouldFail) {
+      throw StateError('Simulated MAL network error');
+    }
+    patchCalls.add({
+      'isManga': isManga,
+      'malId': malId,
+      ...fields,
+    });
+  }
+
+  @override
+  Future<void> deleteMediaListStatus({
+    required bool isManga,
+    required int malId,
+  }) async {
+    if (shouldFail) {
+      throw StateError('Simulated MAL delete error');
+    }
+    deleteCalls.add((isManga, malId));
   }
 }
