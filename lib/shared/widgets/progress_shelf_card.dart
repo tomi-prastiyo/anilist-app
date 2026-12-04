@@ -26,6 +26,7 @@ class ProgressShelfCard extends StatelessWidget {
   final VoidCallback? onIncrement;
   final VoidCallback? onIncrementVolume;
   final bool isManga;
+  final Widget? trailingBadge;
 
   const ProgressShelfCard({
     super.key,
@@ -45,6 +46,7 @@ class ProgressShelfCard extends StatelessWidget {
     this.onIncrement,
     this.onIncrementVolume,
     this.isManga = false,
+    this.trailingBadge,
   });
 
   @override
@@ -142,22 +144,30 @@ class ProgressShelfCard extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: badgeColor.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(color: badgeColor.withValues(alpha: 0.35)),
-                              ),
-                              child: Text(
-                                badgeText,
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: badgeColor,
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: badgeColor.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(color: badgeColor.withValues(alpha: 0.35)),
+                                  ),
+                                  child: Text(
+                                    badgeText,
+                                    style: TextStyle(
+                                      fontFamily: 'Overpass',
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: badgeColor,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                if (trailingBadge != null) ...[
+                                  const SizedBox(width: 5),
+                                  Flexible(child: trailingBadge!),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(

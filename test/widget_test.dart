@@ -63,17 +63,21 @@ import 'package:anilist_app/features/profile/presentation/widgets/profile_favori
 import 'package:anilist_app/features/search/data/search_repository.dart';
 import 'package:anilist_app/features/search/presentation/search_screen.dart';
 import 'package:anilist_app/features/search/presentation/widgets/search_filter_bottom_sheet.dart';
+import 'package:anilist_app/features/seasonal/data/seasonal_repository.dart';
 import 'package:anilist_app/features/settings/presentation/settings_screen.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_models.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_repository.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_soundtrack_service.dart';
 import 'package:anilist_app/features/wrapped/presentation/wrapped_screen.dart';
+import 'package:anilist_app/shared/cards/media_card.dart';
 import 'package:anilist_app/shared/image/app_network_image.dart';
 import 'package:anilist_app/shared/state/favourite_sync_store.dart';
+import 'package:anilist_app/shared/widgets/airing_countdown.dart';
 import 'package:anilist_app/shared/widgets/mankai_cute_companion.dart';
 import 'package:anilist_app/shared/widgets/mankai_logo_emblem.dart';
 import 'package:anilist_app/shared/widgets/mankai_motifs.dart';
 import 'package:anilist_app/shared/widgets/progress_increment_pills.dart';
+import 'package:anilist_app/shared/widgets/progress_shelf_card.dart';
 import 'package:anilist_app/shared/widgets/random_pick_sheet.dart';
 
 void main() {
@@ -676,6 +680,26 @@ void main() {
       expect(find.text('Madoka'), findsNothing);
       expect(find.text('Recent Searches'), findsNothing);
       expect(find.text('Anime Songs'), findsOneWidget);
+
+      // Typing prefixes slowly across 300ms debounces must NOT save 'n' or 'na'
+      await tester.enterText(find.byType(TextField), 'n');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(find.byType(TextField), 'na');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(find.byType(TextField), 'nanoha');
+      await tester.pump(const Duration(milliseconds: 350));
+
+      final storage = LocalStorageService(prefs);
+      expect(storage.getRecentSearches(), isEmpty);
+
+      // Explicit submit records ONLY 'nanoha' (case-insensitive dedup + >=2 chars)
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(storage.getRecentSearches(), ['nanoha']);
+
+      await storage.addRecentSearch('x');
+      await storage.addRecentSearch('NANOHA');
+      expect(storage.getRecentSearches(), ['NANOHA']);
     });
 
     testWidgets('AiringScheduleScreen hides My List chip and defaults to public in GuestMode',
@@ -3531,16 +3555,48 @@ void main() {
       await tester.tap(find.text('Spring'));
       await tester.pump();
 
+      // Scroll down to Tags section inside ListView & test inline filter + 3-state cycling
+      await tester.drag(find.byType(ListView), const Offset(0, -420));
+      await tester.pumpAndSettle();
+      expect(find.text('Tags'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Isekai');
+      await tester.pumpAndSettle();
+      final isekaiChip = find.descendant(
+        of: find.byType(Wrap),
+        matching: find.text('Isekai'),
+      );
+      await tester.ensureVisible(isekaiChip);
+      await tester.pumpAndSettle();
+      await tester.tap(isekaiChip); // Included
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Harem');
+      await tester.pumpAndSettle();
+      final haremChip = find.descendant(
+        of: find.byType(Wrap),
+        matching: find.text('Harem'),
+      );
+      await tester.ensureVisible(haremChip);
+      await tester.pumpAndSettle();
+      await tester.tap(haremChip); // Included
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(haremChip);
+      await tester.pumpAndSettle();
+      await tester.tap(haremChip); // Excluded
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Apply Filters'));
       await tester.pumpAndSettle();
 
       expect(applied, isNotNull);
       expect(applied!.seasonYear, 2025);
       expect(applied!.season, 'SPRING');
-      expect(applied!.activeFilterCountFor(isAnime: true), 2);
-      expect(applied!.activeFilterCountFor(isAnime: false), 0);
+      expect(applied!.includedTags, ['Isekai']);
+      expect(applied!.excludedTags, ['Harem']);
+      expect(applied!.activeFilterCountFor(isAnime: true), 4);
+      expect(applied!.activeFilterCountFor(isAnime: false), 2);
 
-      // Manga filter hides Year & Season controls
+      // Manga filter hides Year & Season controls but retains Tags & NOVEL format
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.yuyuyuTheme(),
@@ -3555,9 +3611,21 @@ void main() {
       );
       expect(find.text('Year & Season'), findsNothing);
       expect(find.text('Spring'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Tags'),
+        120.0,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Tags'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('NOVEL'),
+        150.0,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('NOVEL'), findsOneWidget);
     });
 
-    test('SearchRepository.searchMedia passes season & seasonYear for ANIME', () async {
+    test('SearchRepository.searchMedia passes season, seasonYear, tagIn & tagNotIn', () async {
       final spyApi = _SpyApiClient();
       final repo = SearchRepository(spyApi);
 
@@ -3566,11 +3634,15 @@ void main() {
         type: 'ANIME',
         season: 'SPRING',
         seasonYear: 2025,
+        tagIn: const ['Isekai', 'Magic'],
+        tagNotIn: const ['Harem'],
       );
 
       expect(spyApi.lastVariables?['type'], 'ANIME');
       expect(spyApi.lastVariables?['season'], 'SPRING');
       expect(spyApi.lastVariables?['seasonYear'], 2025);
+      expect(spyApi.lastVariables?['tagIn'], ['Isekai', 'Magic']);
+      expect(spyApi.lastVariables?['tagNotIn'], ['Harem']);
     });
   });
 
@@ -4599,17 +4671,19 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
     AnimeSongSort sort = AnimeSongSort.defaultOrder,
     int limit = 30,
     List<int> priorityAnilistIds = const [],
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
   }) async {
     statusFiltersSeen.add(statusFilter);
     sortsSeen.add(sort);
     seasonsSeen.add(seasonFilter);
     yearsSeen.add(yearFilter);
-    final filtered = AnimeSongsRepository.filterBySeasonAndYear(
+    final bySeason = AnimeSongsRepository.filterBySeasonAndYear(
       myListSongs,
       seasonFilter: seasonFilter,
       yearFilter: yearFilter,
     );
-    final sorted = AnimeSongsRepository.sortSongs(filtered, sort);
+    final byAnisong = AnimeSongsRepository.applyAniSongFilter(bySeason, anisongFilter);
+    final sorted = AnimeSongsRepository.sortSongs(byAnisong, sort);
     return MyListSongsPage(
       items: sorted,
       loadedAnimeCount: sorted.map((e) => e.anilistId).whereType<int>().toSet().length,
@@ -4626,15 +4700,20 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
     String? seasonFilter,
     int? yearFilter,
     List<int> priorityAnilistIds = const [],
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
   }) async {
     myListSearchCalls++;
     lastMyListQuery = query;
     final pool = [...myListSongs, ...myListSearchExtraSongs];
-    final matched = pool.where((e) => e.matchesQuery(query)).toList();
-    final filtered = AnimeSongsRepository.filterBySeasonAndYear(
-      matched,
-      seasonFilter: seasonFilter,
-      yearFilter: yearFilter,
+    final matched =
+        pool.where((e) => e.matchesQuery(query, filter: anisongFilter)).toList();
+    final filtered = AnimeSongsRepository.applyAniSongFilter(
+      AnimeSongsRepository.filterBySeasonAndYear(
+        matched,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
     );
     return AnimeSongsSearchResult(items: filtered);
   }
@@ -4674,12 +4753,23 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
     required String query,
     required String titleLanguage,
     AnimeSongCategory category = AnimeSongCategory.all,
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
+    String? seasonFilter,
+    int? yearFilter,
   }) async {
     exploreSearchCalls++;
     lastExploreQuery = query;
-    final filtered = category == AnimeSongCategory.all
+    final catFiltered = category == AnimeSongCategory.all
         ? searchResult.items
         : searchResult.items.where((e) => e.category == category).toList();
+    final filtered = AnimeSongsRepository.applyAniSongFilter(
+      AnimeSongsRepository.filterBySeasonAndYear(
+        catFiltered,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
+    );
     return AnimeSongsSearchResult(
       items: filtered,
       isRankedTimeFallback: searchResult.isRankedTimeFallback,
@@ -5453,6 +5543,223 @@ void _registerAnimeSongsTests() {
       expect(find.text("Viewing FriendUser's Anime List"), findsOneWidget);
       expect(find.text('Back to My List'), findsOneWidget);
     });
+
+    test('AniSongDB metadata parsing, filter payload builder & filtering/sorting work accurately', () {
+      final rawRows = [
+        {
+          'linked_ids': {'anilist': 10},
+          'animeJPName': 'Nanoha',
+          'animeENName': 'Magical Girl Lyrical Nanoha',
+          'animeVintage': 'Fall 2004',
+          'animeType': 'TV',
+          'songType': 'Opening 1',
+          'songName': 'innocent starter',
+          'songArtist': 'Nana Mizuki',
+          'songComposer': 'Tsutomu Ohira',
+          'songArranger': 'Tsutomu Ohira',
+          'songCategory': 'Standard',
+          'songDifficulty': 44.0,
+          'songLength': 104,
+          'isDub': false,
+          'isRebroadcast': false,
+          'audio': 'a.mp3',
+        },
+        {
+          'linked_ids': {'anilist': 11},
+          'animeJPName': 'Nanoha Movie',
+          'animeENName': 'Nanoha Movie 1st',
+          'animeVintage': 'Winter 2010',
+          'animeType': 'Movie',
+          'songType': 'Insert Song',
+          'songName': 'Phantom Minds (Inst)',
+          'songArtist': 'Instrumental',
+          'songComposer': 'Noriyasu Agematsu',
+          'songCategory': 'Instrumental',
+          'songDifficulty': 18.0,
+          'songLength': 90,
+          'isDub': true,
+          'isRebroadcast': false,
+          'audio': 'b.mp3',
+        },
+      ];
+
+      const defaultFilter = AniSongDbFilter();
+      expect(defaultFilter.includeNormal, isTrue);
+      expect(defaultFilter.includeRebroadcast, isTrue);
+      expect(defaultFilter.includeDub, isTrue);
+      expect(defaultFilter.ignoreDuplicate, isFalse);
+      expect(defaultFilter.partialMatch, isTrue);
+      expect(defaultFilter.matchCase, isFalse);
+      expect(defaultFilter.hasNonDefaultFilters, isFalse);
+      expect(defaultFilter.activeBroadcasts, ['normal', 'rebroadcast', 'dub']);
+      expect(
+        const AniSongDbFilter(includeDub: false).hasNonDefaultFilters,
+        isTrue,
+      );
+      expect(
+        const AniSongDbFilter(ignoreDuplicate: true).hasNonDefaultFilters,
+        isTrue,
+      );
+
+      final defaultParsed = AnimeSongsRepository.parseRawSongs(rawRows);
+      expect(defaultParsed.length, 1);
+      expect(defaultParsed.first.composer, 'Tsutomu Ohira');
+      expect(defaultParsed.first.animeType, 'TV');
+      expect(defaultParsed.first.difficulty, 44.0);
+
+      final withDub = AnimeSongsRepository.parseRawSongs(rawRows, includeDub: true);
+      expect(withDub.length, 2);
+
+      const filter = AniSongDbFilter(
+        includeDub: true,
+        includeNormal: false,
+        includeRebroadcast: false,
+        songCategories: {'instrumental'},
+        animeTypes: {'movie'},
+        minDifficulty: 10,
+        maxDifficulty: 30,
+        minLengthSec: 60,
+        maxLengthSec: 120,
+        mediaFilter: 'audio',
+      );
+      final filtered = AnimeSongsRepository.applyAniSongFilter(withDub, filter);
+      expect(filtered.length, 1);
+      expect(filtered.first.songName, 'Phantom Minds (Inst)');
+
+      final payload = AnimeSongsRepository.buildAniSongDbFiltersPayload(
+        filter,
+        category: AnimeSongCategory.insert,
+        seasonFilter: 'WINTER',
+        yearFilter: 2010,
+      );
+      expect(payload['song_types'], ['insert']);
+      expect(payload['broadcasts'], ['dub']);
+      expect(payload['song_categories'], ['instrumental']);
+      expect(payload['anime_types'], ['movie']);
+      expect(payload['season'], {'start': 'Winter 2010', 'end': 'Winter 2010'});
+      expect(payload['difficulty'], {'start': 10, 'end': 30, 'include_no_difficulty': false});
+      expect(payload['song_length'], {'start': 60, 'end': 120, 'include_no_length': false});
+      expect(payload['media_links'], {'require_any': ['audio']});
+
+      final hardestFirst = AnimeSongsRepository.sortSongs(withDub, AnimeSongSort.difficultyAsc);
+      expect(hardestFirst.first.songName, 'Phantom Minds (Inst)');
+      final easiestFirst = AnimeSongsRepository.sortSongs(withDub, AnimeSongSort.difficultyDesc);
+      expect(easiestFirst.first.songName, 'innocent starter');
+    });
+
+    testWidgets('AnimeSongsScreen exposes full AniSongDB filters & renders chips cleanly on 360dp',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      const trackTv = AnimeSongItem(
+        trackId: 'tv1',
+        anilistId: 101,
+        animeTitle: 'Yuuki Yuuna',
+        animeJpName: 'Yuuki Yuuna',
+        animeEnName: 'Yuki Yuna',
+        season: 'FALL',
+        seasonYear: 2014,
+        listStatus: 'CURRENT',
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Hoshi to Hana',
+        artist: 'Yuusha-bu',
+        composer: 'Keiichi Okabe',
+        songCategory: 'Standard',
+        animeType: 'TV',
+        difficulty: 62,
+        songLengthSeconds: 89,
+        audioUrls: ['https://example.com/hoshi.mp3'],
+        videoUrls: [],
+      );
+      const trackMovieInst = AnimeSongItem(
+        trackId: 'mov1',
+        anilistId: 202,
+        animeTitle: 'Nanoha Movie',
+        animeJpName: 'Nanoha Movie',
+        animeEnName: 'Nanoha Movie',
+        season: 'WINTER',
+        seasonYear: 2010,
+        listStatus: 'COMPLETED',
+        songType: 'Insert Song',
+        shortBadge: 'IN',
+        category: AnimeSongCategory.insert,
+        songName: 'Starlight Symphony',
+        artist: 'Orchestra',
+        composer: 'Hiroyuki Sawano',
+        songCategory: 'Instrumental',
+        animeType: 'Movie',
+        difficulty: 25,
+        songLengthSeconds: 110,
+        audioUrls: ['https://example.com/symphony.mp3'],
+        videoUrls: [],
+      );
+
+      final fakeSongsRepo = _FakeAnimeSongsRepository(
+        myListSongs: const [trackTv, trackMovieInst],
+        trendingSongs: const [],
+        searchResult: const AnimeSongsSearchResult(items: []),
+      );
+      final fakeMediaRepo = _FakeShelfAnimeRepository();
+      final animeController = MediaListController(fakeMediaRepo, 123, 'ANIME');
+
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            animeSongsRepositoryProvider.overrideWithValue(fakeSongsRepo),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return _StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const AnimeSongsScreen(initialTab: 0),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+      expect(find.text('Starlight Symphony'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Filter & Sort'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(find.text('Search In'), findsOneWidget);
+      expect(find.text('Broadcast'), findsOneWidget);
+      expect(find.text('Song Category'), findsOneWidget);
+      expect(find.text('Anime Type'), findsOneWidget);
+
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Instrumental'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Instrumental'));
+      await tester.pump();
+
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Movie'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Movie'));
+      await tester.pump();
+
+      await tester.tap(find.text('Apply Filter & Sort'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cat: Instrumental'), findsOneWidget);
+      expect(find.text('Type: MOVIE'), findsOneWidget);
+      expect(find.text('Starlight Symphony'), findsOneWidget);
+      expect(find.text('Hoshi to Hana'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   _registerNotificationSettingsTests();
@@ -6184,6 +6491,262 @@ void _registerNotificationSettingsTests() {
         expect(find.text('“$fullVow”'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
+    });
+  });
+
+  group('Anime Release Countdown (Paket Lengkap) Tests', () {
+    test('DateUtil compact, detailed, resolve & local datetime helpers', () {
+      expect(DateUtil.formatCompactCountdown(null), 'Aired');
+      expect(DateUtil.formatCompactCountdown(0), 'Aired');
+      expect(DateUtil.formatCompactCountdown(-5), 'Aired');
+      expect(DateUtil.formatCompactCountdown(42), '42s');
+      expect(DateUtil.formatCompactCountdown(900), '15m');
+      expect(DateUtil.formatCompactCountdown(5 * 3600 + 18 * 60), '5h 18m');
+      expect(DateUtil.formatCompactCountdown(3 * 86400 + 4 * 3600), '3d 4h');
+      expect(DateUtil.formatCompactCountdown(7 * 86400 + 2 * 3600), '7d 2h');
+      expect(DateUtil.formatCompactCountdown(10 * 86400 + 2 * 3600), '10d');
+
+      expect(DateUtil.formatDetailedCountdown(0), 'Aired');
+      expect(DateUtil.formatDetailedCountdown(45), '45s');
+      expect(DateUtil.formatDetailedCountdown(5 * 60 + 9), '5m 09s');
+      expect(DateUtil.formatDetailedCountdown(2 * 3600 + 4 * 60 + 5), '2h 04m 05s');
+      expect(DateUtil.formatDetailedCountdown(2 * 86400 + 3 * 3600 + 7 * 60 + 8), '2d 3h 7m 08s');
+      expect(
+        DateUtil.formatDetailedCountdown(2 * 3600 + 4 * 60 + 5, includeSeconds: false),
+        '2h 4m',
+      );
+
+      final refNow = DateTime.fromMillisecondsSinceEpoch(1700000000 * 1000);
+      expect(
+        DateUtil.resolveAiringAtEpochSec(airingAt: 1700005000, timeUntilAiring: 99, referenceNow: refNow),
+        1700005000,
+      );
+      expect(
+        DateUtil.resolveAiringAtEpochSec(airingAt: null, timeUntilAiring: 120, referenceNow: refNow),
+        1700000120,
+      );
+      expect(
+        DateUtil.secondsUntilAiring(airingAt: 1700001200, timeUntilAiring: 50, now: refNow),
+        1200,
+      );
+      expect(
+        DateUtil.secondsUntilAiring(airingAt: null, timeUntilAiring: 50, now: refNow),
+        50,
+      );
+      expect(DateUtil.formatAiringLocalDateTime(null), '');
+      expect(DateUtil.formatAiringLocalDateTime(1700000000), isNotEmpty);
+    });
+
+    test('MediaListScreen.nextAiringSortKey orders soonest episodes first', () {
+      const now = 1700000000;
+      expect(MediaListScreen.nextAiringSortKey(null, nowEpochSec: now), 0);
+      expect(
+        MediaListScreen.nextAiringSortKey({
+          'nextAiringEpisode': {'airingAt': now - 10, 'timeUntilAiring': -10},
+        }, nowEpochSec: now),
+        0,
+      );
+      expect(
+        MediaListScreen.nextAiringSortKey({
+          'nextAiringEpisode': {'airingAt': now + 3600, 'episode': 4},
+        }, nowEpochSec: now),
+        now + 3600,
+      );
+      expect(
+        MediaListScreen.nextAiringSortKey({
+          'nextAiringEpisode': {'timeUntilAiring': 7200, 'episode': 5},
+        }, nowEpochSec: now),
+        now + 7200,
+      );
+    });
+
+    test('GraphQL queries select nextAiringEpisode with airingAt', () {
+      expect(MediaDetailRepository.mediaQuery, contains('nextAiringEpisode'));
+      expect(MediaDetailRepository.mediaQuery, contains('airingAt'));
+      expect(SeasonalRepository.seasonalMediaQuery, contains('nextAiringEpisode'));
+      expect(SeasonalRepository.seasonalMediaQuery, contains('airingAt'));
+      expect(SearchRepository.searchMediaQuery, contains('nextAiringEpisode'));
+      expect(SearchRepository.searchMediaQuery, contains('airingAt'));
+    });
+
+    testWidgets('AiringCountdownBanner renders live countdown, schedule & triggers callback', (tester) async {
+      bool tapped = false;
+      final futureEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3665;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: AiringCountdownBanner(
+              episode: 7,
+              airingAt: futureEpoch,
+              timeUntilAiring: 3665,
+              onOpenSchedule: () => tapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Episode 7 airing in'), findsOneWidget);
+      expect(find.textContaining('1h 01m'), findsOneWidget);
+      expect(find.text('TODAY'), findsOneWidget);
+      expect(find.text('Schedule'), findsOneWidget);
+
+      await tester.tap(find.text('Schedule'));
+      await tester.pump();
+      expect(tapped, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AiringCountdownPill hides for manga and renders for airing anime', (tester) async {
+      final futureEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 2 * 86400 + 3 * 3600;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                AiringCountdownPill.fromMedia({
+                  'type': 'ANIME',
+                  'nextAiringEpisode': {
+                    'episode': 8,
+                    'airingAt': futureEpoch,
+                    'timeUntilAiring': 2 * 86400 + 3 * 3600,
+                  },
+                }),
+                AiringCountdownPill.fromMedia({
+                  'type': 'MANGA',
+                  'chapters': 42,
+                  'nextAiringEpisode': {
+                    'episode': 8,
+                    'airingAt': futureEpoch,
+                    'timeUntilAiring': 3600,
+                  },
+                }),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('Ep 8 • 2d'), findsOneWidget);
+      expect(find.byType(AiringCountdownPill), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('MediaCard renders airing pill across list, compact, and grid modes at 360px width without overflow', (tester) async {
+      final futureEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 5 * 3600 + 20 * 60;
+      final animeMedia = {
+        'id': 20800,
+        'type': 'ANIME',
+        'format': 'TV',
+        'status': 'RELEASING',
+        'episodes': 12,
+        'averageScore': 84,
+        'seasonYear': 2026,
+        'genres': ['Action', 'Drama'],
+        'title': {'userPreferred': 'Yuuki Yuuna wa Yuusha de Aru'},
+        'coverImage': {'large': null},
+        'nextAiringEpisode': {
+          'episode': 6,
+          'airingAt': futureEpoch,
+          'timeUntilAiring': 5 * 3600 + 20 * 60,
+        },
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    MediaCard(media: animeMedia, mode: MediaCardMode.list),
+                    const SizedBox(height: 8),
+                    MediaCard(
+                      media: animeMedia,
+                      mode: MediaCardMode.list,
+                      userProgress: 5,
+                      userScore: 90,
+                      listStatus: 'CURRENT',
+                    ),
+                    const SizedBox(height: 8),
+                    MediaCard(
+                      media: animeMedia,
+                      mode: MediaCardMode.compact,
+                      userProgress: 5,
+                      userScore: 90,
+                      listStatus: 'CURRENT',
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: 170,
+                      height: 250,
+                      child: MediaCard(
+                        media: animeMedia,
+                        mode: MediaCardMode.grid,
+                        inListBadge: 'CURRENT',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('Ep 6 • 5h'), findsNWidgets(4));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('ProgressShelfCard renders trailingBadge countdown cleanly alongside Watching badge', (tester) async {
+      final futureEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3 * 3600 + 15 * 60;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: SizedBox(
+              height: 136,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  ProgressShelfCard(
+                    mediaId: 20800,
+                    title: 'Yuuki Yuuna wa Yuusha de Aru',
+                    coverUrl: null,
+                    badgeText: 'Watching',
+                    badgeColor: AppColors.statusWatching,
+                    trailingBadge: AiringCountdownPill(
+                      episode: 5,
+                      airingAt: futureEpoch,
+                      timeUntilAiring: 3 * 3600 + 15 * 60,
+                      compact: true,
+                    ),
+                    subtitleText: 'Episode 4 of 12',
+                    progress: 4,
+                    total: 12,
+                    accentColor: AppColors.brandBlue,
+                    heroScope: 'test',
+                    onTap: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Watching'), findsOneWidget);
+      expect(find.textContaining('Ep 5 • 3h'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

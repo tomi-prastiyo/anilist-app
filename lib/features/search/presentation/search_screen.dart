@@ -101,25 +101,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
   }
 
+  Future<void> _recordRecentSearch(String raw) async {
+    final trimmed = raw.trim();
+    if (trimmed.length < 2) return;
+    await ref.read(localStorageServiceProvider).addRecentSearch(trimmed);
+    if (mounted) {
+      setState(() {
+        _recentSearches = ref.read(localStorageServiceProvider).getRecentSearches();
+      });
+    }
+  }
+
   void _onSearchChanged(String query) {
     setState(() {});
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () async {
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       if (_searchQuery != query) {
         _lastSearchLastPage = null;
         setState(() => _searchQuery = query);
-        final trimmed = query.trim();
-        if (trimmed.isNotEmpty) {
-          await ref.read(localStorageServiceProvider).addRecentSearch(trimmed);
-          if (mounted) {
-            setState(() {
-              _recentSearches = ref.read(localStorageServiceProvider).getRecentSearches();
-            });
-          }
-        }
         _performSearch(reset: true);
       }
     });
+  }
+
+  void _onSearchSubmitted(String query) {
+    _debounceTimer?.cancel();
+    unawaited(_recordRecentSearch(query));
+    if (_searchQuery != query) {
+      _lastSearchLastPage = null;
+      setState(() => _searchQuery = query);
+      _performSearch(reset: true);
+    }
   }
 
   void _applyRecentSearch(String query) {
@@ -129,6 +141,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     _searchController.selection = TextSelection.collapsed(offset: query.length);
     _lastSearchLastPage = null;
     setState(() => _searchQuery = query);
+    unawaited(_recordRecentSearch(query));
     _performSearch(reset: true);
   }
 
@@ -142,7 +155,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   String _buildCacheKey(String tab, int page) {
     final includeAdult = ref.read(adultContentProvider);
-    return '$tab::${_searchQuery.trim()}::${_filterData.includedGenres.join(',')}:${_filterData.excludedGenres.join(',')}:${_filterData.formats.join(',')}:${_filterData.statuses.join(',')}:${_filterData.seasonYear}:${_filterData.season}:${_filterData.sortBy}::adult=$includeAdult::$page';
+    return '$tab::${_searchQuery.trim()}::${_filterData.includedGenres.join(',')}:${_filterData.excludedGenres.join(',')}:${_filterData.includedTags.join(',')}:${_filterData.excludedTags.join(',')}:${_filterData.formats.join(',')}:${_filterData.statuses.join(',')}:${_filterData.seasonYear}:${_filterData.season}:${_filterData.sortBy}::adult=$includeAdult::$page';
   }
 
   Future<void> _performSearch({bool reset = false}) async {
@@ -192,6 +205,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           type: activeTab == 'Anime' ? 'ANIME' : 'MANGA',
           genreIn: _filterData.includedGenres.isEmpty ? null : _filterData.includedGenres,
           genreNotIn: _filterData.excludedGenres.isEmpty ? null : _filterData.excludedGenres,
+          tagIn: _filterData.includedTags.isEmpty ? null : _filterData.includedTags,
+          tagNotIn: _filterData.excludedTags.isEmpty ? null : _filterData.excludedTags,
           formatIn: _filterData.formats.isEmpty ? null : _filterData.formats,
           statusIn: _filterData.statuses.isEmpty ? null : _filterData.statuses,
           season: activeTab == 'Anime' ? _filterData.season : null,
@@ -265,6 +280,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   }
 
   void _openFilterModal() {
+    final loadedTags = ref.read(mediaTagCollectionProvider).valueOrNull;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -274,6 +290,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         initialFilter: _filterData,
         includeAdult: ref.read(adultContentProvider),
         isAnime: _selectedTabIndex == 0,
+        availableTags: loadedTags,
         onApply: _updateFilters,
       ),
     );
@@ -322,13 +339,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   @override
   Widget build(BuildContext context) {
     final titleLang = ref.watch(titleLanguageProvider);
+    ref.watch(mediaTagCollectionProvider);
     ref.listen<bool>(adultContentProvider, (_, next) {
-      if (!next && _filterData.genres.containsKey('Hentai')) {
-        final cleanedGenres = Map<String, GenreFilterState>.from(_filterData.genres)
+      if (!next) {
+        final nextGenres = Map<String, GenreFilterState>.from(_filterData.genres)
           ..remove('Hentai');
-        setState(() {
-          _filterData = _filterData.copyWith(genres: cleanedGenres);
-        });
+        final allTags = ref.read(mediaTagCollectionProvider).valueOrNull ??
+            SearchRepository.defaultMediaTags;
+        final adultTagNames = allTags
+            .where((t) => t['isAdult'] == true)
+            .map((t) => t['name'] as String?)
+            .whereType<String>()
+            .toSet();
+        final nextTags = Map<String, GenreFilterState>.from(_filterData.tags)
+          ..removeWhere((k, _) => adultTagNames.contains(k));
+        if (nextGenres.length != _filterData.genres.length ||
+            nextTags.length != _filterData.tags.length) {
+          setState(() {
+            _filterData = _filterData.copyWith(genres: nextGenres, tags: nextTags);
+          });
+        }
       }
       _searchCache.clear();
       _hasNextPageCache.clear();
@@ -448,6 +478,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               genreNotIn: _filterData.excludedGenres.isEmpty
                                   ? null
                                   : _filterData.excludedGenres,
+                              tagIn: _filterData.includedTags.isEmpty
+                                  ? null
+                                  : _filterData.includedTags,
+                              tagNotIn: _filterData.excludedTags.isEmpty
+                                  ? null
+                                  : _filterData.excludedTags,
                               formatIn: _filterData.formats.isEmpty
                                   ? null
                                   : _filterData.formats,
@@ -507,6 +543,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               child: TextField(
                 controller: _searchController,
                 onChanged: _onSearchChanged,
+                textInputAction: TextInputAction.search,
+                onSubmitted: _onSearchSubmitted,
                 style: TextStyle(fontSize: 13, color: context.appTextPrimary, fontFamily: 'Overpass'),
                 decoration: InputDecoration(
                   hintText: 'Search anime, manga, characters...',
@@ -864,6 +902,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       ));
     }
 
+    for (final t in _filterData.includedTags) {
+      chips.add(_buildRemovableFilterChip(
+        label: '#$t',
+        color: activeAccent,
+        onRemove: () {
+          final updatedTags = Map<String, GenreFilterState>.from(_filterData.tags)
+            ..remove(t);
+          _updateFilters(_filterData.copyWith(tags: updatedTags));
+        },
+      ));
+    }
+
+    for (final t in _filterData.excludedTags) {
+      chips.add(_buildRemovableFilterChip(
+        label: '-#$t',
+        color: AppColors.statusDropped,
+        onRemove: () {
+          final updatedTags = Map<String, GenreFilterState>.from(_filterData.tags)
+            ..remove(t);
+          _updateFilters(_filterData.copyWith(tags: updatedTags));
+        },
+      ));
+    }
+
     for (final f in _filterData.formats) {
       chips.add(_buildRemovableFilterChip(
         label: f.replaceAll('_', ' '),
@@ -1045,6 +1107,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         inListBadge: id != null ? inListMap[id] : null,
                         onTap: () {
                           if (id != null) {
+                            unawaited(_recordRecentSearch(_searchQuery));
                             Navigator.of(context).push(
                               AppPageRoute(page: MediaDetailScreen(mediaId: id)),
                             );
@@ -1069,6 +1132,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         inListBadge: id != null ? inListMap[id] : null,
                         onTap: () {
                           if (id != null) {
+                            unawaited(_recordRecentSearch(_searchQuery));
                             Navigator.of(context).push(
                               AppPageRoute(page: MediaDetailScreen(mediaId: id)),
                             );
@@ -1096,6 +1160,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     onTap: () {
                       final id = item['id'] as int?;
                       if (id != null) {
+                        unawaited(_recordRecentSearch(_searchQuery));
                         Navigator.of(context).push(
                           AppPageRoute(page: ProfileScreen(userId: id, userName: name)),
                         );
@@ -1167,6 +1232,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   onTap: () {
                     final id = item['id'] as int?;
                     if (id != null) {
+                      unawaited(_recordRecentSearch(_searchQuery));
                       if (_selectedTabIndex == 2) {
                         Navigator.of(context).push(
                           AppPageRoute(page: CharacterDetailScreen(characterId: id)),

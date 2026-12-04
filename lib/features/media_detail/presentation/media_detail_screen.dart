@@ -16,9 +16,11 @@ import '../../../shared/badges/status_chip.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
+import '../../../shared/widgets/airing_countdown.dart';
 import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../home/presentation/airing_schedule_screen.dart';
 import '../../media_editor/presentation/media_editor_bottom_sheet.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -662,6 +664,28 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
               ),
             ),
           ),
+          if ((media['type'] as String? ?? 'ANIME') == 'ANIME')
+            Builder(
+              builder: (context) {
+                final airingData = AiringCountdownData.fromMedia(media);
+                if (airingData == null) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.p16, 2, AppSpacing.p16, 10),
+                    child: AiringCountdownBanner(
+                      episode: airingData.episode,
+                      airingAt: airingData.airingAt,
+                      timeUntilAiring: airingData.timeUntilAiring,
+                      onOpenSchedule: () => Navigator.of(context).push(
+                        AppPageRoute(page: const AiringScheduleScreen()),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           SliverPersistentHeader(
             pinned: true,
             delegate: _SliverTabBarDelegate(

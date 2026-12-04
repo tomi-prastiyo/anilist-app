@@ -10,6 +10,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_util.dart';
 import '../../../../core/utils/text_util.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/airing_countdown.dart';
 import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../../shared/widgets/tactile_scale.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
@@ -56,14 +57,9 @@ class AiringShelf extends ConsumerWidget {
               final episode = schedule['episode'] as int? ?? 1;
               final timeUntil = schedule['timeUntilAiring'] as int?;
               final airingAt = schedule['airingAt'] as int?;
-              final isAired = timeUntil != null && timeUntil <= 0;
-              final countdownText = DateUtil.formatCountdown(timeUntil);
               final exactTime = airingAt != null
                   ? DateFormat('h:mm a').format(DateTime.fromMillisecondsSinceEpoch(airingAt * 1000))
                   : '';
-              final subText = isAired
-                  ? (exactTime.isNotEmpty ? 'Aired $exactTime' : 'Released Today')
-                  : (exactTime.isNotEmpty ? 'Airing $exactTime' : 'Episode $episode Soon');
 
               return TactileScale(
                 onTap: mediaId == null
@@ -116,73 +112,91 @@ class AiringShelf extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      // Top-Right Badge
-                      Positioned(
-                        top: 7,
-                        right: 7,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            gradient: isAired
-                                ? const LinearGradient(
-                                    colors: [Color(0xFF2E9E60), Color(0xFF227848)],
-                                  )
-                                : const LinearGradient(
-                                    colors: [Color(0xFFE91E63), Color(0xFFC2185B)],
+                      // Live Airing Badge & Time Overlay
+                      Positioned.fill(
+                        child: LiveAiringBuilder(
+                          airingAt: airingAt,
+                          timeUntilAiring: timeUntil,
+                          builder: (context, remaining, isAired) {
+                            final countdownText = DateUtil.formatCompactCountdown(remaining);
+                            final subText = isAired
+                                ? (exactTime.isNotEmpty ? 'Aired $exactTime' : 'Released Today')
+                                : (exactTime.isNotEmpty ? 'Airing $exactTime' : 'Episode $episode Soon');
+
+                            return Stack(
+                              children: [
+                                // Top-Right Badge
+                                Positioned(
+                                  top: 7,
+                                  right: 7,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      gradient: isAired
+                                          ? const LinearGradient(
+                                              colors: [Color(0xFF2E9E60), Color(0xFF227848)],
+                                            )
+                                          : const LinearGradient(
+                                              colors: [Color(0xFFE91E63), Color(0xFFC2185B)],
+                                            ),
+                                      borderRadius: BorderRadius.circular(6),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: 0.35),
+                                          blurRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      'Ep $episode • $countdownText',
+                                      style: AppTypography.style(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.white,
+                                      ),
+                                    ),
                                   ),
-                            borderRadius: BorderRadius.circular(6),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            'Ep $episode • $countdownText',
-                            style: AppTypography.style(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Bottom Title & Airing Time Overlay
-                      Positioned(
-                        left: 9,
-                        right: 9,
-                        bottom: 9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.style(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                                height: 1.16,
-                                color: Colors.white,
-                                shadows: const [
-                                  Shadow(color: Colors.black87, blurRadius: 4, offset: Offset(0, 1)),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.style(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withValues(alpha: 0.82),
-                              ),
-                            ),
-                          ],
+                                ),
+                                // Bottom Title & Airing Time Overlay
+                                Positioned(
+                                  left: 9,
+                                  right: 9,
+                                  bottom: 9,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.style(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                          height: 1.16,
+                                          color: Colors.white,
+                                          shadows: const [
+                                            Shadow(color: Colors.black87, blurRadius: 4, offset: Offset(0, 1)),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        subText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.style(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white.withValues(alpha: 0.82),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ],

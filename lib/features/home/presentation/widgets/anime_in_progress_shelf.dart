@@ -6,6 +6,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/settings/content_settings_provider.dart';
 import '../../../../core/utils/media_progress_util.dart';
 import '../../../../core/utils/text_util.dart';
+import '../../../../shared/widgets/airing_countdown.dart';
 import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../../shared/widgets/progress_shelf_card.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
@@ -95,6 +96,8 @@ class AnimeInProgressShelf extends ConsumerWidget {
                   final badgeColor = isRewatching
                       ? AppColors.statusRepeating
                       : (epsBehind > 0 ? AppColors.statusBehind : AppColors.statusWatching);
+                  final hasNextAiring =
+                      !isRewatching && AiringCountdownData.fromMedia(media) != null;
 
                   return ProgressShelfCard(
                     mediaId: mediaId,
@@ -103,6 +106,9 @@ class AnimeInProgressShelf extends ConsumerWidget {
                     bannerUrl: bannerUrl,
                     badgeText: badgeText,
                     badgeColor: badgeColor,
+                    trailingBadge: hasNextAiring
+                        ? AiringCountdownPill.fromMedia(media, compact: true)
+                        : null,
                     subtitleText: 'Episode $progress of ${totalEpisodes ?? '?'}',
                     progress: progress,
                     total: totalEpisodes,

@@ -33,6 +33,89 @@ class DateUtil {
     }
   }
 
+  /// Resolves a concrete epoch-second target for airing, falling back to
+  /// [referenceNow] + [timeUntilAiring] when `airingAt` is absent.
+  static int? resolveAiringAtEpochSec({
+    int? airingAt,
+    int? timeUntilAiring,
+    DateTime? referenceNow,
+  }) {
+    if (airingAt != null && airingAt > 0) return airingAt;
+    if (timeUntilAiring != null) {
+      final nowSec = (referenceNow ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+      return nowSec + timeUntilAiring;
+    }
+    return null;
+  }
+
+  /// Computes remaining seconds until airing from [airingAt], or falls back to
+  /// [timeUntilAiring] if `airingAt` is missing.
+  static int? secondsUntilAiring({
+    int? airingAt,
+    int? timeUntilAiring,
+    DateTime? now,
+  }) {
+    if (airingAt != null && airingAt > 0) {
+      final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+      return airingAt - nowSec;
+    }
+    return timeUntilAiring;
+  }
+
+  /// Compact countdown string tailored for card pills (shortens > 7d to `'Xd'`).
+  static String formatCompactCountdown(int? seconds) {
+    if (seconds == null || seconds <= 0) return 'Aired';
+    if (seconds < 60) return '${seconds}s';
+
+    final duration = Duration(seconds: seconds);
+    final days = duration.inDays;
+    final hours = duration.inHours % 24;
+    final minutes = duration.inMinutes % 60;
+
+    if (days > 7) {
+      return '${days}d';
+    } else if (days > 0) {
+      return '${days}d ${hours}h';
+    } else if (hours > 0) {
+      return '${hours}h ${minutes}m';
+    } else {
+      return '${minutes}m';
+    }
+  }
+
+  /// Detailed countdown string with optional live seconds for hero banners.
+  static String formatDetailedCountdown(int? seconds, {bool includeSeconds = true}) {
+    if (seconds == null || seconds <= 0) return 'Aired';
+
+    final duration = Duration(seconds: seconds);
+    final days = duration.inDays;
+    final hours = duration.inHours % 24;
+    final minutes = duration.inMinutes % 60;
+    final secs = duration.inSeconds % 60;
+
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = secs.toString().padLeft(2, '0');
+
+    if (days > 0) {
+      return includeSeconds
+          ? '${days}d ${hours}h ${minutes}m ${ss}s'
+          : '${days}d ${hours}h ${minutes}m';
+    } else if (hours > 0) {
+      return includeSeconds ? '${hours}h ${mm}m ${ss}s' : '${hours}h ${minutes}m';
+    } else if (minutes > 0) {
+      return includeSeconds ? '${minutes}m ${ss}s' : '${minutes}m';
+    } else {
+      return '${secs}s';
+    }
+  }
+
+  /// Formats an epoch-second airing timestamp into local day/date/time.
+  static String formatAiringLocalDateTime(int? airingAtEpochSec) {
+    if (airingAtEpochSec == null || airingAtEpochSec <= 0) return '';
+    final dt = DateTime.fromMillisecondsSinceEpoch(airingAtEpochSec * 1000);
+    return DateFormat('EEE, MMM d • h:mm a').format(dt);
+  }
+
   /// Converts epoch timestamp in seconds to formatted date time
   static String formatTimestamp(int? seconds) {
     if (seconds == null) return '';
