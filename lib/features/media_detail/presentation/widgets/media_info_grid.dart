@@ -53,6 +53,23 @@ class MediaInfoGrid extends StatelessWidget {
     final endDate = DateUtil.formatFuzzyDate(media['endDate'] as Map<String, dynamic>?);
     final source = _formatSource(media['source'] as String?);
     final country = _formatCountry(media['countryOfOrigin'] as String?);
+    final nextAiring = media['nextAiringEpisode'] as Map<String, dynamic>?;
+    final nextEp = (nextAiring?['episode'] as num?)?.toInt();
+    final nextAiringAt = (nextAiring?['airingAt'] as num?)?.toInt();
+    final nextTimeUntil = (nextAiring?['timeUntilAiring'] as num?)?.toInt();
+    String? nextEpisodeDisplay;
+    if (isAnime && nextEp != null) {
+      final resolvedAt = DateUtil.resolveAiringAtEpochSec(
+        airingAt: nextAiringAt,
+        timeUntilAiring: nextTimeUntil,
+      );
+      final localDt = DateUtil.formatAiringLocalDateTime(resolvedAt);
+      if (localDt.isNotEmpty) {
+        nextEpisodeDisplay = 'Ep $nextEp • $localDt';
+      } else if (nextTimeUntil != null) {
+        nextEpisodeDisplay = 'Ep $nextEp in ${DateUtil.formatCountdown(nextTimeUntil)}';
+      }
+    }
 
     // Extract main studio and producers
     final studioEdges = (media['studios']?['edges'] as List?)?.cast<Map<String, dynamic>>() ?? [];
@@ -87,6 +104,7 @@ class MediaInfoGrid extends StatelessWidget {
       if (volumes != null) {'label': 'Volumes', 'value': '$volumes vols'},
       if (duration != null) {'label': 'Duration', 'value': '$duration mins'},
       {'label': 'Status', 'value': status.isNotEmpty ? status : '?'},
+      if (nextEpisodeDisplay != null) {'label': 'Next Episode', 'value': nextEpisodeDisplay},
       if (seasonDisplay != null) {'label': 'Season', 'value': seasonDisplay},
       if (startDate.isNotEmpty) {'label': 'Start Date', 'value': startDate},
       if (endDate.isNotEmpty) {'label': 'End Date', 'value': endDate},

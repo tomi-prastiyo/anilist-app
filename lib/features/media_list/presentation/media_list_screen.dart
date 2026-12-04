@@ -25,6 +25,7 @@ import 'media_list_controller.dart';
 
 enum ListSortOption {
   updatedAt('Last Updated'),
+  nextAiring('Next Airing (Soonest)'),
   releaseDate('Release Date (Newest)'),
   releaseDateOldest('Release Date (Oldest)'),
   score('Score'),
@@ -57,6 +58,19 @@ class MediaListScreen extends ConsumerStatefulWidget {
     final m = (sd?['month'] as int? ?? 0).clamp(0, 12);
     final d = (sd?['day'] as int? ?? 0).clamp(0, 31);
     return y * 10000 + m * 100 + d;
+  }
+
+  /// Returns epoch seconds of the next airing episode (> now), or `0` if none.
+  static int nextAiringSortKey(Map<String, dynamic>? media, {int? nowEpochSec}) {
+    if (media == null) return 0;
+    final next = media['nextAiringEpisode'] as Map<String, dynamic>?;
+    if (next == null) return 0;
+    final now = nowEpochSec ?? (DateTime.now().millisecondsSinceEpoch ~/ 1000);
+    final airingAt = (next['airingAt'] as num?)?.toInt();
+    if (airingAt != null && airingAt > now) return airingAt;
+    final timeUntil = (next['timeUntilAiring'] as num?)?.toInt();
+    if (timeUntil != null && timeUntil > 0) return now + timeUntil;
+    return 0;
   }
 
   @override
@@ -127,7 +141,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
   @override
   void didUpdateWidget(covariant MediaListScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId || oldWidget.type != widget.type) {
+    if (oldWidget.userId != widget.userId || widget.type != oldWidget.type) {
+      if (widget.type != 'ANIME' && _selectedSort == ListSortOption.nextAiring) {
+        _selectedSort = ListSortOption.updatedAt;
+      }
       if (_isForeignUser(ref.read(authControllerProvider))) {
         _loadForeignLists();
       }
@@ -221,7 +238,11 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                   child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      children: ListSortOption.values.map((opt) {
+                      children: ListSortOption.values
+                          .where((opt) =>
+                              widget.type == 'ANIME' ||
+                              opt != ListSortOption.nextAiring)
+                          .map((opt) {
                         final isSelected = _selectedSort == opt;
                         return ListTile(
                           dense: true,
@@ -888,6 +909,22 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                           final updatedCmp = (b['updatedAt'] as int? ?? 0).compareTo(a['updatedAt'] as int? ?? 0);
                           if (updatedCmp != 0) return updatedCmp;
                           return (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0);
+                        case ListSortOption.nextAiring:
+                          final nowEpoch = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+                          final keyA = MediaListScreen.nextAiringSortKey(
+                            a['media'] as Map<String, dynamic>?,
+                            nowEpochSec: nowEpoch,
+                          );
+                          final keyB = MediaListScreen.nextAiringSortKey(
+                            b['media'] as Map<String, dynamic>?,
+                            nowEpochSec: nowEpoch,
+                          );
+                          if (keyA != keyB) {
+                            if (keyA == 0) return 1;
+                            if (keyB == 0) return -1;
+                            return keyA.compareTo(keyB);
+                          }
+                          return (b['updatedAt'] as int? ?? 0).compareTo(a['updatedAt'] as int? ?? 0);
                         case ListSortOption.releaseDate:
                           final keyA = MediaListScreen.releaseDateSortKey(a['media'] as Map<String, dynamic>?);
                           final keyB = MediaListScreen.releaseDateSortKey(b['media'] as Map<String, dynamic>?);

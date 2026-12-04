@@ -20,6 +20,150 @@ enum AnimeSongSort {
   seasonYearAsc,
   animeTitleAsc,
   songTitleAsc,
+  difficultyDesc,
+  difficultyAsc,
+}
+
+/// Complete client & server filter configuration aligned with AniSongDB `/api/search_request`.
+class AniSongDbFilter {
+  final bool searchAnime;
+  final bool searchSong;
+  final bool searchArtist;
+  final bool searchComposer;
+  final bool partialMatch;
+  final bool matchCase;
+  final bool ignoreDuplicate;
+  final bool includeNormal;
+  final bool includeRebroadcast;
+  final bool includeDub;
+  final Set<String> songCategories;
+  final Set<String> animeTypes;
+  final int? minDifficulty;
+  final int? maxDifficulty;
+  final int? minLengthSec;
+  final int? maxLengthSec;
+  final String mediaFilter; // 'any', 'audio', 'video'
+
+  const AniSongDbFilter({
+    this.searchAnime = true,
+    this.searchSong = true,
+    this.searchArtist = true,
+    this.searchComposer = true,
+    this.partialMatch = true,
+    this.matchCase = false,
+    this.ignoreDuplicate = false,
+    this.includeNormal = true,
+    this.includeRebroadcast = true,
+    this.includeDub = true,
+    this.songCategories = const {},
+    this.animeTypes = const {},
+    this.minDifficulty,
+    this.maxDifficulty,
+    this.minLengthSec,
+    this.maxLengthSec,
+    this.mediaFilter = 'any',
+  });
+
+  bool get hasAllSearchFields =>
+      searchAnime && searchSong && searchArtist && searchComposer;
+
+  bool get hasAnySearchField =>
+      searchAnime || searchSong || searchArtist || searchComposer;
+
+  List<String> get activeBroadcasts {
+    final list = <String>[
+      if (includeNormal) 'normal',
+      if (includeRebroadcast) 'rebroadcast',
+      if (includeDub) 'dub',
+    ];
+    return list.isEmpty ? const ['normal'] : list;
+  }
+
+  bool get hasDifficultyFilter =>
+      minDifficulty != null || maxDifficulty != null;
+
+  bool get hasLengthFilter =>
+      minLengthSec != null || maxLengthSec != null;
+
+  bool get hasNonDefaultFilters =>
+      !hasAllSearchFields ||
+      !partialMatch ||
+      matchCase ||
+      ignoreDuplicate ||
+      !includeNormal ||
+      !includeRebroadcast ||
+      !includeDub ||
+      songCategories.isNotEmpty ||
+      animeTypes.isNotEmpty ||
+      hasDifficultyFilter ||
+      hasLengthFilter ||
+      mediaFilter != 'any';
+
+  String get cacheSignature {
+    final cats = (songCategories.toList()..sort()).join(',');
+    final types = (animeTypes.toList()..sort()).join(',');
+    return [
+      searchAnime ? '1' : '0',
+      searchSong ? '1' : '0',
+      searchArtist ? '1' : '0',
+      searchComposer ? '1' : '0',
+      partialMatch ? '1' : '0',
+      matchCase ? '1' : '0',
+      ignoreDuplicate ? '1' : '0',
+      includeNormal ? '1' : '0',
+      includeRebroadcast ? '1' : '0',
+      includeDub ? '1' : '0',
+      cats,
+      types,
+      minDifficulty?.toString() ?? '',
+      maxDifficulty?.toString() ?? '',
+      minLengthSec?.toString() ?? '',
+      maxLengthSec?.toString() ?? '',
+      mediaFilter,
+    ].join('|');
+  }
+
+  AniSongDbFilter copyWith({
+    bool? searchAnime,
+    bool? searchSong,
+    bool? searchArtist,
+    bool? searchComposer,
+    bool? partialMatch,
+    bool? matchCase,
+    bool? ignoreDuplicate,
+    bool? includeNormal,
+    bool? includeRebroadcast,
+    bool? includeDub,
+    Set<String>? songCategories,
+    Set<String>? animeTypes,
+    int? minDifficulty,
+    int? maxDifficulty,
+    bool clearDifficulty = false,
+    int? minLengthSec,
+    int? maxLengthSec,
+    bool clearLength = false,
+    String? mediaFilter,
+  }) {
+    return AniSongDbFilter(
+      searchAnime: searchAnime ?? this.searchAnime,
+      searchSong: searchSong ?? this.searchSong,
+      searchArtist: searchArtist ?? this.searchArtist,
+      searchComposer: searchComposer ?? this.searchComposer,
+      partialMatch: partialMatch ?? this.partialMatch,
+      matchCase: matchCase ?? this.matchCase,
+      ignoreDuplicate: ignoreDuplicate ?? this.ignoreDuplicate,
+      includeNormal: includeNormal ?? this.includeNormal,
+      includeRebroadcast: includeRebroadcast ?? this.includeRebroadcast,
+      includeDub: includeDub ?? this.includeDub,
+      songCategories: songCategories ?? this.songCategories,
+      animeTypes: animeTypes ?? this.animeTypes,
+      minDifficulty: clearDifficulty ? null : (minDifficulty ?? this.minDifficulty),
+      maxDifficulty: clearDifficulty ? null : (maxDifficulty ?? this.maxDifficulty),
+      minLengthSec: clearLength ? null : (minLengthSec ?? this.minLengthSec),
+      maxLengthSec: clearLength ? null : (maxLengthSec ?? this.maxLengthSec),
+      mediaFilter: mediaFilter ?? this.mediaFilter,
+    );
+  }
 }
 
 class AnimeListMeta {
@@ -56,6 +200,13 @@ class AnimeSongItem {
   final AnimeSongCategory category;
   final String songName;
   final String artist;
+  final String? composer;
+  final String? arranger;
+  final String? songCategory;
+  final String? animeType;
+  final double? difficulty;
+  final bool isDub;
+  final bool isRebroadcast;
   final int? songLengthSeconds;
   final List<String> audioUrls;
   final List<String> videoUrls;
@@ -76,6 +227,13 @@ class AnimeSongItem {
     required this.category,
     required this.songName,
     required this.artist,
+    this.composer,
+    this.arranger,
+    this.songCategory,
+    this.animeType,
+    this.difficulty,
+    this.isDub = false,
+    this.isRebroadcast = false,
     this.songLengthSeconds,
     required this.audioUrls,
     required this.videoUrls,
@@ -84,15 +242,42 @@ class AnimeSongItem {
   bool get hasAudio => audioUrls.isNotEmpty;
   bool get hasVideo => videoUrls.isNotEmpty;
 
-  bool matchesQuery(String rawQuery) {
-    final q = rawQuery.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    return animeTitle.toLowerCase().contains(q) ||
-        animeJpName.toLowerCase().contains(q) ||
-        animeEnName.toLowerCase().contains(q) ||
-        songName.toLowerCase().contains(q) ||
-        artist.toLowerCase().contains(q) ||
-        shortBadge.toLowerCase().contains(q);
+  bool matchesQuery(String rawQuery, {AniSongDbFilter? filter}) {
+    final trimmed = rawQuery.trim();
+    if (trimmed.isEmpty) return true;
+    final matchCase = filter?.matchCase ?? false;
+    final partial = filter?.partialMatch ?? true;
+    final q = matchCase ? trimmed : trimmed.toLowerCase();
+
+    bool matchField(String? value) {
+      final raw = value?.trim() ?? '';
+      if (raw.isEmpty) return false;
+      final candidate = matchCase ? raw : raw.toLowerCase();
+      return partial ? candidate.contains(q) : candidate == q;
+    }
+
+    final checkAnime = filter?.searchAnime ?? true;
+    final checkSong = filter?.searchSong ?? true;
+    final checkArtist = filter?.searchArtist ?? true;
+    final checkComposer = filter?.searchComposer ?? true;
+
+    if (checkAnime &&
+        (matchField(animeTitle) ||
+            matchField(animeJpName) ||
+            matchField(animeEnName))) {
+      return true;
+    }
+    if (checkSong &&
+        (matchField(songName) || (filter == null && matchField(shortBadge)))) {
+      return true;
+    }
+    if (checkArtist && matchField(artist)) {
+      return true;
+    }
+    if (checkComposer && (matchField(composer) || matchField(arranger))) {
+      return true;
+    }
+    return false;
   }
 
   AnimeSongItem copyWith({
@@ -118,6 +303,13 @@ class AnimeSongItem {
       category: category,
       songName: songName,
       artist: artist,
+      composer: composer,
+      arranger: arranger,
+      songCategory: songCategory,
+      animeType: animeType,
+      difficulty: difficulty,
+      isDub: isDub,
+      isRebroadcast: isRebroadcast,
       songLengthSeconds: songLengthSeconds,
       audioUrls: audioUrls,
       videoUrls: videoUrls,
@@ -444,17 +636,139 @@ class AnimeSongsRepository {
           return compareSongsWithinAnime(a, b);
         });
         return copy;
+      case AnimeSongSort.difficultyDesc:
+      case AnimeSongSort.difficultyAsc:
+        final descending = sort == AnimeSongSort.difficultyDesc;
+        copy.sort((a, b) {
+          final da = a.difficulty;
+          final db = b.difficulty;
+          if (da == null && db == null) return compareSongsWithinAnime(a, b);
+          if (da == null) return 1;
+          if (db == null) return -1;
+          final diffCmp = descending ? db.compareTo(da) : da.compareTo(db);
+          if (diffCmp != 0) return diffCmp;
+          return compareSongsWithinAnime(a, b);
+        });
+        return copy;
     }
   }
 
-  /// Parses raw AniSongDB rows into [AnimeSongItem]s, filtering dubs, empty assets,
-  /// duplicates, and applying category filtering.
+  static String? _formatAniSongSeasonBound(String? seasonFilter, int year) {
+    final norm = seasonFilter?.trim().toUpperCase();
+    final label = switch (norm) {
+      'WINTER' => 'Winter',
+      'SPRING' => 'Spring',
+      'SUMMER' => 'Summer',
+      'FALL' || 'AUTUMN' => 'Fall',
+      _ => null,
+    };
+    return label == null ? null : '$label $year';
+  }
+
+  /// Builds AniSongDB `SongFilterOptions` matching `https://anisongdb.com/openapi.json`.
+  static Map<String, dynamic> buildAniSongDbFiltersPayload(
+    AniSongDbFilter filter, {
+    AnimeSongCategory category = AnimeSongCategory.all,
+    String? seasonFilter,
+    int? yearFilter,
+  }) {
+    final songTypes = switch (category) {
+      AnimeSongCategory.opening => const ['opening'],
+      AnimeSongCategory.ending => const ['ending'],
+      AnimeSongCategory.insert => const ['insert'],
+      AnimeSongCategory.all => const ['opening', 'ending', 'insert'],
+    };
+
+    final Map<String, dynamic> out = {
+      'song_types': songTypes,
+      'broadcasts': filter.activeBroadcasts,
+    };
+
+    if (filter.songCategories.isNotEmpty) {
+      out['song_categories'] = filter.songCategories.toList()..sort();
+    }
+    if (filter.animeTypes.isNotEmpty) {
+      out['anime_types'] = filter.animeTypes.toList()..sort();
+    }
+    if (yearFilter != null) {
+      final specific = _formatAniSongSeasonBound(seasonFilter, yearFilter);
+      out['season'] = specific != null
+          ? {'start': specific, 'end': specific}
+          : {'start': 'Winter $yearFilter', 'end': 'Fall $yearFilter'};
+    }
+    if (filter.hasDifficultyFilter) {
+      out['difficulty'] = {
+        'start': (filter.minDifficulty ?? 0).clamp(0, 100),
+        'end': (filter.maxDifficulty ?? 100).clamp(0, 100),
+        'include_no_difficulty': false,
+      };
+    }
+    if (filter.hasLengthFilter) {
+      out['song_length'] = {
+        'start': (filter.minLengthSec ?? 0).clamp(0, 600),
+        'end': (filter.maxLengthSec ?? 300).clamp(0, 600),
+        'include_no_length': false,
+      };
+    }
+    if (filter.mediaFilter == 'audio') {
+      out['media_links'] = {
+        'require_any': ['audio'],
+      };
+    } else if (filter.mediaFilter == 'video') {
+      out['media_links'] = {
+        'require_any': ['hq', 'mq'],
+      };
+    }
+    return out;
+  }
+
+  /// Applies AniSongDB broadcast, category, anime type, difficulty, length & media filters locally.
+  static List<AnimeSongItem> applyAniSongFilter(
+    List<AnimeSongItem> items,
+    AniSongDbFilter filter,
+  ) {
+    final restrictBroadcast =
+        !filter.includeNormal || !filter.includeRebroadcast || !filter.includeDub;
+    return [
+      for (final item in items)
+        if ((!restrictBroadcast ||
+                (item.isDub
+                    ? filter.includeDub
+                    : (item.isRebroadcast
+                        ? filter.includeRebroadcast
+                        : filter.includeNormal))) &&
+            (filter.songCategories.isEmpty ||
+                (item.songCategory != null &&
+                    filter.songCategories
+                        .contains(item.songCategory!.trim().toLowerCase()))) &&
+            (filter.animeTypes.isEmpty ||
+                (item.animeType != null &&
+                    filter.animeTypes
+                        .contains(item.animeType!.trim().toLowerCase()))) &&
+            (!filter.hasDifficultyFilter ||
+                (item.difficulty != null &&
+                    item.difficulty! >= (filter.minDifficulty ?? 0) &&
+                    item.difficulty! <= (filter.maxDifficulty ?? 100))) &&
+            (!filter.hasLengthFilter ||
+                (item.songLengthSeconds != null &&
+                    item.songLengthSeconds! >= (filter.minLengthSec ?? 0) &&
+                    item.songLengthSeconds! <= (filter.maxLengthSec ?? 300))) &&
+            (filter.mediaFilter == 'any' ||
+                (filter.mediaFilter == 'audio' && item.hasAudio) ||
+                (filter.mediaFilter == 'video' && item.hasVideo)))
+          item,
+    ];
+  }
+
+  /// Parses raw AniSongDB rows into [AnimeSongItem]s, filtering dubs (unless [includeDub]),
+  /// empty assets, duplicates, and applying category filtering.
   static List<AnimeSongItem> parseRawSongs(
     List<dynamic> rawItems, {
     String titleLanguage = 'ROMAJI',
     Map<int, AnimeListMeta> metaByAnilistId = const {},
     Map<int, String?> coverFallback = const {},
     AnimeSongCategory filterCategory = AnimeSongCategory.all,
+    bool includeDub = false,
   }) {
     final List<AnimeSongItem> results = [];
     final Set<String> seenKeys = {};
@@ -463,7 +777,9 @@ class AnimeSongsRepository {
     for (final raw in rawItems) {
       if (raw is! Map) continue;
       final item = Map<String, dynamic>.from(raw);
-      if (item['isDub'] == true) continue;
+      final isDub = item['isDub'] == true;
+      if (isDub && !includeDub) continue;
+      final isRebroadcast = item['isRebroadcast'] == true;
 
       final linked = item['linked_ids'];
       final anilistId = linked is Map ? (linked['anilist'] as num?)?.toInt() : null;
@@ -486,8 +802,9 @@ class AnimeSongsRepository {
 
       final songName = (item['songName'] as String? ?? 'Unknown Title').trim();
       final artist = (item['songArtist'] as String? ?? 'Unknown Artist').trim();
+      final dedupSuffix = includeDub ? '|dub=$isDub|reb=$isRebroadcast' : '';
       final dedupKey =
-          '${anilistId ?? 0}|$lowerType|${songName.toLowerCase()}|${artist.toLowerCase()}';
+          '${anilistId ?? 0}|$lowerType|${songName.toLowerCase()}|${artist.toLowerCase()}$dedupSuffix';
       if (!seenKeys.add(dedupKey)) continue;
 
       final numMatch = RegExp(r'\d+').firstMatch(songType);
@@ -519,10 +836,16 @@ class AnimeSongsRepository {
       final (vintageSeason, vintageYear) = parseAnimeVintage(vintageStr);
       final resolvedSeason = meta?.season?.toUpperCase() ?? vintageSeason;
       final resolvedYear = meta?.seasonYear ?? vintageYear;
+      final rawComposer = (item['songComposer'] as String?)?.trim();
+      final rawArranger = (item['songArranger'] as String?)?.trim();
+      final rawSongCategory = (item['songCategory'] as String?)?.trim();
+      final rawAnimeType = (item['animeType'] as String?)?.trim();
+      final difficulty = (item['songDifficulty'] as num?)?.toDouble();
 
       results.add(
         AnimeSongItem(
-          trackId: 'songs:${anilistId ?? 0}:$shortBadge:$songName:$artist',
+          trackId:
+              'songs:${anilistId ?? 0}:$shortBadge:$songName:$artist${isDub ? ':dub' : ''}',
           anilistId: anilistId,
           animeTitle: animeTitle,
           animeJpName: jpName,
@@ -537,6 +860,14 @@ class AnimeSongsRepository {
           category: category,
           songName: songName,
           artist: artist,
+          composer: rawComposer?.isNotEmpty == true ? rawComposer : null,
+          arranger: rawArranger?.isNotEmpty == true ? rawArranger : null,
+          songCategory:
+              rawSongCategory?.isNotEmpty == true ? rawSongCategory : null,
+          animeType: rawAnimeType?.isNotEmpty == true ? rawAnimeType : null,
+          difficulty: difficulty,
+          isDub: isDub,
+          isRebroadcast: isRebroadcast,
           songLengthSeconds: (item['songLength'] as num?)?.round(),
           audioUrls: audioUrls,
           videoUrls: videoUrls,
@@ -618,10 +949,11 @@ class AnimeSongsRepository {
         'https://anisongdb.com/api/anilist_ids_request',
         data: {
           'anilist_ids': chunk,
-          'opening_filter': true,
-          'ending_filter': true,
-          'insert_filter': true,
           'ignore_duplicate': true,
+          'filters': {
+            'song_types': ['opening', 'ending', 'insert'],
+            'broadcasts': ['normal', 'dub', 'rebroadcast'],
+          },
         },
       );
       if (res.data is List) {
@@ -793,6 +1125,7 @@ class AnimeSongsRepository {
     AnimeSongSort sort = AnimeSongSort.defaultOrder,
     int limit = 30,
     List<int> priorityAnilistIds = const [],
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
   }) async {
     final allOrderedMetas = extractOrderedAnimeMetas(rawMediaLists, titleLanguage);
     final scopedMetas = _sortMetasForFetch(
@@ -851,15 +1184,19 @@ class AnimeSongsRepository {
         raw,
         titleLanguage: titleLanguage,
         metaByAnilistId: metaById,
+        includeDub: anisongFilter.includeDub,
       );
       parsed.sort(compareSongsWithinAnime);
       combined.addAll(parsed);
     }
 
-    final filtered = filterBySeasonAndYear(
-      combined,
-      seasonFilter: seasonFilter,
-      yearFilter: yearFilter,
+    final filtered = applyAniSongFilter(
+      filterBySeasonAndYear(
+        combined,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
     );
     final sorted = sortSongs(filtered, sort);
 
@@ -870,7 +1207,7 @@ class AnimeSongsRepository {
     );
   }
 
-  /// Searches across ALL songs in a user's anime list by anime title, song name, or artist.
+  /// Searches across ALL songs in a user's anime list by anime title, song name, artist, or composer.
   Future<AnimeSongsSearchResult> searchMyListSongs({
     required String query,
     required List<Map<String, dynamic>> rawMediaLists,
@@ -879,6 +1216,7 @@ class AnimeSongsRepository {
     String? seasonFilter,
     int? yearFilter,
     List<int> priorityAnilistIds = const [],
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -901,11 +1239,13 @@ class AnimeSongsRepository {
     };
 
     // Path A: Anime titles matching query in user's scoped list
-    final titleMatchIds = _findMatchingAnimeIdsInRawList(
-      rawMediaLists,
-      trimmed,
-      scopedMetaById.keys.toSet(),
-    );
+    final titleMatchIds = anisongFilter.searchAnime
+        ? _findMatchingAnimeIdsInRawList(
+            rawMediaLists,
+            trimmed,
+            scopedMetaById.keys.toSet(),
+          )
+        : const <int>[];
     if (titleMatchIds.isNotEmpty) {
       await _ensureAniSongDbCachedForIds(titleMatchIds);
     }
@@ -927,36 +1267,61 @@ class AnimeSongsRepository {
         raw,
         titleLanguage: titleLanguage,
         metaByAnilistId: scopedMetaById,
+        includeDub: anisongFilter.includeDub,
       );
       parsed.sort(compareSongsWithinAnime);
       addAllUnique(parsed);
     }
 
-    // Path B: AniSongDB song title & artist search intersected with user's list IDs
+    // Path B: AniSongDB song title, artist & composer search intersected with user's list IDs
     bool rankedTimeFallback = false;
     List<dynamic> rawSearchRows = const [];
-    try {
-      final res = await _dio.post(
-        'https://anisongdb.com/api/search_request',
-        data: {
+    final hasRemoteTextFilters = anisongFilter.searchSong ||
+        anisongFilter.searchArtist ||
+        anisongFilter.searchComposer;
+    if (hasRemoteTextFilters) {
+      try {
+        final payload = <String, dynamic>{
           'and_logic': false,
-          'ignore_duplicate': true,
-          'opening_filter': true,
-          'ending_filter': true,
-          'insert_filter': true,
-          'song_name_search_filter': {'search': trimmed, 'partial_match': true},
-          'artist_search_filter': {'search': trimmed, 'partial_match': true},
-        },
-      );
-      if (res.data is List) rawSearchRows = res.data as List;
-    } on DioException catch (e) {
-      final code = e.response?.statusCode;
-      if (code == 400 || code == 422 || code == 500 || code == 502 || code == 503) {
-        rankedTimeFallback = true;
-      } else if (titleMatchIds.isEmpty) {
-        // Fallback to cached songs if offline/transient error when cached items exist
-        final hasAnyCached = scopedMetaById.keys.any(_rawByAnilistId.containsKey);
-        if (!hasAnyCached) rethrow;
+          'ignore_duplicate': anisongFilter.ignoreDuplicate,
+          'filters': buildAniSongDbFiltersPayload(
+            anisongFilter,
+            seasonFilter: seasonFilter,
+            yearFilter: yearFilter,
+          ),
+          if (anisongFilter.searchSong)
+            'song_name_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+            },
+          if (anisongFilter.searchArtist)
+            'artist_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+            },
+          if (anisongFilter.searchComposer)
+            'composer_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+              'arrangement': true,
+            },
+        };
+        final res = await _dio.post(
+          'https://anisongdb.com/api/search_request',
+          data: payload,
+        );
+        if (res.data is List) rawSearchRows = res.data as List;
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        if (code == 400 || code == 422 || code == 500 || code == 502 || code == 503) {
+          rankedTimeFallback = true;
+        } else if (titleMatchIds.isEmpty) {
+          final hasAnyCached = scopedMetaById.keys.any(_rawByAnilistId.containsKey);
+          if (!hasAnyCached) rethrow;
+        }
       }
     }
 
@@ -975,12 +1340,13 @@ class AnimeSongsRepository {
           intersectedRaw,
           titleLanguage: titleLanguage,
           metaByAnilistId: scopedMetaById,
+          includeDub: anisongFilter.includeDub,
         ),
       );
       addAllUnique(parsedSongs);
     }
 
-    // Path C: Scan already cached anime in scopedMetaById for song/artist matches (especially during ranked time)
+    // Path C: Scan already cached anime in scopedMetaById for song/artist/composer matches
     for (final meta in scopedMetas) {
       final raw = _rawByAnilistId[meta.anilistId];
       if (raw == null || raw.isEmpty) continue;
@@ -988,8 +1354,11 @@ class AnimeSongsRepository {
         raw,
         titleLanguage: titleLanguage,
         metaByAnilistId: scopedMetaById,
+        includeDub: anisongFilter.includeDub,
       );
-      addAllUnique(parsed.where((s) => s.matchesQuery(trimmed)));
+      addAllUnique(
+        parsed.where((s) => s.matchesQuery(trimmed, filter: anisongFilter)),
+      );
     }
 
     // Also include priorityAnilistIds at the end if they matched locally and aren't in merged yet
@@ -1007,16 +1376,22 @@ class AnimeSongsRepository {
             raw,
             titleLanguage: titleLanguage,
             metaByAnilistId: scopedMetaById,
+            includeDub: anisongFilter.includeDub,
           );
-          addAllUnique(parsed.where((s) => s.matchesQuery(trimmed)));
+          addAllUnique(
+            parsed.where((s) => s.matchesQuery(trimmed, filter: anisongFilter)),
+          );
         }
       }
     }
 
-    final filtered = filterBySeasonAndYear(
-      merged,
-      seasonFilter: seasonFilter,
-      yearFilter: yearFilter,
+    final filtered = applyAniSongFilter(
+      filterBySeasonAndYear(
+        merged,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
     );
 
     return AnimeSongsSearchResult(
@@ -1092,6 +1467,7 @@ class AnimeSongsRepository {
     String titleLanguage,
     String listStatus, {
     int? maxPerAnime,
+    bool includeDub = true,
   }) async {
     if (mediaList.isEmpty) return const [];
     final (ids, metaMap) =
@@ -1109,6 +1485,7 @@ class AnimeSongsRepository {
         titleLanguage: titleLanguage,
         metaByAnilistId: metaMap,
         coverFallback: _coverCache,
+        includeDub: includeDub,
       );
       parsed.sort(compareSongsWithinAnime);
       songs.addAll(maxPerAnime != null ? parsed.take(maxPerAnime) : parsed);
@@ -1171,28 +1548,43 @@ class AnimeSongsRepository {
 
   Future<List<AnimeSongItem>> _fallbackSearchViaAniList(
     String trimmed,
-    String titleLanguage,
-  ) async {
+    String titleLanguage, {
+    bool includeDub = true,
+  }) async {
     final res = await _apiClient.postGraphQL(
       query: _searchAnimeIdsQuery,
       variables: {'search': trimmed},
     );
     final mediaList =
         (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-    return _fetchSongsFromMediaList(mediaList, titleLanguage, 'SEARCH');
+    return _fetchSongsFromMediaList(
+      mediaList,
+      titleLanguage,
+      'SEARCH',
+      includeDub: includeDub,
+    );
   }
 
   Future<AnimeSongsSearchResult> searchExploreSongs({
     required String query,
     required String titleLanguage,
     AnimeSongCategory category = AnimeSongCategory.all,
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
+    String? seasonFilter,
+    int? yearFilter,
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       return const AnimeSongsSearchResult(items: []);
     }
 
-    final cacheKey = '${titleLanguage.toUpperCase()}::${trimmed.toLowerCase()}';
+    final filtersPayload = buildAniSongDbFiltersPayload(
+      anisongFilter,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+    );
+    final cacheKey =
+        '${titleLanguage.toUpperCase()}::${trimmed.toLowerCase()}::${anisongFilter.cacheSignature}::${seasonFilter ?? ""}|${yearFilter ?? ""}';
     final cached = _exploreSearchCache[cacheKey];
     if (cached != null) {
       final filtered = category == AnimeSongCategory.all
@@ -1207,20 +1599,43 @@ class AnimeSongsRepository {
     List<dynamic> rawList = const [];
     bool rankedTimeFallback = false;
     DioException? primaryError;
+    final effectiveAnime =
+        anisongFilter.hasAnySearchField ? anisongFilter.searchAnime : true;
 
     try {
+      final payload = <String, dynamic>{
+        'and_logic': false,
+        'ignore_duplicate': anisongFilter.ignoreDuplicate,
+        'filters': filtersPayload,
+        if (effectiveAnime)
+          'anime_search_filter': {
+            'search': trimmed,
+            'partial_match': anisongFilter.partialMatch,
+            'match_case': anisongFilter.matchCase,
+          },
+        if (anisongFilter.searchSong)
+          'song_name_search_filter': {
+            'search': trimmed,
+            'partial_match': anisongFilter.partialMatch,
+            'match_case': anisongFilter.matchCase,
+          },
+        if (anisongFilter.searchArtist)
+          'artist_search_filter': {
+            'search': trimmed,
+            'partial_match': anisongFilter.partialMatch,
+            'match_case': anisongFilter.matchCase,
+          },
+        if (anisongFilter.searchComposer)
+          'composer_search_filter': {
+            'search': trimmed,
+            'partial_match': anisongFilter.partialMatch,
+            'match_case': anisongFilter.matchCase,
+            'arrangement': true,
+          },
+      };
       final res = await _dio.post(
         'https://anisongdb.com/api/search_request',
-        data: {
-          'and_logic': false,
-          'ignore_duplicate': true,
-          'opening_filter': true,
-          'ending_filter': true,
-          'insert_filter': true,
-          'anime_search_filter': {'search': trimmed, 'partial_match': true},
-          'song_name_search_filter': {'search': trimmed, 'partial_match': true},
-          'artist_search_filter': {'search': trimmed, 'partial_match': true},
-        },
+        data: payload,
       );
       if (res.data is List) rawList = res.data as List;
     } on DioException catch (e) {
@@ -1231,18 +1646,20 @@ class AnimeSongsRepository {
           statusCode == 500 ||
           statusCode == 502 ||
           statusCode == 503) {
-        // AMQ disables song/artist search during ranked time (returns 400/422/503); fall back to anime title search
+        // AMQ disables song/artist/composer search during ranked time; fall back to anime search
         rankedTimeFallback = true;
         try {
           final res = await _dio.post(
             'https://anisongdb.com/api/search_request',
             data: {
               'and_logic': false,
-              'ignore_duplicate': true,
-              'opening_filter': true,
-              'ending_filter': true,
-              'insert_filter': true,
-              'anime_search_filter': {'search': trimmed, 'partial_match': true},
+              'ignore_duplicate': anisongFilter.ignoreDuplicate,
+              'filters': filtersPayload,
+              'anime_search_filter': {
+                'search': trimmed,
+                'partial_match': anisongFilter.partialMatch,
+                'match_case': anisongFilter.matchCase,
+              },
             },
           );
           if (res.data is List) {
@@ -1260,14 +1677,26 @@ class AnimeSongsRepository {
         rawList,
         titleLanguage: titleLanguage,
         coverFallback: _coverCache,
+        includeDub: anisongFilter.includeDub,
       ),
     );
 
     if (parsed.isEmpty) {
       try {
-        final fallback = await _fallbackSearchViaAniList(trimmed, titleLanguage);
+        final fallback = await _fallbackSearchViaAniList(
+          trimmed,
+          titleLanguage,
+          includeDub: anisongFilter.includeDub,
+        );
         if (fallback.isNotEmpty) {
-          parsed = fallback;
+          parsed = applyAniSongFilter(
+            filterBySeasonAndYear(
+              fallback,
+              seasonFilter: seasonFilter,
+              yearFilter: yearFilter,
+            ),
+            anisongFilter,
+          );
           primaryError = null;
         } else if (primaryError != null) {
           throw primaryError;
@@ -1277,6 +1706,14 @@ class AnimeSongsRepository {
         rethrow;
       }
     } else {
+      parsed = applyAniSongFilter(
+        filterBySeasonAndYear(
+          parsed,
+          seasonFilter: seasonFilter,
+          yearFilter: yearFilter,
+        ),
+        anisongFilter,
+      );
       final idsForCovers = parsed
           .map((e) => e.anilistId)
           .whereType<int>()

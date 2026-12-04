@@ -30,6 +30,11 @@ class SeasonalRepository {
           format
           status
           episodes
+          nextAiringEpisode {
+            airingAt
+            episode
+            timeUntilAiring
+          }
           averageScore
           genres
           seasonYear

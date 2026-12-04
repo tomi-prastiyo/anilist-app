@@ -5,6 +5,7 @@ import '../../core/utils/score_util.dart';
 import '../../core/utils/text_util.dart';
 import '../badges/format_chip.dart';
 import '../image/app_network_image.dart';
+import '../widgets/airing_countdown.dart';
 import '../widgets/media_progress_bar.dart';
 import '../widgets/progress_increment_pills.dart';
 import '../widgets/tactile_scale.dart';
@@ -84,6 +85,7 @@ class MediaCard extends StatelessWidget {
         : 0;
 
     final isManga = chapters != null || media['type'] == 'MANGA';
+    final airingData = isManga ? null : AiringCountdownData.fromMedia(media);
     final unitLabel = isManga ? 'Chapter' : 'Episode';
     final bool isPersonalList = userProgress != null ||
         onIncrementProgress != null ||
@@ -235,7 +237,9 @@ class MediaCard extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                if (status != null)
+                                if (airingData != null && status == 'RELEASING')
+                                  AiringCountdownPill.fromMedia(media, compact: true)
+                                else if (status != null) ...[
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                     decoration: BoxDecoration(
@@ -253,6 +257,9 @@ class MediaCard extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+                                  if (airingData != null)
+                                    AiringCountdownPill.fromMedia(media, compact: true),
+                                ],
                                 if (media['isAdult'] == true)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
@@ -360,112 +367,124 @@ class MediaCard extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Status Pill + Personal Score Row
+                            // Status Pill + Countdown + Personal Score Row
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                          // Status / Behind badge
-                          if (listStatus == 'REPEATING')
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: AppColors.statusRepeating.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: AppColors.statusRepeating.withValues(alpha: 0.40),
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 5,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      // Status / Behind badge
+                                      if (listStatus == 'REPEATING')
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.statusRepeating.withValues(alpha: 0.18),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: AppColors.statusRepeating.withValues(alpha: 0.40),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            isManga ? 'Rereading' : 'Rewatching',
+                                            style: const TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.statusRepeating,
+                                            ),
+                                          ),
+                                        )
+                                      else if (listStatus != null &&
+                                          listStatus != 'CURRENT' &&
+                                          const {'COMPLETED', 'PLANNING', 'PAUSED', 'DROPPED'}
+                                              .contains(listStatus!.toUpperCase()))
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: _badgeColorForListStatus(listStatus!).withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: _badgeColorForListStatus(listStatus!).withValues(alpha: 0.36),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${listStatus![0].toUpperCase()}${listStatus!.substring(1).toLowerCase()}',
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: _badgeColorForListStatus(listStatus!),
+                                            ),
+                                          ),
+                                        )
+                                      else if (epsBehind > 0)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.statusBehind.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(color: AppColors.statusBehind.withValues(alpha: 0.3)),
+                                          ),
+                                          child: Text(
+                                            '$epsBehind behind',
+                                            style: const TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.statusBehind,
+                                            ),
+                                          ),
+                                        )
+                                      else if (isManga)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF7C57E8).withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(color: const Color(0xFF7C57E8).withValues(alpha: 0.3)),
+                                          ),
+                                          child: const Text(
+                                            'Reading',
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF7C57E8),
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.statusWatching.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(4),
+                                            border: Border.all(color: AppColors.statusWatching.withValues(alpha: 0.3)),
+                                          ),
+                                          child: const Text(
+                                            'Up to date',
+                                            style: TextStyle(
+                                              fontFamily: 'Overpass',
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.statusWatching,
+                                            ),
+                                          ),
+                                        ),
+                                      if (airingData != null)
+                                        AiringCountdownPill.fromMedia(media, compact: true),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                isManga ? 'Rereading' : 'Rewatching',
-                                style: const TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.statusRepeating,
-                                ),
-                              ),
-                            )
-                          else if (listStatus != null &&
-                              listStatus != 'CURRENT' &&
-                              const {'COMPLETED', 'PLANNING', 'PAUSED', 'DROPPED'}
-                                  .contains(listStatus!.toUpperCase()))
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: _badgeColorForListStatus(listStatus!).withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: _badgeColorForListStatus(listStatus!).withValues(alpha: 0.36),
-                                ),
-                              ),
-                              child: Text(
-                                '${listStatus![0].toUpperCase()}${listStatus!.substring(1).toLowerCase()}',
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: _badgeColorForListStatus(listStatus!),
-                                ),
-                              ),
-                            )
-                          else if (epsBehind > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: AppColors.statusBehind.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: AppColors.statusBehind.withValues(alpha: 0.3)),
-                              ),
-                              child: Text(
-                                '$epsBehind behind',
-                                style: const TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.statusBehind,
-                                ),
-                              ),
-                            )
-                          else if (isManga)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF7C57E8).withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: const Color(0xFF7C57E8).withValues(alpha: 0.3)),
-                              ),
-                              child: const Text(
-                                'Reading',
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF7C57E8),
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: AppColors.statusWatching.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: AppColors.statusWatching.withValues(alpha: 0.3)),
-                              ),
-                              child: const Text(
-                                'Up to date',
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.statusWatching,
-                                ),
-                              ),
-                            ),
+                                const SizedBox(width: 6),
 
-                          // Personal Score Badge (Interactive)
-                          GestureDetector(
-                            onTap: onUpdateScore,
+                                // Personal Score Badge (Interactive)
+                                GestureDetector(
+                                  onTap: onUpdateScore,
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
@@ -587,6 +606,8 @@ class MediaCard extends StatelessWidget {
     final format = media['format'] as String?;
     final episodes = media['episodes'] as int? ?? media['chapters'] as int?;
     final color = accentColor ?? AppColors.brandBlue;
+    final isManga = media['chapters'] != null || media['type'] == 'MANGA';
+    final airingData = isManga ? null : AiringCountdownData.fromMedia(media);
 
     return Container(
       decoration: BoxDecoration(
@@ -642,10 +663,9 @@ class MediaCard extends StatelessWidget {
                           const SizedBox(width: 6),
                         ],
                         if (userProgress != null)
-                          Expanded(
+                          Flexible(
                             child: Text(
-                              (userVolumeProgress != null &&
-                                      (media['chapters'] != null || media['type'] == 'MANGA'))
+                              (userVolumeProgress != null && isManga)
                                   ? 'Ch $userProgress/${episodes ?? '?'} • Vol $userVolumeProgress/${media['volumes'] ?? '?'}'
                                   : 'Prog: $userProgress / ${episodes ?? '?'}',
                               maxLines: 1,
@@ -658,6 +678,10 @@ class MediaCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                        if (airingData != null) ...[
+                          const SizedBox(width: 6),
+                          AiringCountdownPill.fromMedia(media, compact: true),
+                        ],
                       ],
                     ),
                   ],
@@ -730,6 +754,8 @@ class MediaCard extends StatelessWidget {
         media['coverImage']?['medium'];
     final format = media['format'] as String?;
     final color = accentColor ?? context.appAccent;
+    final isManga = media['chapters'] != null || media['type'] == 'MANGA';
+    final airingData = isManga ? null : AiringCountdownData.fromMedia(media);
 
     return TactileScale(
       onTap: onTap,
@@ -843,6 +869,8 @@ class MediaCard extends StatelessWidget {
                     spacing: 4,
                     runSpacing: 3,
                     children: [
+                      if (airingData != null)
+                        AiringCountdownPill.fromMedia(media, overlay: true),
                       if (media['isAdult'] == true)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
@@ -877,7 +905,8 @@ class MediaCard extends StatelessWidget {
                         ),
                     ],
                   ),
-                  if ((media['isAdult'] == true) ||
+                  if ((airingData != null) ||
+                      (media['isAdult'] == true) ||
                       (inListBadge != null && inListBadge!.isNotEmpty))
                     const SizedBox(height: 4),
                   Row(

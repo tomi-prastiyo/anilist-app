@@ -51,10 +51,11 @@ class LocalStorageService {
 
   Future<void> addRecentSearch(String query) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.length < 2) return;
 
     final current = getRecentSearches();
-    current.remove(trimmed);
+    final lower = trimmed.toLowerCase();
+    current.removeWhere((e) => e.toLowerCase() == lower);
     current.insert(0, trimmed);
     if (current.length > 10) current.removeLast();
     await _prefs.setStringList(keyRecentSearches, current);

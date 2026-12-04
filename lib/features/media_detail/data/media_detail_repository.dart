@@ -40,6 +40,7 @@ class MediaDetailRepository {
         isAdult
         description(asHtml: false)
         nextAiringEpisode {
+          airingAt
           episode
           timeUntilAiring
         }

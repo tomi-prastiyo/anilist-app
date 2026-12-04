@@ -11,6 +11,7 @@ import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/airing_countdown.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
@@ -312,8 +313,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                           final exactTime = airingAt != null
                               ? DateFormat('h:mm a').format(DateTime.fromMillisecondsSinceEpoch(airingAt * 1000))
                               : '';
-                          final countdown = DateUtil.formatCountdown(timeUntil);
-                          final isAired = timeUntil != null && timeUntil <= 0;
                           final formatLabel = TextUtil.formatMediaFormat(format);
 
                           return TactileScale(
@@ -377,23 +376,30 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                                               // Airing badge row
                                               Row(
                                                 children: [
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                    decoration: BoxDecoration(
-                                                      color: isAired
-                                                          ? context.appInputSurface
-                                                          : AppColors.statusBehind.withValues(alpha: 0.2),
-                                                      borderRadius: BorderRadius.circular(4),
-                                                    ),
-                                                    child: Text(
-                                                      isAired ? 'Aired' : 'Ep $episode in $countdown',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Overpass',
-                                                        fontSize: 9.5,
-                                                        fontWeight: FontWeight.w800,
-                                                        color: isAired ? AppColors.scoreHigh : AppColors.statusBehind,
-                                                      ),
-                                                    ),
+                                                  LiveAiringBuilder(
+                                                    airingAt: airingAt,
+                                                    timeUntilAiring: timeUntil,
+                                                    builder: (context, remaining, isAired) {
+                                                      final countdown = DateUtil.formatCompactCountdown(remaining);
+                                                      return Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                        decoration: BoxDecoration(
+                                                          color: isAired
+                                                              ? context.appInputSurface
+                                                              : AppColors.statusBehind.withValues(alpha: 0.2),
+                                                          borderRadius: BorderRadius.circular(4),
+                                                        ),
+                                                        child: Text(
+                                                          isAired ? 'Aired' : 'Ep $episode in $countdown',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Overpass',
+                                                            fontSize: 9.5,
+                                                            fontWeight: FontWeight.w800,
+                                                            color: isAired ? AppColors.scoreHigh : AppColors.statusBehind,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    },
                                                   ),
                                                   const SizedBox(width: 6),
                                                   Text(
