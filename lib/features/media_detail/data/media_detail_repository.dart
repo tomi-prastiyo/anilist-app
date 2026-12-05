@@ -379,23 +379,25 @@ class MediaDetailRepository {
     int? malId,
     required String queryTitle,
   }) async {
-    // Tier 1: Exact AniList ID lookup
-    try {
-      final res = await _themesDio.post(
-        'https://anisongdb.com/api/anilist_ids_request',
-        data: {
-          'anilist_ids': [anilistId],
-          'opening_filter': true,
-          'ending_filter': true,
-          'insert_filter': true,
-          'ignore_duplicate': true,
-        },
-      );
-      if (res.data is List) {
-        final parsed = parseAndSortThemes(res.data as List);
-        if (_hasAnyTheme(parsed)) return parsed;
-      }
-    } catch (_) {}
+    // Tier 1: Exact AniList ID lookup (skip when anilistId <= 0, e.g. MAL-only titles)
+    if (anilistId > 0) {
+      try {
+        final res = await _themesDio.post(
+          'https://anisongdb.com/api/anilist_ids_request',
+          data: {
+            'anilist_ids': [anilistId],
+            'opening_filter': true,
+            'ending_filter': true,
+            'insert_filter': true,
+            'ignore_duplicate': true,
+          },
+        );
+        if (res.data is List) {
+          final parsed = parseAndSortThemes(res.data as List);
+          if (_hasAnyTheme(parsed)) return parsed;
+        }
+      } catch (_) {}
+    }
 
     // Tier 2: Exact MAL ID lookup
     if (malId != null) {

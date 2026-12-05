@@ -12,6 +12,10 @@ import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/in_app_video_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../mal_addon/data/mal_api_client.dart';
+import '../../mal_addon/data/mal_models.dart';
+import '../../mal_addon/presentation/mal_addon_controller.dart';
+import '../../mal_addon/presentation/mal_media_detail_screen.dart';
 import '../../media_detail/data/theme_audio_service.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_list/data/media_list_repository.dart';
@@ -77,6 +81,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   String? _myListError;
   List<AnimeSongItem> _myListSongs = const [];
   int _myListRequestSeq = 0;
+  List<MalListEntry>? _cachedMalAnimeList;
 
   // My List full search state (song title + artist + anime title)
   bool _isSearchingMyList = false;
@@ -113,6 +118,59 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   List<Map<String, dynamic>>? _activeRawLists() {
     if (_isViewingOtherUser) return _foreignRawLists;
     return ref.read(animeListControllerProvider).valueOrNull;
+  }
+
+  Future<List<MalListEntry>> _getMalOnlyEntries(
+    List<Map<String, dynamic>> rawAniLists,
+  ) async {
+    if (_isViewingOtherUser) return const [];
+    final malState = ref.read(malAddonControllerProvider);
+    if (!malState.enabled || !malState.isConnected) return const [];
+
+    try {
+      _cachedMalAnimeList ??= await ref
+          .read(malApiClientProvider)
+          .fetchUserMediaList(isManga: false);
+    } catch (_) {
+      return const [];
+    }
+
+    final malList = _cachedMalAnimeList;
+    if (malList == null || malList.isEmpty) return const [];
+
+    final aniMalIds = <int>{};
+    for (final group in rawAniLists) {
+      final entries = (group['entries'] as List?) ?? const [];
+      for (final raw in entries) {
+        if (raw is Map) {
+          final media = raw['media'];
+          if (media is Map) {
+            final mid = (media['idMal'] as num?)?.toInt();
+            if (mid != null && mid > 0) aniMalIds.add(mid);
+          }
+        }
+      }
+    }
+    return malList.where((e) => !aniMalIds.contains(e.malId)).toList();
+  }
+
+  void _openSongAnimeDetail(AnimeSongItem item) {
+    if (item.anilistId != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MediaDetailScreen(mediaId: item.anilistId!),
+        ),
+      );
+      return;
+    }
+    final malId = item.malId;
+    if (malId != null && malId > 0) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MalMediaDetailScreen(malId: malId, isManga: false),
+        ),
+      );
+    }
   }
 
   String _currentMyListFilterKey() {
@@ -340,9 +398,29 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         priorityAnilistIds: priorityIds,
         anisongFilter: _anisongFilter,
       );
+      List<AnimeSongItem> mergedItems = page.items;
+      final malOnly = await _getMalOnlyEntries(rawLists);
+      if (malOnly.isNotEmpty) {
+        final malSongs = await repo.fetchSongsForMalEntries(
+          malOnlyEntries: malOnly,
+          titleLanguage: titleLang,
+          statusFilter: _myListStatusFilter,
+          seasonFilter: _seasonFilter,
+          yearFilter: _yearFilter,
+          anisongFilter: _anisongFilter,
+        );
+        if (malSongs.isNotEmpty) {
+          final seen = <String>{for (final it in mergedItems) it.trackId};
+          final next = List<AnimeSongItem>.from(mergedItems);
+          for (final s in malSongs) {
+            if (seen.add(s.trackId)) next.add(s);
+          }
+          mergedItems = AnimeSongsRepository.sortSongs(next, _sortBy);
+        }
+      }
       if (!mounted || reqId != _myListRequestSeq) return;
       setState(() {
-        _myListSongs = page.items;
+        _myListSongs = mergedItems;
         _loadedMyListAnimeCount = page.loadedAnimeCount;
         _totalMyListAnimeCount = page.totalAnimeCount;
         _lastLoadedMyListKey = _currentMyListFilterKey();
@@ -397,9 +475,32 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         priorityAnilistIds: priorityIds,
         anisongFilter: _anisongFilter,
       );
+      List<AnimeSongItem> mergedSearch = res.items;
+      final malOnly = await _getMalOnlyEntries(rawLists);
+      if (malOnly.isNotEmpty) {
+        final malSongs = await repo.fetchSongsForMalEntries(
+          malOnlyEntries: malOnly,
+          titleLanguage: titleLang,
+          statusFilter: _myListStatusFilter,
+          seasonFilter: _seasonFilter,
+          yearFilter: _yearFilter,
+          anisongFilter: _anisongFilter,
+        );
+        final matchingMal = malSongs
+            .where((s) => s.matchesQuery(trimmed, filter: _anisongFilter))
+            .toList();
+        if (matchingMal.isNotEmpty) {
+          final seen = <String>{for (final it in mergedSearch) it.trackId};
+          final next = List<AnimeSongItem>.from(mergedSearch);
+          for (final s in matchingMal) {
+            if (seen.add(s.trackId)) next.add(s);
+          }
+          mergedSearch = next;
+        }
+      }
       if (!mounted || seq != _myListSearchSeq) return;
       setState(() {
-        _myListSearchResults = res.items;
+        _myListSearchResults = mergedSearch;
         _isMyListRankedTimeFallback = res.isRankedTimeFallback;
         _isSearchingMyList = false;
       });
@@ -2640,15 +2741,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       child: Row(
         children: [
           GestureDetector(
-            onTap: item.anilistId == null
+            onTap: (item.anilistId == null && item.malId == null)
                 ? null
-                : () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => MediaDetailScreen(mediaId: item.anilistId!),
-                      ),
-                    );
-                  },
+                : () => _openSongAnimeDetail(item),
             child: AppNetworkImage(
               imageUrl: item.coverUrl,
               width: 44,
@@ -2730,6 +2825,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                         if (item.seasonYear != null) '${item.seasonYear}',
                       ].where((s) => s.isNotEmpty).join(' '),
                     if (item.animeType != null) item.animeType!.toUpperCase(),
+                    if (item.anilistId == null && item.malId != null) 'MAL',
                     if (item.difficulty != null) '${item.difficulty!.round()}%',
                     if (item.isDub) 'DUB',
                   ].join(' • '),
@@ -2825,12 +2921,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   launchExternalVideoOrWebUrl(item.audioUrls.first);
                 } else if (value == 'open_video' && item.hasVideo) {
                   launchExternalVideoOrWebUrl(item.videoUrls.first);
-                } else if (value == 'open_anime' && item.anilistId != null) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => MediaDetailScreen(mediaId: item.anilistId!),
-                    ),
-                  );
+                } else if (value == 'open_anime' &&
+                    (item.anilistId != null || item.malId != null)) {
+                  _openSongAnimeDetail(item);
                 } else if (value == 'copy') {
                   _copySongInfo(item);
                 }
@@ -2858,7 +2951,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       ],
                     ),
                   ),
-                if (item.anilistId != null)
+                if (item.anilistId != null || item.malId != null)
                   const PopupMenuItem<String>(
                     value: 'open_anime',
                     child: Row(

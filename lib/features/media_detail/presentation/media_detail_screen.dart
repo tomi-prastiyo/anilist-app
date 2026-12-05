@@ -24,6 +24,7 @@ import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/airing_schedule_screen.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
+import '../../mal_addon/presentation/widgets/mal_dual_score_badge.dart';
 import '../../media_editor/presentation/media_editor_bottom_sheet.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -582,6 +583,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   if (format != null) FormatChip(format: format),
                                   if (status != null) StatusChip(status: status),
                                   if (score != null) ScoreBadge(score: score),
+                                  MalDualScoreBadge(
+                                    malId: media['idMal'] as int?,
+                                    isManga: media['type'] == 'MANGA',
+                                  ),
                                 ],
                               ),
                             ],
@@ -847,7 +852,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         ),
         const SizedBox(height: 10),
         MediaInfoGrid(media: media),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        MalStatsComparisonCard(
+          malId: media['idMal'] as int?,
+          isManga: !isAnime,
+          anilistAverageScore: (media['averageScore'] as num?)?.toDouble(),
+        ),
+        const SizedBox(height: 4),
 
         // Official Rankings Highlights
         if (rankings.isNotEmpty) ...[

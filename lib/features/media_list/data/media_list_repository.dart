@@ -137,6 +137,29 @@ class MediaListRepository {
     }
   ''';
 
+  static const String resolveMediaByMalIdsQuery = r'''
+    query ResolveMediaByMalIds($malIds: [Int], $type: MediaType) {
+      Page(page: 1, perPage: 50) {
+        media(idMal_in: $malIds, type: $type) {
+          id
+          idMal
+          title {
+            romaji
+            english
+            userPreferred
+          }
+          coverImage {
+            large
+            medium
+          }
+          episodes
+          chapters
+          volumes
+        }
+      }
+    }
+  ''';
+
   Future<List<Map<String, dynamic>>> fetchUserMediaLists({
     required int userId,
     required String type, // ANIME or MANGA
@@ -203,5 +226,38 @@ class MediaListRepository {
       variables: {'id': id},
     );
     return response['DeleteMediaListEntry']?['deleted'] == true;
+  }
+
+  /// Resolves AniList media metadata for a list of MAL IDs in batches of 50.
+  /// Returns a map keyed by `idMal`.
+  Future<Map<int, Map<String, dynamic>>> resolveMediaByMalIds({
+    required List<int> malIds,
+    required String type,
+  }) async {
+    final uniqueIds = malIds.where((id) => id > 0).toSet().toList();
+    if (uniqueIds.isEmpty) return const {};
+
+    final resolved = <int, Map<String, dynamic>>{};
+    for (var i = 0; i < uniqueIds.length; i += 50) {
+      final end = (i + 50) < uniqueIds.length ? i + 50 : uniqueIds.length;
+      final batch = uniqueIds.sublist(i, end);
+      final response = await _apiClient.postGraphQL(
+        query: resolveMediaByMalIdsQuery,
+        variables: {
+          'malIds': batch,
+          'type': type.toUpperCase(),
+        },
+      );
+      final mediaList =
+          (response['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ??
+              const [];
+      for (final m in mediaList) {
+        final idMal = (m['idMal'] as num?)?.toInt();
+        if (idMal != null && idMal > 0) {
+          resolved[idMal] = m;
+        }
+      }
+    }
+    return resolved;
   }
 }

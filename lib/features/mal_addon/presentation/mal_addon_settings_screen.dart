@@ -6,7 +6,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../shared/image/app_avatar.dart';
 import 'mal_addon_controller.dart';
+import 'mal_catalog_screen.dart';
 import 'mal_oauth_webview_screen.dart';
+import 'mal_sync_center_screen.dart';
 
 /// Settings screen for the opt-in MyAnimeList (MAL) Add-on.
 class MalAddonSettingsScreen extends ConsumerWidget {
@@ -518,6 +520,99 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                 ),
               ),
             ],
+
+            const SizedBox(height: 16),
+
+            // 5. MAL Tools (Sync Center & Library/Search)
+            Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                    child: Text(
+                      'MAL TOOLS',
+                      style: AppTypography.style(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: context.appTextMuted,
+                      ),
+                    ),
+                  ),
+                  if (state.isConnected) ...[
+                    ListTile(
+                      key: const ValueKey('mal_open_sync_center_tile'),
+                      leading: const Icon(
+                        Icons.compare_arrows_rounded,
+                        color: _malBlue,
+                      ),
+                      title: Text(
+                        'Sync Center (Diff / Import / Export)',
+                        style: AppTypography.style(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.appTextPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Compare AniList & MAL lists, resolve conflicts, import/export',
+                        style: AppTypography.style(
+                          fontSize: 11.5,
+                          color: context.appTextSecondary,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: context.appTextMuted,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const MalSyncCenterScreen(),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: cardBorder),
+                  ],
+                  ListTile(
+                    key: const ValueKey('mal_open_catalog_tile'),
+                    leading: const Icon(
+                      Icons.manage_search_rounded,
+                      color: _malBlue,
+                    ),
+                    title: Text(
+                      'MAL Library & Search',
+                      style: AppTypography.style(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.appTextPrimary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Browse your MAL list & search MAL-only titles like Gensou Mangekyou',
+                      style: AppTypography.style(
+                        fontSize: 11.5,
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: context.appTextMuted,
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const MalCatalogScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
 
           const SizedBox(height: 16),
@@ -529,7 +624,7 @@ class MalAddonSettingsScreen extends ConsumerWidget {
               border: Border.all(color: cardBorder),
             ),
             child: Text(
-              'Note: AniList always remains your main database. Titles without a MAL ID are skipped safely without blocking AniList updates. Failed MAL requests are queued here for retry.\n\nComing in Fase 2: Dual MAL scores on Media Detail, Sync Center (Import/Export), and standalone MAL-only tracking (for titles like Gensou Mangekyou).',
+              'Note: AniList always remains your main database. Titles without a MAL ID are skipped safely without blocking AniList updates, and you can track MAL-only titles directly via MAL Library & Search or Sync Center.',
               style: AppTypography.style(
                 fontSize: 11.5,
                 height: 1.4,

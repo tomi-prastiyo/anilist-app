@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/text_util.dart';
+import '../../mal_addon/data/mal_models.dart';
+import '../../mal_addon/data/mal_sync_mapper.dart';
 
 final animeSongsRepositoryProvider = Provider<AnimeSongsRepository>((ref) {
   return AnimeSongsRepository(ref.watch(apiClientProvider));
@@ -187,6 +189,7 @@ class AnimeListMeta {
 class AnimeSongItem {
   final String trackId;
   final int? anilistId;
+  final int? malId;
   final String animeTitle;
   final String animeJpName;
   final String animeEnName;
@@ -214,6 +217,7 @@ class AnimeSongItem {
   const AnimeSongItem({
     required this.trackId,
     this.anilistId,
+    this.malId,
     required this.animeTitle,
     required this.animeJpName,
     required this.animeEnName,
@@ -290,6 +294,7 @@ class AnimeSongItem {
     return AnimeSongItem(
       trackId: trackId,
       anilistId: anilistId,
+      malId: malId,
       animeTitle: animeTitle ?? this.animeTitle,
       animeJpName: animeJpName,
       animeEnName: animeEnName,
@@ -355,6 +360,7 @@ class AnimeSongsRepository {
   );
 
   final Map<int, List<Map<String, dynamic>>> _rawByAnilistId = {};
+  final Map<int, List<Map<String, dynamic>>> _rawByMalId = {};
   final Map<int, String?> _coverCache = {};
   final Map<String, AnimeSongsSearchResult> _exploreSearchCache = {};
   final Map<String, List<AnimeSongItem>> _exploreFilterCache = {};
@@ -766,6 +772,7 @@ class AnimeSongsRepository {
     List<dynamic> rawItems, {
     String titleLanguage = 'ROMAJI',
     Map<int, AnimeListMeta> metaByAnilistId = const {},
+    Map<int, AnimeListMeta> metaByMalId = const {},
     Map<int, String?> coverFallback = const {},
     AnimeSongCategory filterCategory = AnimeSongCategory.all,
     bool includeDub = false,
@@ -783,6 +790,7 @@ class AnimeSongsRepository {
 
       final linked = item['linked_ids'];
       final anilistId = linked is Map ? (linked['anilist'] as num?)?.toInt() : null;
+      final malId = linked is Map ? (linked['myanimelist'] as num?)?.toInt() : null;
       final songType = (item['songType'] as String? ?? 'Theme').trim();
       final lowerType = songType.toLowerCase();
       final isOpening = lowerType.startsWith('opening');
@@ -803,8 +811,9 @@ class AnimeSongsRepository {
       final songName = (item['songName'] as String? ?? 'Unknown Title').trim();
       final artist = (item['songArtist'] as String? ?? 'Unknown Artist').trim();
       final dedupSuffix = includeDub ? '|dub=$isDub|reb=$isRebroadcast' : '';
+      final idTag = anilistId?.toString() ?? (malId != null ? 'mal$malId' : '0');
       final dedupKey =
-          '${anilistId ?? 0}|$lowerType|${songName.toLowerCase()}|${artist.toLowerCase()}$dedupSuffix';
+          '$idTag|$lowerType|${songName.toLowerCase()}|${artist.toLowerCase()}$dedupSuffix';
       if (!seenKeys.add(dedupKey)) continue;
 
       final numMatch = RegExp(r'\d+').firstMatch(songType);
@@ -815,7 +824,9 @@ class AnimeSongsRepository {
 
       final jpName = (item['animeJPName'] as String? ?? '').trim();
       final enName = (item['animeENName'] as String? ?? '').trim();
-      final meta = anilistId != null ? metaByAnilistId[anilistId] : null;
+      final meta = anilistId != null
+          ? metaByAnilistId[anilistId]
+          : (malId != null ? metaByMalId[malId] : null);
 
       String animeTitle = meta?.preferredTitle ?? '';
       if (animeTitle.isEmpty) {
@@ -845,8 +856,9 @@ class AnimeSongsRepository {
       results.add(
         AnimeSongItem(
           trackId:
-              'songs:${anilistId ?? 0}:$shortBadge:$songName:$artist${isDub ? ':dub' : ''}',
+              'songs:$idTag:$shortBadge:$songName:$artist${isDub ? ':dub' : ''}',
           anilistId: anilistId,
+          malId: malId,
           animeTitle: animeTitle,
           animeJpName: jpName,
           animeEnName: enName,
@@ -1204,6 +1216,127 @@ class AnimeSongsRepository {
       items: sorted,
       loadedAnimeCount: baseCount.clamp(0, scopedMetas.length),
       totalAnimeCount: scopedMetas.length,
+    );
+  }
+
+  Future<void> _ensureAniSongDbCachedForMalIds(List<int> malIds) async {
+    final missing = <int>[
+      for (final id in malIds)
+        if (id > 0 && !_rawByMalId.containsKey(id)) id,
+    ];
+    if (missing.isEmpty) return;
+
+    for (var i = 0; i < missing.length; i += 40) {
+      final chunk = missing.sublist(
+        i,
+        (i + 40).clamp(0, missing.length),
+      );
+      try {
+        final res = await _dio.post(
+          'https://anisongdb.com/api/mal_ids_request',
+          data: {
+            'mal_ids': chunk,
+            'opening_filter': true,
+            'ending_filter': true,
+            'insert_filter': true,
+            'ignore_duplicate': true,
+          },
+        );
+        for (final id in chunk) {
+          _rawByMalId.putIfAbsent(id, () => []);
+        }
+        if (res.data is List) {
+          for (final raw in res.data as List) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final linked = item['linked_ids'];
+            final mid = linked is Map
+                ? (linked['myanimelist'] as num?)?.toInt()
+                : null;
+            if (mid != null) {
+              _rawByMalId.putIfAbsent(mid, () => []).add(item);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Fetches OP/ED/Insert songs from AniSongDB for MAL-only anime entries
+  /// (titles absent from the user's AniList list, such as Gensou Mangekyou).
+  Future<List<AnimeSongItem>> fetchSongsForMalEntries({
+    required List<MalListEntry> malOnlyEntries,
+    required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
+  }) async {
+    if (malOnlyEntries.isEmpty) return const [];
+    final upperFilter = statusFilter.toUpperCase();
+    final scopedEntries = <MalListEntry>[];
+
+    for (final entry in malOnlyEntries) {
+      if (entry.malId <= 0 || entry.isManga) continue;
+      final mappedStatus = MalSyncMapper.mapMalStatusToAniList(
+        entry.listStatus,
+        isRepeating: entry.isRepeating,
+      );
+      if (upperFilter != 'ALL') {
+        if (upperFilter == 'CURRENT') {
+          if (mappedStatus != 'CURRENT' && mappedStatus != 'REPEATING') continue;
+        } else if (mappedStatus != upperFilter) {
+          continue;
+        }
+      }
+      if (yearFilter != null &&
+          entry.startYear != null &&
+          entry.startYear != yearFilter) {
+        continue;
+      }
+      scopedEntries.add(entry);
+    }
+
+    if (scopedEntries.isEmpty) return const [];
+
+    final metaByMalId = <int, AnimeListMeta>{
+      for (final e in scopedEntries)
+        e.malId: AnimeListMeta(
+          anilistId: 0,
+          preferredTitle: e.title,
+          coverUrl: e.pictureUrl,
+          listStatus: MalSyncMapper.mapMalStatusToAniList(
+            e.listStatus,
+            isRepeating: e.isRepeating,
+          ),
+          seasonYear: e.startYear,
+        ),
+    };
+
+    final targetIds = scopedEntries.map((e) => e.malId).toList();
+    await _ensureAniSongDbCachedForMalIds(targetIds);
+
+    final combined = <AnimeSongItem>[];
+    for (final id in targetIds) {
+      final raw = _rawByMalId[id];
+      if (raw == null || raw.isEmpty) continue;
+      final parsed = parseRawSongs(
+        raw,
+        titleLanguage: titleLanguage,
+        metaByMalId: metaByMalId,
+        includeDub: anisongFilter.includeDub,
+      );
+      parsed.sort(compareSongsWithinAnime);
+      combined.addAll(parsed);
+    }
+
+    return applyAniSongFilter(
+      filterBySeasonAndYear(
+        combined,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
     );
   }
 

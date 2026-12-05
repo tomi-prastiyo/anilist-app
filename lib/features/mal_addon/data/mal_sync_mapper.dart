@@ -117,4 +117,105 @@ class MalSyncMapper {
 
     return body;
   }
+
+  /// Maps a MyAnimeList status string (+ repeating flag) back to AniList MediaListStatus.
+  static String mapMalStatusToAniList(
+    String? malStatus, {
+    bool isRepeating = false,
+  }) {
+    if (isRepeating) return 'REPEATING';
+    switch (malStatus?.trim().toLowerCase()) {
+      case 'watching':
+      case 'reading':
+        return 'CURRENT';
+      case 'completed':
+        return 'COMPLETED';
+      case 'on_hold':
+        return 'PAUSED';
+      case 'dropped':
+        return 'DROPPED';
+      case 'plan_to_watch':
+      case 'plan_to_read':
+      default:
+        return 'PLANNING';
+    }
+  }
+
+  /// Converts a MAL integer score (`0–10`) into the matching AniList raw score
+  /// for the user's [scoreFormat].
+  static double convertMalScoreToAniList(
+    int? malScore, {
+    required String scoreFormat,
+  }) {
+    if (malScore == null || malScore <= 0) return 0.0;
+    final clamped = malScore.clamp(1, 10);
+    switch (scoreFormat.toUpperCase()) {
+      case 'POINT_100':
+        return (clamped * 10).toDouble();
+      case 'POINT_10':
+      case 'POINT_10_DECIMAL':
+        return clamped.toDouble();
+      case 'POINT_5':
+        return (clamped / 2.0).round().clamp(1, 5).toDouble();
+      case 'POINT_3':
+        if (clamped <= 3) return 1.0;
+        if (clamped <= 6) return 2.0;
+        return 3.0;
+      default:
+        return (clamped * 10).toDouble();
+    }
+  }
+
+  /// Parses a MAL ISO-ish date (`YYYY-MM-DD`, `YYYY-MM`, or `YYYY`) into an
+  /// AniList FuzzyDate map (`year`, optional `month`, optional `day`).
+  static Map<String, int>? parseMalDateToFuzzy(String? isoDate) {
+    if (isoDate == null) return null;
+    final trimmed = isoDate.trim();
+    if (trimmed.isEmpty) return null;
+    final parts = trimmed.split('-');
+    final year = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
+    if (year == null || year <= 0) return null;
+
+    final out = <String, int>{'year': year};
+    if (parts.length >= 2) {
+      final month = int.tryParse(parts[1]);
+      if (month != null && month >= 1 && month <= 12) {
+        out['month'] = month;
+      }
+    }
+    if (parts.length >= 3 && out.containsKey('month')) {
+      final day = int.tryParse(parts[2]);
+      if (day != null && day >= 1 && day <= 31) {
+        out['day'] = day;
+      }
+    }
+    return out;
+  }
+
+  /// Human-friendly label for MAL status strings.
+  static String formatMalStatusLabel(
+    String? malStatus, {
+    required bool isManga,
+    bool isRepeating = false,
+  }) {
+    if (isRepeating) return isManga ? 'Rereading' : 'Rewatching';
+    switch (malStatus?.trim().toLowerCase()) {
+      case 'watching':
+        return 'Watching';
+      case 'reading':
+        return 'Reading';
+      case 'completed':
+        return 'Completed';
+      case 'on_hold':
+        return 'On Hold';
+      case 'dropped':
+        return 'Dropped';
+      case 'plan_to_watch':
+        return 'Plan to Watch';
+      case 'plan_to_read':
+        return 'Plan to Read';
+      default:
+        return malStatus?.trim().isNotEmpty == true ? malStatus!.trim() : 'Not in List';
+    }
+  }
 }
