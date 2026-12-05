@@ -19,6 +19,8 @@ import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../character_staff/presentation/character_detail_screen.dart';
 import '../../character_staff/presentation/staff_detail_screen.dart';
 import '../../home/presentation/airing_schedule_screen.dart';
+import '../../mal_addon/presentation/mal_addon_controller.dart';
+import '../../mal_addon/presentation/mal_catalog_screen.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_list/presentation/media_list_controller.dart';
 import '../../profile/presentation/profile_screen.dart';
@@ -367,6 +369,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final filterCount = _filterData.activeFilterCountFor(isAnime: _selectedTabIndex == 0);
     final isMediaTab = _selectedTabIndex == 0 || _selectedTabIndex == 1;
     final activeAccent = _getTabAccentColor(_selectedTabIndex);
+    final malEnabled =
+        ref.watch(malAddonControllerProvider.select((s) => s.enabled));
 
     final listGroups = (_selectedTabIndex == 0
             ? ref.watch(animeListControllerProvider).valueOrNull
@@ -629,21 +633,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           ),
 
           // 3. Quick Explore & Recent Searches (when search query is empty)
-          if (_searchQuery.trim().isEmpty) _buildQuickExploreAndRecent(activeAccent),
+          if (_searchQuery.trim().isEmpty)
+            _buildQuickExploreAndRecent(activeAccent, malEnabled: malEnabled),
 
           // 4. Removable Active Filter Chips
           if (isMediaTab && filterCount > 0) _buildActiveFiltersStrip(activeAccent),
 
           // 5. Results Section (Directly into clean Grid or List)
           Expanded(
-            child: _buildResultsView(isMediaTab, activeAccent, inListMap),
+            child: _buildResultsView(
+              isMediaTab,
+              activeAccent,
+              inListMap,
+              malEnabled: malEnabled,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildQuickExploreAndRecent(Color activeAccent) {
+  Widget _buildQuickExploreAndRecent(
+    Color activeAccent, {
+    required bool malEnabled,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 6),
       child: Column(
@@ -681,6 +694,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     MaterialPageRoute(builder: (_) => const AnimeSongsScreen(initialTab: 1)),
                   ),
                 ),
+                if (malEnabled) ...[
+                  const SizedBox(width: 8),
+                  _buildExploreChip(
+                    icon: Icons.travel_explore_rounded,
+                    label: 'MAL Catalog',
+                    color: const Color(0xFF2E51A2),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => MalCatalogScreen(
+                          initialTab: 1,
+                          initialIsManga: _selectedTabIndex == 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1042,7 +1071,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     );
   }
 
-  Widget _buildResultsView(bool isMediaTab, Color activeAccent, Map<int, String> inListMap) {
+  Widget _buildResultsView(
+    bool isMediaTab,
+    Color activeAccent,
+    Map<int, String> inListMap, {
+    required bool malEnabled,
+  }) {
     if (_errorMessage != null && _results.isEmpty) {
       return ErrorView(
         message: _errorMessage!,
@@ -1068,6 +1102,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             ? 'Try searching with different keywords or clearing filters.'
             : 'Type titles, characters, or staff above to search.',
         icon: Icons.search_rounded,
+        action: (malEnabled && !isEmptyQuery && isMediaTab)
+            ? ElevatedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => MalCatalogScreen(
+                      initialTab: 1,
+                      initialQuery: _searchQuery.trim(),
+                      initialIsManga: _selectedTabIndex == 1,
+                    ),
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E51A2),
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                label: Text('Search "${_searchQuery.trim()}" on MAL'),
+              )
+            : null,
       );
     }
 
