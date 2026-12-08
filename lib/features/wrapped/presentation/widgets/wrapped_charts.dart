@@ -11,6 +11,7 @@ class WrappedDualLineChart extends StatelessWidget {
   final String currentLabel;
   final String previousLabel;
   final double height;
+  final double animationProgress;
 
   const WrappedDualLineChart({
     super.key,
@@ -20,6 +21,7 @@ class WrappedDualLineChart extends StatelessWidget {
     required this.currentLabel,
     required this.previousLabel,
     this.height = 148,
+    this.animationProgress = 1.0,
   });
 
   @override
@@ -64,6 +66,7 @@ class WrappedDualLineChart extends StatelessWidget {
               current: current,
               previous: previous,
               accentColor: accentColor,
+              progress: animationProgress.clamp(0.0, 1.0),
             ),
           ),
         ),
@@ -109,11 +112,13 @@ class _DualLinePainter extends CustomPainter {
   final List<int> current;
   final List<int> previous;
   final Color accentColor;
+  final double progress;
 
   _DualLinePainter({
     required this.current,
     required this.previous,
     required this.accentColor,
+    required this.progress,
   });
 
   static const _months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -164,6 +169,11 @@ class _DualLinePainter extends CustomPainter {
       return Offset(x, y);
     }
 
+    // Helper to clip progressive line drawing smoothly left-to-right
+    final clipWidth = leftPad + plotW * progress;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, 0, clipWidth + 6, size.height));
+
     // Previous year subtle line
     if (previous.length == 12 && previous.any((v) => v > 0)) {
       final prevPath = Path();
@@ -201,8 +211,8 @@ class _DualLinePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          accentColor.withValues(alpha: 0.28),
-          accentColor.withValues(alpha: 0.02),
+          accentColor.withValues(alpha: 0.28 * progress),
+          accentColor.withValues(alpha: 0.02 * progress),
         ],
       ).createShader(Rect.fromLTWH(leftPad, topPad, plotW, plotH));
     canvas.drawPath(areaPath, areaPaint);
@@ -234,7 +244,10 @@ class _DualLinePainter extends CustomPainter {
     for (int i = 0; i < 12; i++) {
       canvas.drawCircle(currPts[i], 3.0, dotFill);
       canvas.drawCircle(currPts[i], 3.0, dotStroke);
+    }
+    canvas.restore();
 
+    for (int i = 0; i < 12; i++) {
       final mtp = TextPainter(
         text: TextSpan(
           text: _months[i],
@@ -255,7 +268,8 @@ class _DualLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _DualLinePainter oldDelegate) =>
       oldDelegate.current != current ||
       oldDelegate.previous != previous ||
-      oldDelegate.accentColor != accentColor;
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.progress != progress;
 }
 
 class WrappedGenreRadarChart extends StatelessWidget {
@@ -266,6 +280,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
   final String currentLabel;
   final String previousLabel;
   final double height;
+  final double animationProgress;
 
   const WrappedGenreRadarChart({
     super.key,
@@ -276,6 +291,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
     required this.currentLabel,
     required this.previousLabel,
     this.height = 196,
+    this.animationProgress = 1.0,
   });
 
   @override
@@ -321,6 +337,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
               current: current,
               previous: previous,
               accentColor: accentColor,
+              progress: animationProgress.clamp(0.0, 1.0),
             ),
           ),
         ),
@@ -334,12 +351,14 @@ class _RadarPainter extends CustomPainter {
   final List<double> current;
   final List<double> previous;
   final Color accentColor;
+  final double progress;
 
   _RadarPainter({
     required this.axes,
     required this.current,
     required this.previous,
     required this.accentColor,
+    required this.progress,
   });
 
   @override
@@ -407,7 +426,7 @@ class _RadarPainter extends CustomPainter {
       final path = Path();
       for (int i = 0; i < n; i++) {
         final v = i < vals.length ? vals[i].clamp(0.0, 100.0) : 0.0;
-        final frac = (v / 100.0).clamp(0.08, 1.0);
+        final frac = (v / 100.0).clamp(0.08, 1.0) * progress;
         final angle = -math.pi / 2 + (2 * math.pi * i) / n;
         final p = Offset(
           center.dx + radius * frac * math.cos(angle),
@@ -460,31 +479,39 @@ class _RadarPainter extends CustomPainter {
   bool shouldRepaint(covariant _RadarPainter oldDelegate) =>
       oldDelegate.current != current ||
       oldDelegate.previous != previous ||
-      oldDelegate.accentColor != accentColor;
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.progress != progress;
 }
 
 class WrappedScoreHistogram extends StatelessWidget {
   final List<int> bins;
   final Color accentColor;
   final double height;
+  final double animationProgress;
 
   const WrappedScoreHistogram({
     super.key,
     required this.bins,
     required this.accentColor,
     this.height = 104,
+    this.animationProgress = 1.0,
   });
 
   @override
   Widget build(BuildContext context) {
     final maxVal = bins.isEmpty ? 1 : math.max(1, bins.reduce(math.max));
+    final prog = animationProgress.clamp(0.0, 1.0);
     return SizedBox(
       height: height,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(10, (i) {
           final count = i < bins.length ? bins[i] : 0;
-          final frac = count == 0 ? 0.08 : (count / maxVal).clamp(0.14, 1.0);
+          final targetFrac = count == 0 ? 0.08 : (count / maxVal).clamp(0.14, 1.0);
+          final staggerStart = i * 0.045;
+          final localProg = ((prog - staggerStart) / (1.0 - staggerStart)).clamp(0.0, 1.0);
+          final frac = (targetFrac * Curves.easeOutBack.transform(localProg).clamp(0.0, 1.15))
+              .clamp(0.02, 1.0);
           final isHigh = i >= 7;
           return Expanded(
             child: Padding(
@@ -545,11 +572,13 @@ class WrappedScoreHistogram extends StatelessWidget {
 class WrappedFormatDonutChart extends StatelessWidget {
   final List<WrappedFormatSlice> slices;
   final Color accentColor;
+  final double animationProgress;
 
   const WrappedFormatDonutChart({
     super.key,
     required this.slices,
     required this.accentColor,
+    this.animationProgress = 1.0,
   });
 
   @override
@@ -567,7 +596,11 @@ class WrappedFormatDonutChart extends StatelessWidget {
           width: 78,
           height: 78,
           child: CustomPaint(
-            painter: _DonutPainter(slices: slices, palette: colors),
+            painter: _DonutPainter(
+              slices: slices,
+              palette: colors,
+              progress: animationProgress.clamp(0.0, 1.0),
+            ),
           ),
         ),
         const SizedBox(width: 14),
@@ -626,8 +659,13 @@ class WrappedFormatDonutChart extends StatelessWidget {
 class _DonutPainter extends CustomPainter {
   final List<WrappedFormatSlice> slices;
   final List<Color> palette;
+  final double progress;
 
-  _DonutPainter({required this.slices, required this.palette});
+  _DonutPainter({
+    required this.slices,
+    required this.palette,
+    required this.progress,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -650,11 +688,12 @@ class _DonutPainter extends CustomPainter {
     double startAngle = -math.pi / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
     for (int i = 0; i < slices.length; i++) {
-      final sweep = (slices[i].percent / 100.0) * 2 * math.pi;
+      final sweep = (slices[i].percent / 100.0) * 2 * math.pi * progress;
+      if (sweep <= 0.005) continue;
       canvas.drawArc(
         rect,
         startAngle,
-        math.max(0.05, sweep - 0.04),
+        math.max(0.03, sweep - 0.04 * progress),
         false,
         Paint()
           ..color = palette[i % palette.length]
@@ -662,11 +701,13 @@ class _DonutPainter extends CustomPainter {
           ..strokeWidth = strokeW
           ..strokeCap = StrokeCap.round,
       );
-      startAngle += sweep;
+      startAngle += (slices[i].percent / 100.0) * 2 * math.pi * progress;
     }
   }
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      oldDelegate.slices != slices || oldDelegate.palette != palette;
+      oldDelegate.slices != slices ||
+      oldDelegate.palette != palette ||
+      oldDelegate.progress != progress;
 }

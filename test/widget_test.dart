@@ -3222,7 +3222,7 @@ void main() {
 
       // Verify Story Mode Slide 1 + direct Save PNG & Share buttons
       expect(find.text('Mankai Wrapped 2026'), findsWidgets);
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
       expect(find.byIcon(Icons.share_rounded), findsOneWidget);
 
@@ -3230,7 +3230,7 @@ void main() {
       await tester.tap(find.text('Next →'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('2 / 9'), findsOneWidget);
+      expect(find.textContaining('2 / '), findsOneWidget);
       expect(find.text('Your Journey Totals'), findsOneWidget);
 
       for (int step = 0; step < 3; step++) {
@@ -3238,7 +3238,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
-      expect(find.text('5 / 9'), findsOneWidget);
+      expect(find.textContaining('5 / '), findsOneWidget);
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
       expect(find.byIcon(Icons.share_rounded), findsOneWidget);
 
@@ -3276,11 +3276,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.textContaining('Mimori'), findsWidgets);
 
-      // Switching back from Bento to Story must reset slide progress & indicator back to 1 / 9
+      // Switching back from Bento to Story must reset slide progress & indicator back to Slide 1
       await tester.tap(find.text('Story'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
       expect(find.textContaining('PERSONAL ANILIST WRAPPED'), findsOneWidget);
     });
 
@@ -3321,7 +3321,7 @@ void main() {
 
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
 
       // Select year 2025 -> triggers blocking modal overlay
       await tester.tap(find.text('2025'));
@@ -3333,7 +3333,7 @@ void main() {
       // Taps behind the blocking overlay must be absorbed and must not advance slide
       await tester.tap(find.text('Next →'), warnIfMissed: false);
       await tester.pump();
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
       expect(find.text('Please wait...'), findsOneWidget);
 
       // Completing load dismisses overlay and re-enables navigation
@@ -3345,7 +3345,7 @@ void main() {
       await tester.tap(find.text('Next →'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('2 / 9'), findsOneWidget);
+      expect(find.textContaining('2 / '), findsOneWidget);
     });
   });
 

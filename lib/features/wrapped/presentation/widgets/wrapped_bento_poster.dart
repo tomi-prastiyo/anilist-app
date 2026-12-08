@@ -781,7 +781,12 @@ class WrappedBentoPoster extends StatelessWidget {
         const SizedBox(height: 7),
         _milestoneCard('Udon Energy', '${summary.udonBowlsEquivalent} 🍜', 'Sanuki Bowls', YuYuYuAssets.shinjuGold),
         const SizedBox(height: 7),
-        _milestoneCard('Rewatch Lore', '${summary.animeRewatches + summary.mangaRereads}×', '${summary.hoursWatched.round()}h Total', accent),
+        _milestoneCard(
+          'Rewatch Lore',
+          '${summary.animeRewatches + summary.mangaRereads}×',
+          '${summary.daysWatched.toStringAsFixed(1)}d • ${summary.hoursWatched.round()}h',
+          accent,
+        ),
       ],
     );
   }
@@ -793,7 +798,14 @@ class WrappedBentoPoster extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(child: _milestoneCard('Udon', '${summary.udonBowlsEquivalent}🍜', 'Bowls', YuYuYuAssets.shinjuGold)),
         const SizedBox(width: 6),
-        Expanded(child: _milestoneCard('Rewatch', '${summary.animeRewatches + summary.mangaRereads}×', '${summary.hoursWatched.round()}h', accent)),
+        Expanded(
+          child: _milestoneCard(
+            'Rewatch',
+            '${summary.animeRewatches + summary.mangaRereads}×',
+            '${summary.daysWatched.toStringAsFixed(1)}d • ${summary.hoursWatched.round()}h',
+            accent,
+          ),
+        ),
       ],
     );
   }
@@ -1077,6 +1089,20 @@ class WrappedBentoPoster extends StatelessWidget {
               color: YuYuYuAssets.blossomTextSecondary,
             ),
           ),
+          if (summary.oldestTitleLabel != '-' && summary.oldestTitleLabel.trim().isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              '🕰️ ${summary.oldestTitleLabel}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: YuYuYuAssets.blossomTextSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );

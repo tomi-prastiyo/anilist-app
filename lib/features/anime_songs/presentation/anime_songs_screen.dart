@@ -59,6 +59,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   late int _selectedTab;
   int? _targetUserId;
   String? _targetUserName;
+  bool _targetIsMal = false;
+  List<MalListEntry>? _foreignMalEntries;
   bool _isLoadingForeignList = false;
   String? _foreignListError;
   List<Map<String, dynamic>>? _foreignRawLists;
@@ -107,7 +109,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   int _consecutiveErrors = 0;
   StreamSubscription<String>? _trackCompletedSub;
 
-  bool get _isViewingOtherUser => _targetUserId != null;
+  bool get _isViewingOtherUser =>
+      _targetUserId != null || (_targetIsMal && _targetUserName != null);
 
   bool get _hasActiveFiltersOrSort =>
       _seasonFilter != null ||
@@ -116,6 +119,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       _anisongFilter.hasNonDefaultFilters;
 
   List<Map<String, dynamic>>? _activeRawLists() {
+    if (_targetIsMal) return null;
     if (_isViewingOtherUser) return _foreignRawLists;
     return ref.read(animeListControllerProvider).valueOrNull;
   }
@@ -174,7 +178,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }
 
   String _currentMyListFilterKey() {
-    return '${_targetUserId ?? "me"}|$_myListStatusFilter|${_seasonFilter ?? ""}|${_yearFilter ?? ""}|${_sortBy.name}|${_anisongFilter.cacheSignature}';
+    final who = _targetIsMal
+        ? 'mal:${_targetUserName ?? ""}'
+        : (_targetUserId?.toString() ?? 'me');
+    return '$who|$_myListStatusFilter|${_seasonFilter ?? ""}|${_yearFilter ?? ""}|${_sortBy.name}|${_anisongFilter.cacheSignature}';
   }
 
   @override
@@ -311,6 +318,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   Future<void> _loadForeignUserLists(int userId) async {
     final seq = ++_foreignListSeq;
     setState(() {
+      _targetIsMal = false;
+      _foreignMalEntries = null;
       _isLoadingForeignList = true;
       _foreignListError = null;
       _foreignRawLists = null;
@@ -345,6 +354,47 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
+  Future<void> _loadForeignMalUserSongs({bool resetLimit = false}) async {
+    final entries = _foreignMalEntries;
+    if (entries == null) return;
+    final reqId = ++_myListRequestSeq;
+    if (resetLimit) {
+      _myListAnimeLimit = 30;
+    }
+    setState(() {
+      _isLoadingMyList = true;
+      _myListError = null;
+    });
+    try {
+      final repo = ref.read(animeSongsRepositoryProvider);
+      final titleLang = ref.read(titleLanguageProvider);
+      final page = await repo.fetchMalUserSongsPage(
+        malEntries: entries,
+        titleLanguage: titleLang,
+        statusFilter: _myListStatusFilter,
+        seasonFilter: _seasonFilter,
+        yearFilter: _yearFilter,
+        sort: _sortBy,
+        limit: _myListAnimeLimit,
+        anisongFilter: _anisongFilter,
+      );
+      if (!mounted || reqId != _myListRequestSeq) return;
+      setState(() {
+        _myListSongs = page.items;
+        _loadedMyListAnimeCount = page.loadedAnimeCount;
+        _totalMyListAnimeCount = page.totalAnimeCount;
+        _lastLoadedMyListKey = _currentMyListFilterKey();
+        _isLoadingMyList = false;
+      });
+    } catch (e) {
+      if (!mounted || reqId != _myListRequestSeq) return;
+      setState(() {
+        _myListError = _friendlyErrorMessage(e);
+        _isLoadingMyList = false;
+      });
+    }
+  }
+
   void _resetToOwnList() {
     HapticFeedback.selectionClick();
     _foreignListSeq++;
@@ -352,6 +402,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     setState(() {
       _targetUserId = null;
       _targetUserName = null;
+      _targetIsMal = false;
+      _foreignMalEntries = null;
       _foreignRawLists = null;
       _foreignListError = null;
       _isLoadingForeignList = false;
@@ -362,6 +414,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       _isSearchingMyList = false;
       _isMyListRankedTimeFallback = false;
       _myListAnimeLimit = 30;
+      _loadedMyListAnimeCount = 0;
+      _totalMyListAnimeCount = 0;
       _lastLoadedMyListKey = '';
     });
     final auth = ref.read(authControllerProvider);
@@ -445,6 +499,42 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         _isSearchingMyList = false;
         _isMyListRankedTimeFallback = false;
       });
+      return;
+    }
+
+    if (_targetIsMal) {
+      final entries = _foreignMalEntries;
+      if (entries == null) return;
+      final seq = ++_myListSearchSeq;
+      setState(() {
+        _isSearchingMyList = true;
+        _myListSearchError = null;
+      });
+      try {
+        final repo = ref.read(animeSongsRepositoryProvider);
+        final titleLang = ref.read(titleLanguageProvider);
+        final res = await repo.searchMalUserSongs(
+          query: trimmed,
+          malEntries: entries,
+          titleLanguage: titleLang,
+          statusFilter: _myListStatusFilter,
+          seasonFilter: _seasonFilter,
+          yearFilter: _yearFilter,
+          anisongFilter: _anisongFilter,
+        );
+        if (!mounted || seq != _myListSearchSeq) return;
+        setState(() {
+          _myListSearchResults = res.items;
+          _isMyListRankedTimeFallback = res.isRankedTimeFallback;
+          _isSearchingMyList = false;
+        });
+      } catch (e) {
+        if (!mounted || seq != _myListSearchSeq) return;
+        setState(() {
+          _myListSearchError = _friendlyErrorMessage(e);
+          _isSearchingMyList = false;
+        });
+      }
       return;
     }
 
@@ -639,6 +729,20 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     _searchDebounce?.cancel();
     setState(() => _selectedTab = tabIndex);
     if (tabIndex == 0) {
+      if (_targetIsMal && _foreignMalEntries != null) {
+        if (_myListSongs.isEmpty ||
+            _lastLoadedMyListKey != _currentMyListFilterKey()) {
+          _loadForeignMalUserSongs().then((_) {
+            if (mounted && _searchQuery.trim().isNotEmpty) {
+              _performMyListSearch(_searchQuery);
+            }
+          });
+        } else if (_searchQuery.trim().isNotEmpty &&
+            _myListSearchResults.isEmpty) {
+          _performMyListSearch(_searchQuery);
+        }
+        return;
+      }
       final rawLists = _activeRawLists();
       final canReadList =
           _isViewingOtherUser || ref.read(authControllerProvider) is Authenticated;
@@ -678,6 +782,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       _myListAnimeLimit = 30;
     });
     if (_selectedTab == 0) {
+      if (_targetIsMal) {
+        _loadForeignMalUserSongs();
+        if (_searchQuery.trim().isNotEmpty) {
+          _performMyListSearch(_searchQuery);
+        }
+        return;
+      }
       final rawLists = _activeRawLists();
       if (rawLists != null) {
         _loadMyListSongs(rawLists);
@@ -978,124 +1089,46 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }
 
   Future<void> _showUserLookupDialog() async {
-    final controller = TextEditingController();
-    String? errorMsg;
-    bool isLookingUp = false;
-
-    final pickedUser = await showDialog<({int id, String name})>(
+    final result = await showDialog<_BrowseAccountResult>(
       context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            Future<void> submit() async {
-              final username = controller.text.trim();
-              if (username.isEmpty) {
-                setDialogState(() => errorMsg = 'Enter an AniList username.');
-                return;
-              }
-              setDialogState(() {
-                isLookingUp = true;
-                errorMsg = null;
-              });
-              try {
-                final user = await ref
-                    .read(animeSongsRepositoryProvider)
-                    .lookupUserByName(username);
-                if (!dialogCtx.mounted) return;
-                if (user == null) {
-                  setDialogState(() {
-                    isLookingUp = false;
-                    errorMsg = 'User "$username" was not found.';
-                  });
-                  return;
-                }
-                Navigator.of(dialogCtx).pop((id: user.id, name: user.name));
-              } catch (e) {
-                if (!dialogCtx.mounted) return;
-                setDialogState(() {
-                  isLookingUp = false;
-                  errorMsg = 'Could not look up user right now.';
-                });
-              }
-            }
-
-            return AlertDialog(
-              backgroundColor: context.appSurface,
-              title: const Text(
-                'Browse Another Account',
-                style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Enter an AniList username to browse and play theme songs from their public Anime List.',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 12.5,
-                      color: context.appTextSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    enabled: !isLookingUp,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => submit(),
-                    decoration: InputDecoration(
-                      hintText: 'AniList username...',
-                      prefixIcon: const Icon(Icons.person_search_rounded, size: 18),
-                      errorText: errorMsg,
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isLookingUp ? null : () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: isLookingUp ? null : submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.appAccent,
-                    foregroundColor: context.appAccent.computeLuminance() > 0.55
-                        ? Colors.black
-                        : Colors.white,
-                  ),
-                  child: isLookingUp
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: context.appAccent.computeLuminance() > 0.55
-                                ? Colors.black
-                                : Colors.white,
-                          ),
-                        )
-                      : const Text('View Songs'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _BrowseAccountDialog(
+        songsRepo: ref.read(animeSongsRepositoryProvider),
+        malClient: ref.read(malApiClientProvider),
+      ),
     );
 
-    if (pickedUser == null || !mounted) return;
-    setState(() {
-      _targetUserId = pickedUser.id;
-      _targetUserName = pickedUser.name;
-      _selectedTab = 0;
-    });
-    await _loadForeignUserLists(pickedUser.id);
+    if (result == null || !mounted) return;
+    if (result.isMal) {
+      _foreignListSeq++;
+      setState(() {
+        _targetUserId = null;
+        _targetUserName = result.name;
+        _targetIsMal = true;
+        _foreignMalEntries = result.malEntries;
+        _foreignRawLists = null;
+        _foreignListError = null;
+        _isLoadingForeignList = false;
+        _myListSongs = const [];
+        _myListSearchResults = const [];
+        _myListError = null;
+        _myListSearchError = null;
+        _selectedTab = 0;
+        _lastLoadedMyListKey = '';
+      });
+      await _loadForeignMalUserSongs(resetLimit: true);
+      if (_searchQuery.trim().isNotEmpty) {
+        await _performMyListSearch(_searchQuery);
+      }
+    } else {
+      setState(() {
+        _targetIsMal = false;
+        _foreignMalEntries = null;
+        _targetUserId = result.userId;
+        _targetUserName = result.name;
+        _selectedTab = 0;
+      });
+      await _loadForeignUserLists(result.userId!);
+    }
   }
 
   Future<void> _showFilterSortSheet() async {
@@ -1777,9 +1810,30 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 children: [
                   Icon(Icons.person_outline_rounded, size: 16, color: context.appAccent),
                   const SizedBox(width: 6),
+                  if (_targetIsMal) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2E51A2),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Text(
+                        'MAL',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   Expanded(
                     child: Text(
-                      "Viewing ${_targetUserName ?? 'User'}'s Anime List",
+                      _targetIsMal
+                          ? "Viewing ${_targetUserName ?? 'User'}'s MAL Anime List"
+                          : "Viewing ${_targetUserName ?? 'User'}'s Anime List",
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2379,6 +2433,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           _myListStatusFilter = value;
           _myListAnimeLimit = 30;
         });
+        if (_targetIsMal) {
+          _loadForeignMalUserSongs();
+          if (_searchQuery.trim().isNotEmpty) {
+            _performMyListSearch(_searchQuery);
+          }
+          return;
+        }
         final rawLists = _activeRawLists();
         if (rawLists != null) {
           _loadMyListSongs(rawLists);
@@ -2414,7 +2475,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }) {
     if (_selectedTab == 0) {
       if (_isViewingOtherUser) {
-        if (_isLoadingForeignList && _foreignRawLists == null) {
+        if (!_targetIsMal && _isLoadingForeignList && _foreignRawLists == null) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2429,7 +2490,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             ),
           );
         }
-        if (_foreignListError != null && _foreignRawLists == null) {
+        if (!_targetIsMal && _foreignListError != null && _foreignRawLists == null) {
           return ErrorView(
             message: _foreignListError!,
             onRetry: () => _loadForeignUserLists(_targetUserId!),
@@ -2500,6 +2561,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               _myListError ??
               'Unable to load anime songs.',
           onRetry: () {
+            if (_targetIsMal) {
+              _loadForeignMalUserSongs();
+              if (_searchQuery.trim().isNotEmpty) {
+                _performMyListSearch(_searchQuery);
+              }
+              return;
+            }
             final rawLists = _activeRawLists();
             if (rawLists != null) {
               _loadMyListSongs(rawLists);
@@ -2548,6 +2616,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
 
       return RefreshIndicator(
         onRefresh: () async {
+          if (_targetIsMal) {
+            await _loadForeignMalUserSongs();
+            if (_searchQuery.trim().isNotEmpty) {
+              await _performMyListSearch(_searchQuery);
+            }
+            return;
+          }
           final rawLists = _activeRawLists();
           if (rawLists != null) {
             await _loadMyListSongs(rawLists);
@@ -2590,6 +2665,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           ? null
                           : () {
                               setState(() => _myListAnimeLimit += 30);
+                              if (_targetIsMal) {
+                                _loadForeignMalUserSongs();
+                                return;
+                              }
                               final rawLists = _activeRawLists();
                               if (rawLists != null) _loadMyListSongs(rawLists);
                             },
@@ -3162,6 +3241,265 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           ),
         );
       },
+    );
+  }
+}
+
+class _BrowseAccountResult {
+  final bool isMal;
+  final int? userId;
+  final String name;
+  final List<MalListEntry> malEntries;
+
+  const _BrowseAccountResult({
+    required this.isMal,
+    this.userId,
+    required this.name,
+    this.malEntries = const [],
+  });
+}
+
+class _BrowseAccountDialog extends StatefulWidget {
+  final AnimeSongsRepository songsRepo;
+  final MalApiClient malClient;
+
+  const _BrowseAccountDialog({
+    required this.songsRepo,
+    required this.malClient,
+  });
+
+  @override
+  State<_BrowseAccountDialog> createState() => _BrowseAccountDialogState();
+}
+
+class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
+  static const Color _malBlue = Color(0xFF2E51A2);
+  final TextEditingController _controller = TextEditingController();
+  bool _useMal = false;
+  bool _isLookingUp = false;
+  String? _errorMsg;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final username = _controller.text.trim();
+    if (username.isEmpty) {
+      setState(() {
+        _errorMsg = _useMal
+            ? 'Enter a MyAnimeList username.'
+            : 'Enter an AniList username.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLookingUp = true;
+      _errorMsg = null;
+    });
+
+    if (_useMal) {
+      try {
+        final entries = await widget.malClient.fetchPublicUserMediaList(
+          username: username,
+          isManga: false,
+        );
+        if (!mounted) return;
+        if (entries.isEmpty) {
+          setState(() {
+            _isLookingUp = false;
+            _errorMsg = 'No anime found in MAL user "$username"\'s list.';
+          });
+          return;
+        }
+        Navigator.of(context).pop(
+          _BrowseAccountResult(
+            isMal: true,
+            name: username,
+            malEntries: entries,
+          ),
+        );
+      } on DioException catch (e) {
+        if (!mounted) return;
+        final code = e.response?.statusCode;
+        final msg = switch (code) {
+          404 => 'MAL user "$username" was not found.',
+          403 => 'MAL anime list for "$username" is private.',
+          _ => MalApiClient.formatError(e),
+        };
+        setState(() {
+          _isLookingUp = false;
+          _errorMsg = msg;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _isLookingUp = false;
+          _errorMsg = 'Could not load MAL user right now.';
+        });
+      }
+      return;
+    }
+
+    try {
+      final user = await widget.songsRepo.lookupUserByName(username);
+      if (!mounted) return;
+      if (user == null) {
+        setState(() {
+          _isLookingUp = false;
+          _errorMsg = 'User "$username" was not found.';
+        });
+        return;
+      }
+      Navigator.of(context).pop(
+        _BrowseAccountResult(
+          isMal: false,
+          userId: user.id,
+          name: user.name,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLookingUp = false;
+        _errorMsg = 'Could not look up user right now.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = _useMal ? _malBlue : context.appAccent;
+    final btnFg = activeColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      title: const Text(
+        'Browse Another Account',
+        style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      'AniList',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: !_useMal
+                            ? (context.appAccent.computeLuminance() > 0.55
+                                ? Colors.black
+                                : Colors.white)
+                            : context.appTextSecondary,
+                      ),
+                    ),
+                  ),
+                  selected: !_useMal,
+                  selectedColor: context.appAccent,
+                  backgroundColor: context.appCard,
+                  showCheckmark: false,
+                  onSelected: _isLookingUp
+                      ? null
+                      : (_) => setState(() {
+                            _useMal = false;
+                            _errorMsg = null;
+                          }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      'MyAnimeList',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: _useMal ? Colors.white : context.appTextSecondary,
+                      ),
+                    ),
+                  ),
+                  selected: _useMal,
+                  selectedColor: _malBlue,
+                  backgroundColor: context.appCard,
+                  showCheckmark: false,
+                  onSelected: _isLookingUp
+                      ? null
+                      : (_) => setState(() {
+                            _useMal = true;
+                            _errorMsg = null;
+                          }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _useMal
+                ? 'Enter a MyAnimeList username to browse and play theme songs from their public Anime List.'
+                : 'Enter an AniList username to browse and play theme songs from their public Anime List.',
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 12.5,
+              color: context.appTextSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            enabled: !_isLookingUp,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: _useMal ? 'MAL username...' : 'AniList username...',
+              prefixIcon: const Icon(Icons.person_search_rounded, size: 18),
+              errorText: _errorMsg,
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isLookingUp ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isLookingUp ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: activeColor,
+            foregroundColor: btnFg,
+          ),
+          child: _isLookingUp
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: btnFg,
+                  ),
+                )
+              : const Text('View Songs'),
+        ),
+      ],
     );
   }
 }

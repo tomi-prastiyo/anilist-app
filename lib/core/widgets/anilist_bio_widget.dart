@@ -1243,86 +1243,28 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
     bool askLabel = false,
     bool isYoutube = false,
   }) async {
-    final urlCtrl = TextEditingController();
-    final labelCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String url, String label})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final detectedYtId =
-              isYoutube ? YoutubeUrlUtil.extractVideoId(urlCtrl.text) : null;
-          return AlertDialog(
-            backgroundColor: context.appSurface,
-            title: Text(title, style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (askLabel) ...[
-                  TextField(
-                    controller: labelCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Link Text',
-                      hintText: 'My Link',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: urlCtrl,
-                  autofocus: true,
-                  onChanged: (_) {
-                    if (isYoutube) setDialogState(() {});
-                  },
-                  decoration: InputDecoration(
-                    labelText: isYoutube ? 'YouTube URL or Video ID' : 'URL',
-                    hintText: urlHint,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                if (isYoutube && detectedYtId != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '✓ Detected Video ID: $detectedYtId',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: widget.accentColor,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-              ElevatedButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: widget.accentColor,
-                  foregroundColor: _fgOnAccent,
-                ),
-                child: const Text('Insert', style: TextStyle(fontWeight: FontWeight.w800)),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _BioLinkInputDialog(
+        title: title,
+        urlHint: urlHint,
+        askLabel: askLabel,
+        isYoutube: isYoutube,
+        accentColor: widget.accentColor,
+        fgOnAccent: _fgOnAccent,
       ),
     );
-    if (ok == true && urlCtrl.text.trim().isNotEmpty) {
-      final rawInput = urlCtrl.text.trim();
+    if (result != null && result.url.isNotEmpty) {
+      final rawInput = result.url;
       final resolvedUrl = isYoutube
           ? (YoutubeUrlUtil.extractVideoId(rawInput) ?? rawInput)
           : rawInput;
       final snippet = formatBuilder(
         resolvedUrl,
-        labelCtrl.text.trim().isEmpty ? 'Link' : labelCtrl.text.trim(),
+        result.label.isEmpty ? 'Link' : result.label,
       );
       _wrapSelection(snippet, '', placeholder: '');
     }
-    urlCtrl.dispose();
-    labelCtrl.dispose();
   }
 
   Future<void> _applyStarterTemplate(String template) async {
@@ -1714,6 +1656,115 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BioLinkInputDialog extends StatefulWidget {
+  final String title;
+  final String urlHint;
+  final bool askLabel;
+  final bool isYoutube;
+  final Color accentColor;
+  final Color fgOnAccent;
+
+  const _BioLinkInputDialog({
+    required this.title,
+    required this.urlHint,
+    required this.askLabel,
+    required this.isYoutube,
+    required this.accentColor,
+    required this.fgOnAccent,
+  });
+
+  @override
+  State<_BioLinkInputDialog> createState() => _BioLinkInputDialogState();
+}
+
+class _BioLinkInputDialogState extends State<_BioLinkInputDialog> {
+  final TextEditingController _urlCtrl = TextEditingController();
+  final TextEditingController _labelCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop((
+      url: _urlCtrl.text.trim(),
+      label: _labelCtrl.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detectedYtId =
+        widget.isYoutube ? YoutubeUrlUtil.extractVideoId(_urlCtrl.text) : null;
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      title: Text(
+        widget.title,
+        style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.askLabel) ...[
+            TextField(
+              controller: _labelCtrl,
+              decoration: InputDecoration(
+                labelText: 'Link Text',
+                hintText: 'My Link',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          TextField(
+            controller: _urlCtrl,
+            autofocus: true,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (widget.isYoutube) setState(() {});
+            },
+            decoration: InputDecoration(
+              labelText: widget.isYoutube ? 'YouTube URL or Video ID' : 'URL',
+              hintText: widget.urlHint,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          if (widget.isYoutube && detectedYtId != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              '✓ Detected Video ID: $detectedYtId',
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: widget.accentColor,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: widget.accentColor,
+            foregroundColor: widget.fgOnAccent,
+          ),
+          child: const Text('Insert', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }

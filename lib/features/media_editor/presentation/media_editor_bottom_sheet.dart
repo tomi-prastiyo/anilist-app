@@ -222,53 +222,14 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     int? maxValue,
     required ValueChanged<int> onConfirm,
   }) async {
-    final controller = TextEditingController(text: '$currentValue');
     final result = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Set $title',
-          style: AppTypography.style(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: context.appTextPrimary,
-          ),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            hintText: maxValue != null ? '0 – $maxValue' : 'Enter number',
-            suffixText: maxValue != null ? '/ $maxValue' : null,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text('Cancel', style: TextStyle(color: context.appTextSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final parsed = int.tryParse(controller.text.trim());
-              if (parsed != null) {
-                final clamped = maxValue != null ? parsed.clamp(0, maxValue) : parsed.clamp(0, 99999);
-                Navigator.of(dialogContext).pop(clamped);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.appAccent,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => _NumericProgressDialog(
+        title: title,
+        currentValue: currentValue,
+        maxValue: maxValue,
       ),
     );
-    controller.dispose();
     if (result != null && mounted) {
       onConfirm(result);
     }
@@ -981,6 +942,95 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
           ],
         ),
       ),
+    );
+  }
+}
+
+class _NumericProgressDialog extends StatefulWidget {
+  final String title;
+  final int currentValue;
+  final int? maxValue;
+
+  const _NumericProgressDialog({
+    required this.title,
+    required this.currentValue,
+    required this.maxValue,
+  });
+
+  @override
+  State<_NumericProgressDialog> createState() => _NumericProgressDialogState();
+}
+
+class _NumericProgressDialogState extends State<_NumericProgressDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = '${widget.currentValue}';
+    _controller = TextEditingController(text: initial);
+    _controller.selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null) return;
+    final maxVal = widget.maxValue;
+    final clamped = (maxVal != null && maxVal > 0)
+        ? parsed.clamp(0, maxVal)
+        : parsed.clamp(0, 99999);
+    Navigator.of(context).pop(clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxVal = widget.maxValue;
+    final hasPositiveMax = maxVal != null && maxVal > 0;
+    final accent = context.appAccent;
+    final applyFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Set ${widget.title}',
+        style: AppTypography.style(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: context.appTextPrimary,
+        ),
+      ),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          hintText: hasPositiveMax ? '0 – $maxVal' : 'Enter number',
+          suffixText: hasPositiveMax ? '/ $maxVal' : null,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: TextStyle(color: context.appTextSecondary)),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: applyFg,
+          ),
+          child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }

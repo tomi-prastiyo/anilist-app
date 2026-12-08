@@ -173,6 +173,19 @@ class WrappedRpgStat {
   const WrappedRpgStat({required this.label, required this.value});
 }
 
+/// Result of deterministic auto-matching user telemetry against all 22 YuYuYu heroines.
+class HeroinePersonaMatch {
+  final String heroId;
+  final String personaTitle;
+  final String personaQuote;
+
+  const HeroinePersonaMatch({
+    required this.heroId,
+    required this.personaTitle,
+    required this.personaQuote,
+  });
+}
+
 class WrappedSummary {
   final int? year; // null => All-Time
   final List<int> availableYears;
@@ -1611,42 +1624,37 @@ class WrappedCalculator {
       ..sort((a, b) => b.value.compareTo(a.value));
     final topGenre = topGenreEntry.isNotEmpty ? topGenreEntry.first.key : 'Slice of Life';
 
-    String matchedHeroId;
-    String personaTitle;
-    String personaQuote;
-    if (mangaDone.length > animeDone.length) {
-      matchedHeroId = 'itsuki';
-      personaTitle = 'Moonlight Page Turner';
-      personaQuote = 'Prefers soaking in stories chapter by chapter on quiet nights.';
-    } else if (currEval.animeRewatches >= 5) {
-      matchedHeroId = 'sonoko';
-      personaTitle = 'Mankai Loyalty Keeper';
-      personaQuote = 'Always loyal to rewatching favorite titles until every scene is memorized!';
-    } else if (topGenre == 'Comedy' || topGenre == 'Slice of Life') {
-      matchedHeroId = 'fuu';
-      personaTitle = 'Comfy Club President';
-      personaQuote = 'Turns busy days into cozy, laughter-filled moments with a favorite club.';
-    } else if (topGenre == 'Action' || topGenre == 'Adventure') {
-      matchedHeroId = 'wakaba';
-      personaTitle = 'Vanguard Storm Striker';
-      personaQuote = 'Always leading the charge for spectacular action and determined battles!';
-    } else if (topGenre == 'Drama' || topGenre == 'Psychological') {
-      matchedHeroId = 'mimori';
-      personaTitle = 'Sakura Tactician';
-      personaQuote = 'Appreciates deeply emotional stories with razor-sharp critical taste.';
-    } else if (topGenre == 'Fantasy' || topGenre == 'Mahou Shoujo') {
-      matchedHeroId = 'yuuna';
-      personaTitle = 'Full Bloom Storyteller';
-      personaQuote = 'Full of energy diving into magical worlds, friendship, and wonder!';
-    } else {
-      matchedHeroId = 'akamine';
-      personaTitle = 'Hero Club Explorer';
-      personaQuote = 'Always ready to explore new genres over a warm bowl of Sanuki udon!';
-    }
-    matchedHeroId = YuYuYuAssets.byId(matchedHeroId).id;
-
+    final movieCount = fmtCounts['MOVIE'] ?? 0;
+    final movieRatio = allPeriod.isEmpty ? 0.0 : movieCount / allPeriod.length;
+    final classicCount = (decades['<2005'] ?? 0) + (decades['05–14'] ?? 0);
+    final classicRatio = allPeriod.isEmpty ? 0.0 : classicCount / allPeriod.length;
+    final activeAxesCount = genreCurr.where((v) => v >= 20.0).length;
     final udonBowls = math.max(1, (hoursWatched * 0.6).round());
     final udonFlights = math.max(1, (hoursWatched / 2.0).round());
+
+    final personaMatch = matchHeroinePersona(
+      animeCount: animeDone.length,
+      mangaCount: mangaDone.length,
+      episodesWatched: currEval.episodesWatched,
+      chaptersRead: currEval.chaptersRead,
+      animeRewatches: currEval.animeRewatches,
+      mangaRereads: currEval.mangaRereads,
+      animeDropped: animeDropped,
+      animeMeanScore: animeMean,
+      daysActive: daysActive,
+      maxFanLikes: maxFanLikes,
+      statusPosts: statusPosts,
+      hottestDiff: hottestTake?.scoreDiff ?? 0,
+      topGenre: topGenre,
+      genreDiversityCount: activeAxesCount,
+      movieRatio: movieRatio,
+      classicRatio: classicRatio,
+      udonBowls: udonBowls,
+      totalDone: totalDone,
+    );
+    final matchedHeroId = YuYuYuAssets.byId(personaMatch.heroId).id;
+    final personaTitle = personaMatch.personaTitle;
+    final personaQuote = personaMatch.personaQuote;
 
     final rpgStats = [
       WrappedRpgStat(
@@ -1748,6 +1756,187 @@ class WrappedCalculator {
       personaQuote: personaQuote,
       matchedHeroId: matchedHeroId,
       rpgStats: rpgStats,
+    );
+  }
+
+  /// Evaluates user activity telemetry across all 22 YuYuYu heroines so every
+  /// Hero theme can be naturally unlocked via authentic watch/read patterns.
+  static HeroinePersonaMatch matchHeroinePersona({
+    required int animeCount,
+    required int mangaCount,
+    required int episodesWatched,
+    required int chaptersRead,
+    required int animeRewatches,
+    required int mangaRereads,
+    required int animeDropped,
+    required double animeMeanScore,
+    required int daysActive,
+    required int maxFanLikes,
+    required int statusPosts,
+    required int hottestDiff,
+    required String topGenre,
+    required int genreDiversityCount,
+    required double movieRatio,
+    required double classicRatio,
+    required int udonBowls,
+    required int totalDone,
+  }) {
+    // Loyalty & Manga Archetypes (prioritized for clear defining traits)
+    if (mangaRereads >= 3 || (mangaCount > animeCount && chaptersRead >= 300)) {
+      return const HeroinePersonaMatch(
+        heroId: 'hinata',
+        personaTitle: 'Shrine Archivist',
+        personaQuote: 'Preserves cherished manga volumes and rereads every quiet memory.',
+      );
+    }
+    if (mangaCount > animeCount) {
+      return const HeroinePersonaMatch(
+        heroId: 'itsuki',
+        personaTitle: 'Moonlight Page Turner',
+        personaQuote: 'Prefers soaking in stories chapter by chapter on quiet nights.',
+      );
+    }
+    if (animeRewatches >= 5) {
+      return const HeroinePersonaMatch(
+        heroId: 'sonoko',
+        personaTitle: 'Mankai Loyalty Keeper',
+        personaQuote: 'Always loyal to rewatching favorite titles until every scene is memorized!',
+      );
+    }
+
+    // Specific Behavioral & Style Archetypes (reachable across distinct user profiles)
+    if (animeDropped >= 5 && (topGenre == 'Psychological' || topGenre == 'Horror' || topGenre == 'Action')) {
+      return const HeroinePersonaMatch(
+        heroId: 'chikage',
+        personaTitle: 'Twilight Scythe Rebel',
+        personaQuote: 'Carves a fierce path through dark worlds and drops anything less.',
+      );
+    }
+    if (animeDropped >= 4 && daysActive < 60) {
+      return const HeroinePersonaMatch(
+        heroId: 'suzume',
+        personaTitle: 'Steadfast Shieldbearer',
+        personaQuote: 'Picks battles carefully and guards watchlist sanity at every turn.',
+      );
+    }
+    if (hottestDiff >= 30 && animeMeanScore >= 80) {
+      return const HeroinePersonaMatch(
+        heroId: 'yumiko',
+        personaTitle: 'Noble Critic Connoisseur',
+        personaQuote: 'Stands proudly behind refined taste even when global scores disagree.',
+      );
+    }
+    if (hottestDiff <= -20 || (animeMeanScore > 0 && animeMeanScore < 65 && totalDone >= 10)) {
+      return const HeroinePersonaMatch(
+        heroId: 'karin',
+        personaTitle: 'Crimson Perfectionist',
+        personaQuote: 'Holds every series to uncompromising Hero standards—zero mercy!',
+      );
+    }
+    if (classicRatio >= 0.45 && totalDone >= 10) {
+      return const HeroinePersonaMatch(
+        heroId: 'sumi',
+        personaTitle: 'Shinju Marksman',
+        personaQuote: 'Locking sights onto timeless classics that stood the test of eras.',
+      );
+    }
+    if (movieRatio >= 0.35 && totalDone >= 8) {
+      return const HeroinePersonaMatch(
+        heroId: 'shizuku',
+        personaTitle: 'Wild Instinct Hunter',
+        personaQuote: 'Chases high-impact theatrical features with razor-sharp focus.',
+      );
+    }
+    if (maxFanLikes >= 15 || statusPosts >= 12) {
+      return const HeroinePersonaMatch(
+        heroId: 'aya',
+        personaTitle: 'Gentle Tea-Time Curator',
+        personaQuote: 'Shares heartfelt reviews and keeps Hero Club threads warm all year.',
+      );
+    }
+    if (daysActive >= 240 && totalDone >= 80) {
+      return const HeroinePersonaMatch(
+        heroId: 'utano',
+        personaTitle: 'Harvest Marathon Hero',
+        personaQuote: 'Cultivates a bountiful year-round harvest of completed stories!',
+      );
+    }
+    if (daysActive >= 180 && animeDropped == 0) {
+      return const HeroinePersonaMatch(
+        heroId: 'mito',
+        personaTitle: 'Calm Waters Supporter',
+        personaQuote: 'Steady daily consistency with zero dropped titles across the seasons.',
+      );
+    }
+    if (udonBowls >= 400 || episodesWatched >= 1800) {
+      return const HeroinePersonaMatch(
+        heroId: 'takashima',
+        personaTitle: 'Pioneer Dawn Striker',
+        personaQuote: 'Charges through massive episode marathons with unstoppable Hero grit!',
+      );
+    }
+    if (totalDone >= 70 && episodesWatched >= 800 && topGenre == 'Action') {
+      return const HeroinePersonaMatch(
+        heroId: 'mebuki',
+        personaTitle: 'Sentinel Commander',
+        personaQuote: 'Commands ambitious season lineups and brings every series home!',
+      );
+    }
+    if (animeRewatches >= 2 && (topGenre == 'Action' || topGenre == 'Adventure')) {
+      return const HeroinePersonaMatch(
+        heroId: 'gin',
+        personaTitle: 'Twin-Blade Vanguard',
+        personaQuote: 'Dives headfirst into thrilling bouts and revisits proudest victories!',
+      );
+    }
+    if (genreDiversityCount >= 8) {
+      return const HeroinePersonaMatch(
+        heroId: 'tamako',
+        personaTitle: 'Iron-Hearted Protector',
+        personaQuote: 'Embraces every genre with big-sister warmth and unstoppable curiosity!',
+      );
+    }
+
+    // Genre-driven Core Heroines
+    if (topGenre == 'Mystery' || topGenre == 'Sci-Fi' || topGenre == 'Thriller') {
+      return const HeroinePersonaMatch(
+        heroId: 'anzu',
+        personaTitle: 'Quiet Strategist Scholar',
+        personaQuote: 'Reads between every clue and unravels intricate mysteries calmly.',
+      );
+    }
+    if (topGenre == 'Comedy' || topGenre == 'Slice of Life') {
+      return const HeroinePersonaMatch(
+        heroId: 'fuu',
+        personaTitle: 'Comfy Club President',
+        personaQuote: 'Turns busy days into cozy, laughter-filled moments with a favorite club.',
+      );
+    }
+    if (topGenre == 'Action' || topGenre == 'Adventure' || topGenre == 'Sports') {
+      return const HeroinePersonaMatch(
+        heroId: 'wakaba',
+        personaTitle: 'Vanguard Storm Striker',
+        personaQuote: 'Always leading the charge for spectacular action and determined battles!',
+      );
+    }
+    if (topGenre == 'Drama' || topGenre == 'Psychological' || topGenre == 'Romance') {
+      return const HeroinePersonaMatch(
+        heroId: 'mimori',
+        personaTitle: 'Sakura Tactician',
+        personaQuote: 'Appreciates deeply emotional stories with razor-sharp critical taste.',
+      );
+    }
+    if (topGenre == 'Fantasy' || topGenre == 'Mahou Shoujo' || topGenre == 'Music') {
+      return const HeroinePersonaMatch(
+        heroId: 'yuuna',
+        personaTitle: 'Full Bloom Storyteller',
+        personaQuote: 'Full of energy diving into magical worlds, friendship, and wonder!',
+      );
+    }
+    return const HeroinePersonaMatch(
+      heroId: 'akamine',
+      personaTitle: 'Bofuu Genre Explorer',
+      personaQuote: 'Always ready to explore new genres over a warm bowl of curry udon!',
     );
   }
 }

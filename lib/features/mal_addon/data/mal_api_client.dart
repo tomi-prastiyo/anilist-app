@@ -17,6 +17,7 @@ class MalApiClient {
   final Dio _dio;
   final Map<String, ({MalMediaStats? stats, DateTime cachedAt})> _statsCache =
       {};
+  final Map<int, String?> _coverCache = {};
 
   static const Duration _statsTtl = Duration(minutes: 30);
 
@@ -498,6 +499,126 @@ class MalApiClient {
     }
 
     return results;
+  }
+
+  /// Fetches any MAL user's public anime or manga list by username.
+  /// Works even without an active MAL OAuth sign-in by falling back to `X-MAL-CLIENT-ID`.
+  Future<List<MalListEntry>> fetchPublicUserMediaList({
+    required String username,
+    required bool isManga,
+    int maxPages = 10,
+  }) async {
+    final trimmed = username.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final segment = isManga ? 'mangalist' : 'animelist';
+    final nodeAndStatusFields = isManga
+        ? 'id,title,main_picture,media_type,mean,num_chapters,num_volumes,status,start_date,list_status{status,score,num_chapters_read,num_volumes_read,is_rereading,num_times_reread,start_date,finish_date,updated_at}'
+        : 'id,title,main_picture,media_type,mean,num_episodes,status,start_season,start_date,list_status{status,score,num_episodes_watched,is_rewatching,num_times_rewatched,start_date,finish_date,updated_at}';
+
+    final headers = await _buildReadHeaders();
+    final encodedUser = Uri.encodeComponent(trimmed);
+    final results = <MalListEntry>[];
+    String? nextUrl;
+
+    for (var page = 0; page < maxPages; page++) {
+      final response = await _withRetry(
+        () => nextUrl == null
+            ? _dio.get(
+                '${ApiConstants.malApiBaseUrl}/users/$encodedUser/$segment',
+                queryParameters: {
+                  'limit': 250,
+                  'nsfw': true,
+                  'fields': nodeAndStatusFields,
+                },
+                options: Options(headers: headers),
+              )
+            : _dio.get(
+                nextUrl,
+                options: Options(headers: headers),
+              ),
+      );
+
+      final body = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : const <String, dynamic>{};
+      final items = (body['data'] as List?) ?? const [];
+      for (final raw in items) {
+        if (raw is Map) {
+          final entry = MalListEntry.fromListNode(
+            Map<String, dynamic>.from(raw),
+            isManga: isManga,
+          );
+          final pic = entry.pictureUrl;
+          if (entry.malId > 0 && pic != null && pic.isNotEmpty) {
+            _coverCache[entry.malId] = pic;
+          }
+          results.add(entry);
+        }
+      }
+
+      final paging = body['paging'] is Map
+          ? Map<String, dynamic>.from(body['paging'] as Map)
+          : null;
+      final candidateNext = (paging?['next'] as String?)?.trim();
+      if (candidateNext == null || candidateNext.isEmpty) break;
+      nextUrl = candidateNext;
+    }
+
+    return results;
+  }
+
+  /// Fetches the MAL `main_picture` cover URL for a single anime with memory caching.
+  Future<String?> fetchAnimeCoverUrl(int malId) async {
+    if (malId <= 0) return null;
+    if (_coverCache.containsKey(malId)) return _coverCache[malId];
+    try {
+      final headers = await _buildReadHeaders();
+      final response = await _dio.get(
+        '${ApiConstants.malApiBaseUrl}/anime/$malId',
+        queryParameters: const {'fields': 'id,main_picture'},
+        options: Options(headers: headers),
+      );
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : const <String, dynamic>{};
+      final pic = data['main_picture'] is Map
+          ? Map<String, dynamic>.from(data['main_picture'] as Map)
+          : null;
+      final url =
+          (pic?['large'] as String?)?.trim() ?? (pic?['medium'] as String?)?.trim();
+      final resolved = (url != null && url.isNotEmpty) ? url : null;
+      _coverCache[malId] = resolved;
+      return resolved;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Batch-fetches MAL cover URLs with bounded concurrency of 5.
+  Future<Map<int, String?>> fetchAnimeCovers(List<int> malIds) async {
+    final missing = malIds
+        .where((id) => id > 0 && !_coverCache.containsKey(id))
+        .toSet()
+        .take(25)
+        .toList();
+    if (missing.isEmpty) {
+      return {
+        for (final id in malIds)
+          if (_coverCache.containsKey(id)) id: _coverCache[id],
+      };
+    }
+
+    const int concurrency = 5;
+    for (var i = 0; i < missing.length; i += concurrency) {
+      final batch = missing.sublist(i, (i + concurrency).clamp(0, missing.length));
+      await Future.wait(batch.map(fetchAnimeCoverUrl));
+    }
+
+    return {
+      for (final id in malIds)
+        if (_coverCache.containsKey(id)) id: _coverCache[id],
+    };
   }
 
   /// Searches the official MyAnimeList anime or manga catalog.
