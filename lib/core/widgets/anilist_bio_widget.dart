@@ -568,12 +568,16 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       return Divider(color: context.appBorder, height: 12, thickness: 1);
     }
 
+    if (block is BioSpacerBlock) {
+      return const SizedBox(height: 6);
+    }
+
     if (block is BioHeadingBlock) {
-      final sizes = {1: 19.0, 2: 16.5, 3: 14.5, 4: 13.5, 5: 13.0, 6: 12.5};
+      final sizes = {1: 19.0, 2: 17.0, 3: 15.0, 4: 14.0, 5: 13.5, 6: 13.0};
       final fontSize = sizes[block.level] ?? 15.0;
       final baseStyle = AppTypography.style(
         fontSize: fontSize,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w500,
         height: 1.32,
         color: block.level == 3 ? widget.accentColor : context.appTextPrimary,
       );
@@ -644,26 +648,92 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       return LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 300.0;
-          final isMulti = block.images.length > 1;
+          final count = block.images.length;
+          final isMulti = count > 1;
+          final gap = count >= 4 ? 6.0 : 8.0;
 
           return Align(
             alignment: boxAlign,
             child: Wrap(
               alignment: wrapAlign,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+              spacing: gap,
+              runSpacing: gap,
               children: block.images.map((img) {
+                final pct = img.widthPercent;
+                final hint = img.widthHint;
+                final isBanner = !isMulti &&
+                    ((pct != null && pct >= 90) || (hint != null && hint >= 360));
+                final isPosterThumb = (pct != null && pct <= 45) ||
+                    (hint != null && hint >= 70 && hint <= 180);
+                final borderExtra = (isBanner || isPosterThumb) ? 2.0 : 0.0;
                 double? targetWidth;
-                if (isMulti) {
-                  // Fit multiple horizontal images cleanly side-by-side on mobile widths
-                  final halfMax = (maxWidth - 8) / 2;
-                  targetWidth = img.widthHint != null
-                      ? (img.widthHint! * 0.68).clamp(72.0, halfMax)
+                if (isBanner) {
+                  targetWidth = (maxWidth - borderExtra).clamp(72.0, maxWidth);
+                } else if (isMulti && pct != null) {
+                  final rowSlotMax =
+                      (((maxWidth - gap * (count - 1)) / count) - borderExtra).floorToDouble();
+                  final pctMax = (maxWidth * (pct / 100.0)) - borderExtra;
+                  targetWidth = (pctMax < rowSlotMax ? pctMax : rowSlotMax).clamp(40.0, maxWidth);
+                } else if (isMulti && isPosterThumb && hint != null) {
+                  final rowSlotMax =
+                      (((maxWidth - gap * (count - 1)) / count) - borderExtra).floorToDouble();
+                  final hintMax = hint - borderExtra;
+                  targetWidth = (hintMax < rowSlotMax ? hintMax : rowSlotMax).clamp(48.0, maxWidth);
+                } else if (isMulti) {
+                  final halfMax = (maxWidth - gap) / 2;
+                  targetWidth = hint != null
+                      ? (hint * 0.68).clamp(72.0, halfMax)
                       : halfMax;
-                } else if (img.widthHint != null) {
-                  targetWidth = img.widthHint!.clamp(72.0, maxWidth);
+                } else if (pct != null) {
+                  targetWidth = (maxWidth * (pct / 100.0) - borderExtra).clamp(72.0, maxWidth);
+                } else if (hint != null) {
+                  targetWidth = (hint - borderExtra).clamp(72.0, maxWidth);
                 }
+
+                final bannerHeight = (maxWidth * 0.34).clamp(92.0, 140.0);
+                final netImg = CachedNetworkImage(
+                  imageUrl: img.url,
+                  width: targetWidth,
+                  height: isBanner ? bannerHeight : null,
+                  fit: (isBanner || isPosterThumb) ? BoxFit.cover : BoxFit.contain,
+                  placeholder: (context, url) => Container(
+                    width: targetWidth ?? 160,
+                    height: isBanner ? bannerHeight : (isMulti ? 100 : 120),
+                    color: context.appCard,
+                    alignment: Alignment.center,
+                    child: const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    width: targetWidth ?? 140,
+                    height: isBanner ? 72 : 54,
+                    color: context.appCard,
+                    alignment: Alignment.center,
+                    child: (targetWidth != null && targetWidth < 88)
+                        ? const Icon(Icons.broken_image_rounded, size: 16, color: Colors.grey)
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.broken_image_rounded, size: 15, color: Colors.grey),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Unavailable',
+                                    style: AppTypography.style(fontSize: 10.5, color: context.appTextMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                  ),
+                );
 
                 return GestureDetector(
                   onTap: () {
@@ -673,47 +743,38 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                       _openImageViewer(img.url);
                     }
                   },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: targetWidth ?? maxWidth,
-                        maxHeight: isMulti ? 170 : 260,
-                      ),
-                      child: CachedNetworkImage(
-                        imageUrl: img.url,
-                        width: targetWidth,
-                        fit: BoxFit.contain,
-                        placeholder: (context, url) => Container(
-                          width: targetWidth ?? 160,
-                          height: isMulti ? 100 : 120,
-                          color: context.appCard,
-                          alignment: Alignment.center,
-                          child: const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                        errorWidget: (context, url, error) => Container(
-                          width: targetWidth ?? 140,
-                          height: 54,
-                          color: context.appCard,
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.broken_image_rounded, size: 15, color: Colors.grey),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Unavailable',
-                                style: AppTypography.style(fontSize: 10.5, color: context.appTextMuted),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(isBanner ? 12 : (isPosterThumb ? 9 : 8)),
+                      border: (isBanner || isPosterThumb)
+                          ? Border.all(
+                              color: Colors.white.withValues(alpha: context.isDark ? 0.14 : 0.18),
+                              width: 1,
+                            )
+                          : null,
                     ),
+                    clipBehavior: Clip.antiAlias,
+                    child: isBanner
+                        ? SizedBox(
+                            width: targetWidth,
+                            height: bannerHeight,
+                            child: netImg,
+                          )
+                        : isPosterThumb
+                            ? SizedBox(
+                                width: targetWidth,
+                                child: AspectRatio(
+                                  aspectRatio: 0.70,
+                                  child: netImg,
+                                ),
+                              )
+                            : ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: targetWidth ?? maxWidth,
+                                  maxHeight: isMulti ? 170 : 260,
+                                ),
+                                child: netImg,
+                              ),
                   ),
                 );
               }).toList(),
@@ -999,8 +1060,27 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
       final item = spans[i];
       if (item is BioTextSpan) {
         if (item.spoiler) {
+          final spoilerGroup = <BioTextSpan>[item];
+          var j = i + 1;
+          while (j < spans.length) {
+            final next = spans[j];
+            if (next is BioTextSpan && next.spoiler) {
+              spoilerGroup.add(next);
+              j++;
+            } else {
+              break;
+            }
+          }
+
           final spoilerId = keySeed ^ (i * 97);
           final revealed = _revealedSpoilers.contains(spoilerId);
+          final isMultiLine = spoilerGroup.any((s) => s.text.contains('\n'));
+          final spoilerBaseStyle = baseStyle.copyWith(
+            fontSize: (baseStyle.fontSize ?? 13) - 0.5,
+            color: revealed ? context.appTextPrimary : Colors.white,
+            fontWeight: revealed ? FontWeight.w500 : FontWeight.w700,
+          );
+
           inlineSpans.add(
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
@@ -1016,64 +1096,41 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                   });
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  padding: isMultiLine
+                      ? EdgeInsets.symmetric(horizontal: 10, vertical: revealed ? 7 : 5)
+                      : const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  margin: isMultiLine
+                      ? const EdgeInsets.symmetric(vertical: 4)
+                      : const EdgeInsets.symmetric(horizontal: 2),
                   decoration: BoxDecoration(
                     color: revealed
                         ? widget.accentColor.withValues(alpha: 0.14)
                         : (context.isDark ? const Color(0xFF1F2937) : const Color(0xFF334155)),
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: BorderRadius.circular(isMultiLine ? 8 : 5),
                   ),
-                  child: Text(
-                    revealed ? item.text : 'Spoiler (Tap)',
-                    style: baseStyle.copyWith(
-                      fontSize: (baseStyle.fontSize ?? 13) - 0.5,
-                      color: revealed ? context.appTextPrimary : Colors.white,
-                      fontWeight: revealed ? FontWeight.w500 : FontWeight.w700,
-                    ),
-                  ),
+                  child: revealed
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              for (final s in spoilerGroup)
+                                _buildStyledTextSpan(context, s, spoilerBaseStyle),
+                            ],
+                          ),
+                          textAlign: textAlign,
+                        )
+                      : Text(
+                          'Spoiler (Tap)',
+                          style: spoilerBaseStyle,
+                        ),
                 ),
               ),
             ),
           );
+          i = j - 1;
           continue;
         }
 
-        final hasLink = item.linkUrl != null && item.linkUrl!.isNotEmpty;
-        Color? textColor = baseStyle.color;
-        if (hasLink) {
-          textColor = widget.accentColor;
-        } else if (item.colorHex != null) {
-          textColor = _parseHexColor(item.colorHex!) ?? textColor;
-        } else if (item.italic && !item.bold) {
-          textColor = context.appTextSecondary;
-        }
-
-        final decorations = <TextDecoration>[];
-        if (hasLink) decorations.add(TextDecoration.underline);
-        if (item.strike) decorations.add(TextDecoration.lineThrough);
-
-        final effectiveStyle = baseStyle.copyWith(
-          fontFamily: item.code ? 'monospace' : baseStyle.fontFamily,
-          fontWeight: item.bold ? FontWeight.w900 : baseStyle.fontWeight,
-          fontStyle: item.italic ? FontStyle.italic : baseStyle.fontStyle,
-          color: textColor,
-          backgroundColor: item.code
-              ? (context.isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06))
-              : null,
-          decoration: decorations.isEmpty ? TextDecoration.none : TextDecoration.combine(decorations),
-          decorationColor: widget.accentColor.withValues(alpha: 0.6),
-        );
-
-        inlineSpans.add(
-          TextSpan(
-            text: item.text,
-            style: effectiveStyle,
-            recognizer: hasLink
-                ? (TapGestureRecognizer()..onTap = () => _handleLinkTap(item.linkUrl))
-                : null,
-          ),
-        );
+        inlineSpans.add(_buildStyledTextSpan(context, item, baseStyle));
       }
     }
 
@@ -1084,6 +1141,47 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
         textAlign: textAlign,
         strutStyle: AppTypography.strut(baseStyle.fontSize ?? 13, height: baseStyle.height ?? 1.4),
       ),
+    );
+  }
+
+  TextSpan _buildStyledTextSpan(
+    BuildContext context,
+    BioTextSpan item,
+    TextStyle baseStyle,
+  ) {
+    final hasLink = item.linkUrl != null && item.linkUrl!.isNotEmpty;
+    Color? textColor = baseStyle.color;
+    if (hasLink) {
+      textColor = widget.accentColor;
+    } else if (item.colorHex != null) {
+      textColor = _parseHexColor(item.colorHex!) ?? textColor;
+    } else if (item.italic && !item.bold) {
+      textColor = context.appTextSecondary;
+    }
+
+    final decorations = <TextDecoration>[];
+    if (hasLink) decorations.add(TextDecoration.underline);
+    if (item.strike) decorations.add(TextDecoration.lineThrough);
+
+    final effectiveFontSize = baseStyle.fontSize;
+
+    final effectiveStyle = baseStyle.copyWith(
+      fontFamily: item.code ? 'monospace' : baseStyle.fontFamily,
+      fontSize: effectiveFontSize,
+      fontWeight: item.bold ? FontWeight.w900 : baseStyle.fontWeight,
+      fontStyle: item.italic ? FontStyle.italic : baseStyle.fontStyle,
+      color: textColor,
+      backgroundColor: null,
+      decoration: decorations.isEmpty ? TextDecoration.none : TextDecoration.combine(decorations),
+      decorationColor: widget.accentColor.withValues(alpha: 0.6),
+    );
+
+    return TextSpan(
+      text: item.text,
+      style: effectiveStyle,
+      recognizer: hasLink
+          ? (TapGestureRecognizer()..onTap = () => _handleLinkTap(item.linkUrl))
+          : null,
     );
   }
 
@@ -1243,86 +1341,28 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
     bool askLabel = false,
     bool isYoutube = false,
   }) async {
-    final urlCtrl = TextEditingController();
-    final labelCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String url, String label})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final detectedYtId =
-              isYoutube ? YoutubeUrlUtil.extractVideoId(urlCtrl.text) : null;
-          return AlertDialog(
-            backgroundColor: context.appSurface,
-            title: Text(title, style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (askLabel) ...[
-                  TextField(
-                    controller: labelCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Link Text',
-                      hintText: 'My Link',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: urlCtrl,
-                  autofocus: true,
-                  onChanged: (_) {
-                    if (isYoutube) setDialogState(() {});
-                  },
-                  decoration: InputDecoration(
-                    labelText: isYoutube ? 'YouTube URL or Video ID' : 'URL',
-                    hintText: urlHint,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                if (isYoutube && detectedYtId != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '✓ Detected Video ID: $detectedYtId',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: widget.accentColor,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-              ElevatedButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: widget.accentColor,
-                  foregroundColor: _fgOnAccent,
-                ),
-                child: const Text('Insert', style: TextStyle(fontWeight: FontWeight.w800)),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _BioLinkInputDialog(
+        title: title,
+        urlHint: urlHint,
+        askLabel: askLabel,
+        isYoutube: isYoutube,
+        accentColor: widget.accentColor,
+        fgOnAccent: _fgOnAccent,
       ),
     );
-    if (ok == true && urlCtrl.text.trim().isNotEmpty) {
-      final rawInput = urlCtrl.text.trim();
+    if (result != null && result.url.isNotEmpty) {
+      final rawInput = result.url;
       final resolvedUrl = isYoutube
           ? (YoutubeUrlUtil.extractVideoId(rawInput) ?? rawInput)
           : rawInput;
       final snippet = formatBuilder(
         resolvedUrl,
-        labelCtrl.text.trim().isEmpty ? 'Link' : labelCtrl.text.trim(),
+        result.label.isEmpty ? 'Link' : result.label,
       );
       _wrapSelection(snippet, '', placeholder: '');
     }
-    urlCtrl.dispose();
-    labelCtrl.dispose();
   }
 
   Future<void> _applyStarterTemplate(String template) async {
@@ -1714,6 +1754,115 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BioLinkInputDialog extends StatefulWidget {
+  final String title;
+  final String urlHint;
+  final bool askLabel;
+  final bool isYoutube;
+  final Color accentColor;
+  final Color fgOnAccent;
+
+  const _BioLinkInputDialog({
+    required this.title,
+    required this.urlHint,
+    required this.askLabel,
+    required this.isYoutube,
+    required this.accentColor,
+    required this.fgOnAccent,
+  });
+
+  @override
+  State<_BioLinkInputDialog> createState() => _BioLinkInputDialogState();
+}
+
+class _BioLinkInputDialogState extends State<_BioLinkInputDialog> {
+  final TextEditingController _urlCtrl = TextEditingController();
+  final TextEditingController _labelCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop((
+      url: _urlCtrl.text.trim(),
+      label: _labelCtrl.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detectedYtId =
+        widget.isYoutube ? YoutubeUrlUtil.extractVideoId(_urlCtrl.text) : null;
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      title: Text(
+        widget.title,
+        style: AppTypography.style(fontSize: 15.5, fontWeight: FontWeight.w800),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.askLabel) ...[
+            TextField(
+              controller: _labelCtrl,
+              decoration: InputDecoration(
+                labelText: 'Link Text',
+                hintText: 'My Link',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          TextField(
+            controller: _urlCtrl,
+            autofocus: true,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (widget.isYoutube) setState(() {});
+            },
+            decoration: InputDecoration(
+              labelText: widget.isYoutube ? 'YouTube URL or Video ID' : 'URL',
+              hintText: widget.urlHint,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          if (widget.isYoutube && detectedYtId != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              '✓ Detected Video ID: $detectedYtId',
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: widget.accentColor,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: widget.accentColor,
+            foregroundColor: widget.fgOnAccent,
+          ),
+          child: const Text('Insert', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }

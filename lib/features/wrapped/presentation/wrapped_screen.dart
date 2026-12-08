@@ -14,6 +14,24 @@ import '../data/wrapped_repository.dart';
 import '../data/wrapped_soundtrack_service.dart';
 import 'widgets/wrapped_bento_poster.dart';
 import 'widgets/wrapped_charts.dart';
+import 'widgets/wrapped_motion.dart';
+import 'widgets/wrapped_post_to_anilist_sheet.dart';
+
+class _WrappedChapter {
+  final String slug;
+  final String hookText;
+  final String? artworkUrl;
+  final Color secondaryColor;
+  final Widget Function(bool snap) builder;
+
+  const _WrappedChapter({
+    required this.slug,
+    required this.hookText,
+    required this.builder,
+    this.artworkUrl,
+    this.secondaryColor = YuYuYuAssets.shinjuGold,
+  });
+}
 
 class WrappedScreen extends ConsumerStatefulWidget {
   final int userId;
@@ -34,22 +52,18 @@ class WrappedScreen extends ConsumerStatefulWidget {
 }
 
 class _WrappedScreenState extends ConsumerState<WrappedScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   final PageController _pageController = PageController(initialPage: 0, keepPage: false);
   final GlobalKey _posterBoundaryKey = GlobalKey();
-  final List<GlobalKey> _slideBoundaryKeys = List.generate(9, (_) => GlobalKey());
+  final Map<String, GlobalKey> _slideBoundaryKeys = {};
 
-  static const List<String> _slideSlugs = [
-    'cover',
-    'totals',
-    'pulse',
-    'highlights',
-    'monthly',
-    'radar',
-    'top5',
-    'persona',
-    'finale',
-  ];
+  late final AnimationController _slideAnimController;
+  late final AnimationController _storyTimerController;
+  late final AnimationController _ambientController;
+
+  bool _storyAutoPlay = true;
+  bool _isStoryHoldPaused = false;
+  int _lastChapterCount = 1;
 
   bool _isLoading = true;
   String? _error;
@@ -64,6 +78,9 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   bool _isExporting = false;
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
+  int _yearLoadRequestId = 0;
+  int? _previousYear;
+  bool _hasPreviousYear = false;
 
   List<WrappedSoundtrackTrack> _playlist = const [];
   int _currentTrackIndex = 0;
@@ -78,10 +95,94 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _slideAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1350),
+    );
+    _storyTimerController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..addStatusListener(_handleStoryTimerStatus);
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 9),
+    )..repeat();
     _trackCompletedSub =
         ThemeAudioService.instance.onTrackCompleted.listen(_handleTrackCompleted);
     ThemeAudioService.instance.state.addListener(_handleAudioStateChanged);
     _loadData();
+  }
+
+  void _handleStoryTimerStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    if (!_storyAutoPlay || _showBentoView || _isStoryHoldPaused) return;
+    if (_currentSlide >= _lastChapterCount - 1) return;
+    if (!_pageController.hasClients) return;
+    _pageController.nextPage(
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  int _chapterCountFor(WrappedSummary summary) {
+    var count = 12;
+    if (summary.firstCompleted != null || summary.lastCompleted != null) count++;
+    if (summary.hottestTake != null || summary.guiltyPleasure != null) count++;
+    if (summary.year != null && summary.topNewAnime.isNotEmpty) count++;
+    if (summary.year != null && summary.topRewatchAnime.isNotEmpty) count++;
+    if (summary.topAnime.isNotEmpty) count++;
+    if (summary.chaptersRead > 0 ||
+        summary.mangaCompleted > 0 ||
+        summary.topManga.isNotEmpty) {
+      count++;
+    }
+    if (summary.year != null && summary.topNewManga.isNotEmpty) count++;
+    if (summary.year != null && summary.topRereadManga.isNotEmpty) count++;
+    if (summary.topManga.isNotEmpty) count++;
+    return count;
+  }
+
+  void _triggerSlideAnimations({bool restartStoryTimer = true}) {
+    _slideAnimController.forward(from: 0.0);
+    if (!restartStoryTimer) return;
+    if (_isLoadingYearActivity) {
+      _storyTimerController.stop();
+      _storyTimerController.value = 0.0;
+      return;
+    }
+    final isFinale = _currentSlide >= _lastChapterCount - 1;
+    if (_showBentoView || isFinale) {
+      _storyTimerController.stop();
+      _storyTimerController.value = 1.0;
+      return;
+    }
+    if (_storyAutoPlay && !_isStoryHoldPaused) {
+      _storyTimerController.forward(from: 0.0);
+    } else {
+      _storyTimerController.value = 0.0;
+    }
+  }
+
+  void _toggleStoryAutoPlay() {
+    setState(() {
+      _storyAutoPlay = !_storyAutoPlay;
+      if (_storyAutoPlay &&
+          !_showBentoView &&
+          !_isLoadingYearActivity &&
+          _currentSlide < _lastChapterCount - 1) {
+        if (_storyTimerController.value >= 1.0) {
+          _storyTimerController.forward(from: 0.0);
+        } else {
+          _storyTimerController.forward();
+        }
+      } else {
+        _storyTimerController.stop();
+      }
+    });
+  }
+
+  GlobalKey _boundaryKeyForSlug(String slug) {
+    return _slideBoundaryKeys.putIfAbsent(slug, () => GlobalKey());
   }
 
   @override
@@ -110,8 +211,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     WidgetsBinding.instance.removeObserver(this);
     _trackCompletedSub?.cancel();
     ThemeAudioService.instance.state.removeListener(_handleAudioStateChanged);
+    _yearLoadRequestId++;
     _soundtrackRequestId++;
     ThemeAudioService.instance.stop();
+    _slideAnimController.dispose();
+    _storyTimerController.dispose();
+    _ambientController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -143,7 +248,13 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         _selectedYear = defaultYear;
         _yearInitialized = true;
         _summary = summary;
+        _lastChapterCount = _chapterCountFor(summary);
+        _currentSlide = 0;
         _isLoading = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isLoading || _isLoadingYearActivity) return;
+        _triggerSlideAnimations();
       });
       unawaited(_loadSoundtrackForSummary(summary));
     } catch (e) {
@@ -155,90 +266,123 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     }
   }
 
+  void _cancelYearLoad() {
+    HapticFeedback.selectionClick();
+    _yearLoadRequestId++;
+    setState(() {
+      if (_hasPreviousYear) {
+        _selectedYear = _previousYear;
+      }
+      _currentSlide = 0;
+      _isLoadingYearActivity = false;
+      _activityLoadStatus = null;
+      _hasPreviousYear = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isLoadingYearActivity || _showBentoView) return;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _triggerSlideAnimations();
+    });
+  }
+
   Future<void> _selectYear(int? year) async {
-    if (_isLoadingYearActivity) return;
+    if (_selectedYear == year) return;
     final raw = _rawData;
     if (raw == null) return;
     HapticFeedback.selectionClick();
-    final initialSummary = WrappedCalculator.compute(raw, year: year);
-    setState(() {
-      _selectedYear = year;
-      _summary = initialSummary;
-    });
-    unawaited(_loadSoundtrackForSummary(initialSummary));
 
     final repo = ref.read(wrappedRepositoryProvider);
-    if (year == null) {
-      if (!repo.hasAllTimeActivitiesLoaded(widget.userId)) {
-        setState(() {
-          _isLoadingYearActivity = true;
-          _activityLoadStatus = 'Loading All-Time activity history...';
-        });
-        try {
-          final updated = await repo.ensureAllTimeActivitiesLoaded(
-            widget.userId,
-            onProgress: (count, page) {
-              if (!mounted || _selectedYear != null) return;
-              setState(() {
-                _activityLoadStatus = 'Loading All-Time activity... $count items (p. $page)';
-              });
-            },
-          );
-          if (!mounted || _selectedYear != null) return;
-          final updatedSummary = WrappedCalculator.compute(updated, year: null);
-          setState(() {
-            _rawData = updated;
-            _summary = updatedSummary;
-            _isLoadingYearActivity = false;
-            _activityLoadStatus = null;
-          });
-          unawaited(_loadSoundtrackForSummary(updatedSummary));
-        } catch (_) {
-          if (mounted && _selectedYear == null) {
-            setState(() {
-              _isLoadingYearActivity = false;
-              _activityLoadStatus = null;
-            });
-          }
+    final bool needsFetch = year == null
+        ? !repo.hasAllTimeActivitiesLoaded(widget.userId)
+        : (!repo.hasActivitiesForYear(widget.userId, year) ||
+            !repo.hasActivitiesForYear(widget.userId, year - 1));
+
+    if (!needsFetch) {
+      _yearLoadRequestId++;
+      final nextSummary = WrappedCalculator.compute(raw, year: year);
+      setState(() {
+        _selectedYear = year;
+        _summary = nextSummary;
+        _lastChapterCount = _chapterCountFor(nextSummary);
+        _currentSlide = 0;
+        _isLoadingYearActivity = false;
+        _activityLoadStatus = null;
+        _hasPreviousYear = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isLoadingYearActivity) return;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(0);
         }
-      }
+        _triggerSlideAnimations();
+      });
+      unawaited(_loadSoundtrackForSummary(nextSummary));
       return;
     }
 
-    final needsFetch = !repo.hasActivitiesForYear(widget.userId, year) ||
-        !repo.hasActivitiesForYear(widget.userId, year - 1);
-    if (needsFetch) {
+    if (!_isLoadingYearActivity) {
+      _previousYear = _selectedYear;
+      _hasPreviousYear = true;
+    }
+    final reqId = ++_yearLoadRequestId;
+    _storyTimerController.stop();
+    _storyTimerController.value = 0.0;
+    setState(() {
+      _selectedYear = year;
+      _isLoadingYearActivity = true;
+      _activityLoadStatus = year == null
+          ? 'Fetching All-Time activity history...'
+          : 'Fetching $year & ${year - 1} activity...';
+    });
+
+    try {
+      final label = year?.toString() ?? 'All-Time';
+      final updated = year == null
+          ? await repo.ensureAllTimeActivitiesLoaded(
+              widget.userId,
+              isCancelled: () => !mounted || reqId != _yearLoadRequestId,
+              onProgress: (count, page) {
+                if (!mounted || reqId != _yearLoadRequestId) return;
+                setState(() {
+                  _activityLoadStatus = '$label • $count activities (p. $page)';
+                });
+              },
+            )
+          : await repo.ensureYearAndPrevLoaded(
+              widget.userId,
+              year,
+              isCancelled: () => !mounted || reqId != _yearLoadRequestId,
+              onProgress: (count, page) {
+                if (!mounted || reqId != _yearLoadRequestId) return;
+                setState(() {
+                  _activityLoadStatus = '$label • $count activities (p. $page)';
+                });
+              },
+            );
+      if (!mounted || reqId != _yearLoadRequestId) return;
+      final updatedSummary = WrappedCalculator.compute(updated, year: year);
       setState(() {
-        _isLoadingYearActivity = true;
-        _activityLoadStatus = 'Loading $year & ${year - 1} activity...';
+        _rawData = updated;
+        _summary = updatedSummary;
+        _lastChapterCount = _chapterCountFor(updatedSummary);
+        _currentSlide = 0;
+        _isLoadingYearActivity = false;
+        _activityLoadStatus = null;
+        _hasPreviousYear = false;
       });
-      try {
-        final updated = await repo.ensureYearAndPrevLoaded(
-          widget.userId,
-          year,
-          onProgress: (count, page) {
-            if (!mounted || _selectedYear != year) return;
-            setState(() {
-              _activityLoadStatus = 'Loading $year & ${year - 1} activity... $count items (p. $page)';
-            });
-          },
-        );
-        if (!mounted || _selectedYear != year) return;
-        final updatedSummary = WrappedCalculator.compute(updated, year: year);
-        setState(() {
-          _rawData = updated;
-          _summary = updatedSummary;
-          _isLoadingYearActivity = false;
-          _activityLoadStatus = null;
-        });
-        unawaited(_loadSoundtrackForSummary(updatedSummary));
-      } catch (_) {
-        if (mounted && _selectedYear == year) {
-          setState(() {
-            _isLoadingYearActivity = false;
-            _activityLoadStatus = null;
-          });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || reqId != _yearLoadRequestId) return;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(0);
         }
+        _triggerSlideAnimations();
+      });
+      unawaited(_loadSoundtrackForSummary(updatedSummary));
+    } catch (_) {
+      if (mounted && reqId == _yearLoadRequestId) {
+        _cancelYearLoad();
       }
     }
   }
@@ -392,10 +536,15 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     final summary = _summary;
     if (summary == null || _isExporting) return;
 
-    final isPosterTarget = _showBentoView || _currentSlide == 8;
+    final hero = _resolveHero(summary);
+    final titleLanguage = ref.read(titleLanguageProvider);
+    final chapters = _buildChapters(summary, hero, titleLanguage);
+    final safeIdx = _currentSlide.clamp(0, chapters.length - 1);
+    final activeChapter = chapters[safeIdx];
+    final isPosterTarget = _showBentoView || activeChapter.slug == 'finale';
     final targetKey = isPosterTarget
         ? _posterBoundaryKey
-        : _slideBoundaryKeys[_currentSlide];
+        : _boundaryKeyForSlug(activeChapter.slug);
 
     setState(() => _isExporting = true);
     try {
@@ -410,10 +559,10 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         return;
       }
 
-      final heroId = _resolveHero(summary).id;
+      final heroId = hero.id;
       final fileName = isPosterTarget
           ? 'Mankai_Wrapped_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$heroId.png'
-          : 'Mankai_Wrapped_${summary.periodLabel}_S${_currentSlide + 1}_${_slideSlugs[_currentSlide]}_$heroId.png';
+          : 'Mankai_Wrapped_${summary.periodLabel}_S${safeIdx + 1}_${activeChapter.slug}_$heroId.png';
 
       if (share) {
         await WrappedExportService.sharePng(
@@ -427,7 +576,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           fileName: fileName,
         );
         if (mounted) {
-          final label = isPosterTarget ? 'Poster' : 'Slide ${_currentSlide + 1}';
+          final label = isPosterTarget ? 'Poster' : 'Slide ${safeIdx + 1}';
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('$label saved to ${savedPath ?? "Pictures/Mankai"}')),
           );
@@ -494,7 +643,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                     ),
                                   ),
                                   Text(
-                                    'Partner Persona: ${YuYuYuAssets.byId(summary.matchedHeroId).name}',
+                                    'Auto-Synced: ${YuYuYuAssets.byId(summary.matchedHeroId).name}',
                                     style: const TextStyle(
                                       fontFamily: 'Overpass',
                                       fontSize: 12,
@@ -506,6 +655,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                             ),
                             GestureDetector(
                               onTap: () {
+                                HapticFeedback.selectionClick();
                                 setState(() => _heroOverrideId = null);
                                 Navigator.pop(ctx);
                               },
@@ -521,7 +671,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                   ),
                                 ),
                                 child: Text(
-                                  'Auto Sync',
+                                  '✨ Auto Sync',
                                   style: TextStyle(
                                     fontFamily: 'Overpass',
                                     fontSize: 11.5,
@@ -632,13 +782,18 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                       ),
                                     ),
                                     Text(
-                                      h.chapterGroup,
+                                      '${h.chapterGroup}${h.id == summary.matchedHeroId ? ' • Match' : ''}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Overpass',
                                         fontSize: 10,
-                                        color: YuYuYuAssets.blossomTextSecondary,
+                                        fontWeight: h.id == summary.matchedHeroId
+                                            ? FontWeight.w800
+                                            : FontWeight.w500,
+                                        color: h.id == summary.matchedHeroId
+                                            ? YuYuYuAssets.shinjuGold
+                                            : YuYuYuAssets.blossomTextSecondary,
                                       ),
                                     ),
                                   ],
@@ -671,145 +826,175 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     final hero = summary != null ? _resolveHero(summary) : YuYuYuAssets.heroines.first;
     final accent = hero.accentColor;
 
-    return PopScope(
-      canPop: !_isLoadingYearActivity,
-      child: Scaffold(
-        backgroundColor: YuYuYuAssets.twilightBg,
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0.75, -0.75),
-              radius: 1.35,
-              colors: [
-                accent.withValues(alpha: 0.22),
-                YuYuYuAssets.twilightSurface,
-                YuYuYuAssets.twilightBg,
-              ],
-              stops: const [0.0, 0.45, 1.0],
-            ),
+    return Scaffold(
+      backgroundColor: YuYuYuAssets.twilightBg,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0.75, -0.75),
+            radius: 1.35,
+            colors: [
+              accent.withValues(alpha: 0.22),
+              YuYuYuAssets.twilightSurface,
+              YuYuYuAssets.twilightBg,
+            ],
+            stops: const [0.0, 0.45, 1.0],
           ),
-          child: SafeArea(
-            child: _isLoading
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+        ),
+        child: SafeArea(
+          child: _isLoading
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(color: accent),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Crafting your Mankai Wrapped...',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : _error != null || summary == null
+                  ? ErrorView(
+                      message: _error ?? 'Failed to load Wrapped data.',
+                      onRetry: () => _loadData(forceRefresh: true),
+                    )
+                  : Column(
                       children: [
-                        CircularProgressIndicator(color: accent),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Crafting your Mankai Wrapped...',
-                          style: TextStyle(
-                            fontFamily: 'Overpass',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                        _buildTopBar(summary, hero),
+                        Expanded(
+                          child: _isLoadingYearActivity
+                              ? _buildYearLoadingCanvas(hero)
+                              : (_showBentoView
+                                  ? _buildBentoWorkspace(summary, hero, titleLanguage)
+                                  : _buildStoryMode(summary, hero, titleLanguage)),
                         ),
                       ],
                     ),
-                  )
-                : _error != null || summary == null
-                    ? ErrorView(
-                        message: _error ?? 'Failed to load Wrapped data.',
-                        onRetry: () => _loadData(forceRefresh: true),
-                      )
-                    : Stack(
-                        children: [
-                          AbsorbPointer(
-                            absorbing: _isLoadingYearActivity,
-                            child: Column(
-                              children: [
-                                _buildTopBar(summary, hero),
-                                Expanded(
-                                  child: _showBentoView
-                                      ? _buildBentoWorkspace(summary, hero, titleLanguage)
-                                      : _buildStoryMode(summary, hero, titleLanguage),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_isLoadingYearActivity)
-                            Positioned.fill(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {},
-                                child: Container(
-                                  color: Colors.black.withValues(alpha: 0.72),
-                                  alignment: Alignment.center,
-                                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 310),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(22),
-                                      decoration: BoxDecoration(
-                                        color: YuYuYuAssets.twilightCard,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: accent.withValues(alpha: 0.45),
-                                          width: 1.2,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(alpha: 0.45),
-                                            blurRadius: 24,
-                                            offset: const Offset(0, 10),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          CircularProgressIndicator(color: accent),
-                                          const SizedBox(height: 16),
-                                          const Text(
-                                            'Please wait...',
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w900,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            _activityLoadStatus ?? 'Loading activity data...',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: accent,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          const Text(
-                                            'Fetching your full activity history for accurate stats. Please wait until loading finishes.',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 11.5,
-                                              height: 1.35,
-                                              color: YuYuYuAssets.blossomTextSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(999),
-                                            child: LinearProgressIndicator(
-                                              minHeight: 4,
-                                              backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                              valueColor: AlwaysStoppedAnimation<Color>(accent),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildYearLoadingCanvas(YuYuYuHeroine hero) {
+    final accent = hero.accentColor;
+    final targetLabel = _selectedYear?.toString() ?? 'All-Time';
+    final backLabel = _previousYear?.toString() ?? 'All-Time';
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+            decoration: BoxDecoration(
+              color: YuYuYuAssets.twilightCard,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.14),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent.withValues(alpha: 0.14),
+                    border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Image.asset(
+                    hero.chibiAsset,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Crafting $targetLabel Wrapped...',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _activityLoadStatus ?? 'Syncing activity history...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'You can switch years or go back anytime.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+                if (_hasPreviousYear) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _cancelYearLoad,
+                    icon: const Icon(Icons.close_rounded, size: 15),
+                    label: Text(
+                      'Back to $backLabel',
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                       ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: accent,
+                      side: BorderSide(color: accent.withValues(alpha: 0.5)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -841,7 +1026,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Mankai Wrapped ${summary.periodLabel}',
+                        'Mankai Wrapped ${_selectedYear?.toString() ?? 'All-Time'}',
                         maxLines: 1,
                         style: const TextStyle(
                           fontFamily: 'Overpass',
@@ -898,13 +1083,19 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               ),
               const SizedBox(width: 5),
               GestureDetector(
-                onTap: () => setState(() {
-                  final nextBento = !_showBentoView;
-                  _showBentoView = nextBento;
-                  if (!nextBento) {
-                    _currentSlide = 0;
-                  }
-                }),
+                onTap: () {
+                  setState(() {
+                    final nextBento = !_showBentoView;
+                    _showBentoView = nextBento;
+                    if (!nextBento) {
+                      _currentSlide = 0;
+                    }
+                  });
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _isLoadingYearActivity) return;
+                    _triggerSlideAnimations();
+                  });
+                },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
@@ -950,14 +1141,32 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           : Colors.white.withValues(alpha: 0.14),
                     ),
                   ),
-                  child: Text(
-                    y?.toString() ?? 'All-Time',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: isSelected ? const Color(0xFF160824) : YuYuYuAssets.blossomTextSecondary,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isSelected && _isLoadingYearActivity) ...[
+                        const SizedBox(
+                          width: 11,
+                          height: 11,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: Color(0xFF160824),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        y?.toString() ?? 'All-Time',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: isSelected
+                              ? const Color(0xFF160824)
+                              : YuYuYuAssets.blossomTextSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -1068,6 +1277,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                         color: badgeColor,
                                       ),
                                     ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  WrappedSoundtrackEqualizer(
+                                    ambient: _ambientController,
+                                    isPlaying: isPlaying,
+                                    color: hero.accentColor,
                                   ),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -1400,63 +1615,439 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
+  List<_WrappedChapter> _buildChapters(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+  ) {
+    final accent = hero.accentColor;
+    final chapters = <_WrappedChapter>[];
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'cover',
+        hookText: 'Your ${summary.periodLabel} anime & manga film is ready.',
+        artworkUrl: summary.topAnime.firstOrNull?.coverUrl ??
+            summary.topManga.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        builder: (snap) => _buildCoverChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'totals',
+        hookText:
+            'You pressed play ${summary.episodesWatched} times across ${summary.animeCompleted} anime.',
+        artworkUrl: summary.topAnime.elementAtOrNull(1)?.coverUrl ??
+            summary.topAnime.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        builder: (snap) => _buildAnimeTotalsChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'udon',
+        hookText: 'What does ${summary.hoursWatched.round()} hours of anime look like?',
+        artworkUrl: summary.topAnime.elementAtOrNull(2)?.coverUrl ??
+            summary.topAnime.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        builder: (snap) => _buildUdonLoreChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'calendar',
+        hookText: 'Your watchlist pulsed across ${summary.daysActive} days.',
+        artworkUrl: summary.topAnime.elementAtOrNull(3)?.coverUrl ??
+            summary.topManga.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        secondaryColor: const Color(0xFF38BDF8),
+        builder: (snap) => _buildCalendarChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'social',
+        hookText: summary.biggestFanLikes > 0
+            ? '${summary.biggestFanName} cheered loudest in your Hero Club.'
+            : 'Your Hero Club journey in ${summary.periodLabel}.',
+        artworkUrl: summary.topAnime.elementAtOrNull(4)?.coverUrl ??
+            summary.bannerUrl ??
+            summary.topAnime.firstOrNull?.coverUrl,
+        builder: (snap) => _buildSocialPulseChapter(summary, hero, snap),
+      ),
+    );
+
+    if (summary.firstCompleted != null || summary.lastCompleted != null) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'bookends',
+          hookText: 'Where your ${summary.periodLabel} opened, and where it closed.',
+          artworkUrl: summary.firstCompleted?.coverUrl ??
+              summary.lastCompleted?.coverUrl ??
+              summary.topAnime.firstOrNull?.coverUrl,
+          builder: (snap) => _buildBookendsChapter(summary, hero, titleLanguage, snap),
+        ),
+      );
+    }
+
+    if (summary.hottestTake != null || summary.guiltyPleasure != null) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'hottake',
+          hookText: 'One series sparked your boldest rating gap.',
+          artworkUrl: summary.hottestTake?.entry.coverUrl ??
+              summary.guiltyPleasure?.coverUrl ??
+              summary.topAnime.firstOrNull?.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildHotTakeChapter(summary, hero, titleLanguage, snap),
+        ),
+      );
+    }
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'monthly',
+        hookText: 'Month by month, ${summary.peakMonthLabel} crowned your pace.',
+        artworkUrl: summary.topAnime.elementAtOrNull(2)?.coverUrl ??
+            summary.topAnime.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        builder: (snap) => _buildMonthlyChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'pace',
+        hookText: 'Instant 1-day sprints meet patient backlog gems.',
+        artworkUrl: summary.topAnime.elementAtOrNull(3)?.coverUrl ??
+            summary.topAnime.elementAtOrNull(1)?.coverUrl ??
+            summary.bannerUrl,
+        secondaryColor: const Color(0xFF67E8F9),
+        builder: (snap) => _buildPaceAndDecadesChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'radar',
+        hookText: 'Twelve genres shaped your signature taste aura.',
+        artworkUrl: summary.topAnime.elementAtOrNull(1)?.coverUrl ??
+            summary.bannerUrl ??
+            summary.topAnime.firstOrNull?.coverUrl,
+        builder: (snap) => _buildRadarChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'formats',
+        hookText: 'Formats & story themes woven through your year.',
+        artworkUrl: summary.topAnime.firstOrNull?.coverUrl ??
+            summary.topManga.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        builder: (snap) => _buildFormatsAndTagsChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'scores',
+        hookText: 'Your strictness—and the studios behind every score.',
+        artworkUrl: summary.topAnime.elementAtOrNull(4)?.coverUrl ??
+            summary.topAnime.firstOrNull?.coverUrl ??
+            summary.bannerUrl,
+        secondaryColor: YuYuYuAssets.shinjuGold,
+        builder: (snap) => _buildScoresAndStudiosChapter(summary, hero, snap),
+      ),
+    );
+
+    if (summary.year != null && summary.topNewAnime.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'best_new_anime',
+          hookText: 'Brand-new ${summary.year} releases that hooked you.',
+          artworkUrl: summary.topNewAnime.first.coverUrl,
+          secondaryColor: const Color(0xFF67E8F9),
+          builder: (snap) => _buildCollectionShowcaseChapter(
+            eyebrow: 'NEW RELEASES • ${summary.year}',
+            title: 'Best New Anime ${summary.year}',
+            items: summary.topNewAnime,
+            accent: const Color(0xFF67E8F9),
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    if (summary.year != null && summary.topRewatchAnime.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'rewatch_anime',
+          hookText: 'Beloved worlds you came back to in ${summary.year}.',
+          artworkUrl: summary.topRewatchAnime.first.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildCollectionShowcaseChapter(
+            eyebrow: 'COMFORT REWATCHES • ${summary.year}',
+            title: 'Top Rewatches ${summary.year}',
+            items: summary.topRewatchAnime,
+            accent: YuYuYuAssets.shinjuGold,
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    if (summary.topAnime.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'top5_anime',
+          hookText: 'Out of ${summary.animeCompleted} anime, one wore the crown.',
+          artworkUrl: summary.topAnime.first.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildTop5CrownChapter(
+            eyebrow: 'HALL OF FAME • ANIME',
+            title: 'Top 5 Anime',
+            items: summary.topAnime,
+            accent: accent,
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    if (summary.chaptersRead > 0 ||
+        summary.mangaCompleted > 0 ||
+        summary.topManga.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'manga_totals',
+          hookText: 'Beyond anime, your ${summary.periodLabel} Manga chapter.',
+          artworkUrl: summary.topManga.firstOrNull?.coverUrl ?? summary.bannerUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildMangaTotalsChapter(summary, snap),
+        ),
+      );
+    }
+
+    if (summary.year != null && summary.topNewManga.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'new_manga',
+          hookText: 'Fresh ${summary.year} manga pages discovered.',
+          artworkUrl: summary.topNewManga.first.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildCollectionShowcaseChapter(
+            eyebrow: 'NEW MANGA DISCOVERIES • ${summary.year}',
+            title: 'New Manga ${summary.year}',
+            items: summary.topNewManga,
+            accent: YuYuYuAssets.shinjuGoldSoft,
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    if (summary.year != null && summary.topRereadManga.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'reread_manga',
+          hookText: 'Favorite manga volumes reread in ${summary.year}.',
+          artworkUrl: summary.topRereadManga.first.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildCollectionShowcaseChapter(
+            eyebrow: 'MANGA REREADS • ${summary.year}',
+            title: 'Reread Manga ${summary.year}',
+            items: summary.topRereadManga,
+            accent: YuYuYuAssets.shinjuGold,
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    if (summary.topManga.isNotEmpty) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'top5_manga',
+          hookText: 'Your highest-rated manga stories of ${summary.periodLabel}.',
+          artworkUrl: summary.topManga.first.coverUrl,
+          secondaryColor: YuYuYuAssets.shinjuGold,
+          builder: (snap) => _buildTop5CrownChapter(
+            eyebrow: 'HALL OF FAME • MANGA',
+            title: 'Top 5 Manga',
+            items: summary.topManga,
+            accent: YuYuYuAssets.shinjuGold,
+            titleLanguage: titleLanguage,
+            snap: snap,
+          ),
+        ),
+      );
+    }
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'persona',
+        hookText: 'Your Hero Club spirit awakens at Rank ${summary.heroRank}.',
+        artworkUrl: summary.bannerUrl,
+        builder: (snap) => _buildPersonaChapter(summary, hero, snap),
+      ),
+    );
+
+    chapters.add(
+      _WrappedChapter(
+        slug: 'finale',
+        hookText: 'Your complete Mankai Bento archive.',
+        builder: (snap) => _buildFinalePosterChapter(summary, hero, titleLanguage, snap),
+      ),
+    );
+
+    _lastChapterCount = chapters.length;
+    return chapters;
+  }
+
   Widget _buildStoryMode(
     WrappedSummary summary,
     YuYuYuHeroine hero,
     String titleLanguage,
   ) {
+    final chapters = _buildChapters(summary, hero, titleLanguage);
+    final safeSlide = _currentSlide.clamp(0, chapters.length - 1);
+    final snap = _isExporting;
+    final count = chapters.length;
+
     return Column(
       children: [
-        // 9-segment progress bar
+        // Dynamic segmented Stories progress bar + compact Auto-Story toggle
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
           child: Row(
-            children: List.generate(9, (i) {
-              final active = i <= _currentSlide;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => _pageController.animateToPage(
-                    i,
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOut,
-                  ),
-                  child: Container(
-                    height: 4,
-                    margin: EdgeInsets.only(right: i == 8 ? 0 : 4),
-                    decoration: BoxDecoration(
-                      color: active ? hero.accentColor : Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(4),
+            children: [
+              Expanded(
+                child: Row(
+                  children: List.generate(count, (i) {
+                    final isPast = i < safeSlide;
+                    final isCurrent = i == safeSlide;
+                    final segMargin = i == count - 1 ? 0.0 : (count > 12 ? 2.5 : 4.0);
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (!_pageController.hasClients) return;
+                          _pageController.animateToPage(
+                            i,
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOut,
+                          );
+                        },
+                        child: Container(
+                          height: 3.5,
+                          margin: EdgeInsets.only(right: segMargin),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: AnimatedBuilder(
+                            animation: _storyTimerController,
+                            builder: (context, _) {
+                              final fill = isPast
+                                  ? 1.0
+                                  : isCurrent
+                                      ? ((!_storyAutoPlay || safeSlide >= count - 1)
+                                          ? 1.0
+                                          : _storyTimerController.value)
+                                      : 0.0;
+                              return FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: fill.clamp(0.0, 1.0),
+                                child: Container(color: hero.accentColor),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: _storyAutoPlay ? 'Pause auto-story' : 'Play auto-story',
+                child: InkWell(
+                  onTap: _toggleStoryAutoPlay,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      _storyAutoPlay
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 16,
+                      color: hero.accentColor,
                     ),
                   ),
                 ),
-              );
-            }),
-          ),
-        ),
-        Expanded(
-          child: PageView(
-            controller: _pageController,
-            onPageChanged: (idx) => setState(() => _currentSlide = idx),
-            children: [
-              _wrapSlide(0, _buildSlide1Cover(summary, hero), summary, hero),
-              _wrapSlide(1, _buildSlide2Totals(summary, hero), summary, hero),
-              _wrapSlide(2, _buildSlide3Pulse(summary, hero), summary, hero),
-              _wrapSlide(3, _buildSlide4FirstLastHotTake(summary, hero, titleLanguage), summary, hero),
-              _wrapSlide(4, _buildSlide5Monthly(summary, hero), summary, hero),
-              _wrapSlide(5, _buildSlide6RadarFormatsTags(summary, hero), summary, hero),
-              _wrapSlide(6, _buildSlide7Top5AndScores(summary, hero, titleLanguage), summary, hero),
-              _wrapSlide(7, _buildSlide8Persona(summary, hero), summary, hero),
-              _wrapSlide(8, _buildSlide9FinalePoster(summary, hero, titleLanguage), summary, hero),
+              ),
             ],
           ),
         ),
-        // Bottom Nav Bar (with Save PNG & Share directly on every slide)
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onLongPressStart: (_) {
+              if (!_storyAutoPlay || safeSlide >= count - 1) return;
+              setState(() => _isStoryHoldPaused = true);
+              _storyTimerController.stop();
+            },
+            onLongPressEnd: (_) {
+              if (!_isStoryHoldPaused) return;
+              setState(() => _isStoryHoldPaused = false);
+              if (_storyAutoPlay && safeSlide < count - 1) {
+                _storyTimerController.forward();
+              }
+            },
+            onLongPressCancel: () {
+              if (!_isStoryHoldPaused) return;
+              setState(() => _isStoryHoldPaused = false);
+              if (_storyAutoPlay && safeSlide < count - 1) {
+                _storyTimerController.forward();
+              }
+            },
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: count,
+              onPageChanged: (idx) {
+                setState(() => _currentSlide = idx);
+                _triggerSlideAnimations();
+              },
+              itemBuilder: (context, idx) {
+                final ch = chapters[idx];
+                return _wrapChapter(
+                  chapter: ch,
+                  hero: hero,
+                  summary: summary,
+                  snap: snap,
+                );
+              },
+            ),
+          ),
+        ),
+        // Narrow-safe Bottom Nav Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
           child: Row(
             children: [
               OutlinedButton(
-                onPressed: _currentSlide == 0
+                onPressed: safeSlide == 0
                     ? null
                     : () => _pageController.previousPage(
                           duration: const Duration(milliseconds: 250),
@@ -1465,21 +2056,29 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  minimumSize: const Size(0, 34),
                 ),
-                child: const Text('← Prev'),
+                child: const Text(
+                  '← Prev',
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 11.5),
+                ),
               ),
               Expanded(
                 child: Center(
-                  child: Text(
-                    '${_currentSlide + 1} / 9',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: YuYuYuAssets.blossomTextSecondary,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${safeSlide + 1} / $count',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: YuYuYuAssets.blossomTextSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -1491,7 +2090,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 iconColor: const Color(0xFF160824),
                 onTap: _isExporting ? null : () => _handleExport(share: false),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               _storyExportIconButton(
                 icon: Icons.share_rounded,
                 tooltip: 'Share Slide',
@@ -1499,10 +2098,10 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 iconColor: const Color(0xFF160824),
                 onTap: _isExporting ? null : () => _handleExport(share: true),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               ElevatedButton(
                 onPressed: () {
-                  if (_currentSlide < 8) {
+                  if (safeSlide < count - 1) {
                     _pageController.nextPage(
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOut,
@@ -1514,12 +2113,17 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: hero.accentColor,
                   foregroundColor: const Color(0xFF160824),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  minimumSize: const Size(0, 34),
                 ),
                 child: Text(
-                  _currentSlide < 8 ? 'Next →' : 'Full Bento →',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  safeSlide < count - 1 ? 'Next →' : 'Full Bento →',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
             ],
@@ -1545,37 +2149,47 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
-            width: 36,
-            height: 36,
+            width: 34,
+            height: 34,
             child: _isExporting
                 ? Padding(
-                    padding: const EdgeInsets.all(9),
+                    padding: const EdgeInsets.all(8),
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: iconColor,
                     ),
                   )
-                : Icon(icon, size: 18, color: iconColor),
+                : Icon(icon, size: 17, color: iconColor),
           ),
         ),
       ),
     );
   }
 
-  Widget _wrapSlide(
-    int index,
-    Widget child,
-    WrappedSummary summary,
-    YuYuYuHeroine hero,
-  ) {
-    if (index == 8) {
+  Widget _wrapChapter({
+    required _WrappedChapter chapter,
+    required YuYuYuHeroine hero,
+    required WrappedSummary summary,
+    required bool snap,
+  }) {
+    if (chapter.slug == 'finale') {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-        child: child,
+        child: chapter.builder(snap),
       );
     }
 
     final accent = hero.accentColor;
+    final body = chapter.builder(snap);
+    final stagedBody = chapter.slug == 'cover'
+        ? body
+        : YtmTwoPhaseReveal(
+            animation: _slideAnimController,
+            hookText: chapter.hookText,
+            snap: snap,
+            climaxChild: body,
+          );
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: MediaQuery(
@@ -1586,44 +2200,66 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             fit: BoxFit.fitWidth,
             alignment: Alignment.topCenter,
             child: RepaintBoundary(
-              key: _slideBoundaryKeys[index],
-              child: Container(
-                width: 400,
-                constraints: const BoxConstraints(minHeight: 520),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.3),
-                  gradient: RadialGradient(
-                    center: const Alignment(0.75, -0.8),
-                    radius: 1.4,
-                    colors: [
-                      accent.withValues(alpha: 0.22),
-                      YuYuYuAssets.twilightSurface,
-                      YuYuYuAssets.twilightBg,
-                    ],
-                    stops: const [0.0, 0.48, 1.0],
+              key: _boundaryKeyForSlug(chapter.slug),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Container(
+                  width: 400,
+                  constraints: const BoxConstraints(minHeight: 540),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.42),
+                      width: 1.25,
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    child,
-                    const SizedBox(height: 14),
-                    Text(
-                      '🌸 Mankai Wrapped ${summary.periodLabel}  •  ${summary.userName}  •  ${hero.shortName}',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: YuYuYuAssets.blossomTextSecondary.withValues(alpha: 0.85),
+                  child: YtmGlassFilmStage(
+                    ambient: _ambientController,
+                    artworkUrl: chapter.artworkUrl,
+                    fallbackAsset: hero.chibiAsset,
+                    accentColor: accent,
+                    secondaryColor: chapter.secondaryColor,
+                    snap: snap,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          stagedBody,
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: YtmGlassSurface(
+                                  borderColor: accent,
+                                  borderRadius: 999,
+                                  fillAlpha: 0.08,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  child: Text(
+                                    '🌸 Mankai Wrapped ${summary.periodLabel} • ${summary.userName} • ${hero.shortName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Overpass',
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: YuYuYuAssets.blossomTextPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1633,92 +2269,137 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
-  Widget _slideCard(Color accent, {required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: YuYuYuAssets.twilightCard.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withValues(alpha: 0.3)),
+  Widget _chapterEyebrow(String label, Color color) {
+    return Text(
+      label,
+      style: TextStyle(
+        fontFamily: 'Overpass',
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.2,
+        color: color,
       ),
-      child: child,
     );
   }
 
-  Widget _buildSlide1Cover(WrappedSummary summary, YuYuYuHeroine hero) {
+  Widget _buildCoverChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
     return Column(
       children: [
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: YuYuYuAssets.twilightCard,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.5)),
-          ),
-          child: const Text(
-            '🌸 PERSONAL ANILIST WRAPPED',
-            style: TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w900,
-              color: YuYuYuAssets.shinjuGold,
+        const SizedBox(height: 6),
+        WrappedStaggerItem(
+          animation: _slideAnimController,
+          start: 0.0,
+          end: 0.45,
+          snap: snap,
+          child: YtmGlassSurface(
+            borderColor: YuYuYuAssets.shinjuGold,
+            borderRadius: 999,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: const Text(
+              '🌸 PERSONAL ANILIST WRAPPED',
+              style: TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+                color: YuYuYuAssets.shinjuGold,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          'Mankai Wrapped ${summary.periodLabel}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'Overpass',
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-          ),
-        ),
-        Text(
-          'Partner Theme: ${hero.name} (${hero.chapterGroup})',
-          style: TextStyle(
-            fontFamily: 'Overpass',
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: hero.accentColor,
-          ),
-        ),
-        const SizedBox(height: 18),
-        Container(
-          width: 182,
-          height: 182,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.black.withValues(alpha: 0.28),
-            border: Border.all(color: YuYuYuAssets.shinjuGold, width: 2.5),
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
+        const SizedBox(height: 12),
+        WrappedStaggerItem(
+          animation: _slideAnimController,
+          start: 0.12,
+          end: 0.58,
+          snap: snap,
+          child: Column(
             children: [
-              Image.asset(hero.chibiAsset, width: 152, height: 152, fit: BoxFit.contain),
-              Positioned(
-                right: -6,
-                top: -6,
-                child: Image.asset(hero.fairyAsset, width: 58, height: 58, fit: BoxFit.contain),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Mankai Wrapped ${summary.periodLabel}',
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Partner Theme: ${hero.name} (${hero.chapterGroup})',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: hero.accentColor,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        _slideCard(
-          hero.accentColor,
-          child: Text(
-            '💬 "${hero.cuteGreeting}"\n${hero.clubTenet}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
+        const SizedBox(height: 20),
+        WrappedStaggerItem(
+          animation: _slideAnimController,
+          start: 0.22,
+          end: 0.72,
+          beginScale: 0.85,
+          snap: snap,
+          child: Container(
+            width: 178,
+            height: 178,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: 0.08),
+              border: Border.all(color: YuYuYuAssets.shinjuGold, width: 2.5),
+              boxShadow: [
+                BoxShadow(
+                  color: hero.accentColor.withValues(alpha: 0.35),
+                  blurRadius: 28,
+                ),
+              ],
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Image.asset(hero.chibiAsset, width: 144, height: 144, fit: BoxFit.contain),
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: Image.asset(hero.fairyAsset, width: 56, height: 56, fit: BoxFit.contain),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        WrappedStaggerItem(
+          animation: _slideAnimController,
+          start: 0.38,
+          end: 0.85,
+          snap: snap,
+          child: YtmGlassSurface(
+            borderColor: hero.accentColor,
+            child: Text(
+              '💬 "${hero.cuteGreeting}"\n${hero.clubTenet}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
@@ -1726,123 +2407,158 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
-  Widget _buildSlide2Totals(WrappedSummary summary, YuYuYuHeroine hero) {
+  Widget _buildAnimeTotalsChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
     final accent = hero.accentColor;
+    final deltaPrefix = summary.episodesDelta >= 0 ? '+' : '';
+    final animeDeltaPrefix = summary.animeCompletedDelta >= 0 ? '+' : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'MEGA TOTALS • ${summary.periodLabel}',
-          style: TextStyle(
-            fontFamily: 'Overpass',
-            fontSize: 11.5,
-            fontWeight: FontWeight.w900,
-            color: accent,
-          ),
-        ),
+        _chapterEyebrow('ANIME TOTALS • ${summary.periodLabel}', accent),
         const Text(
           'Your Journey Totals',
           style: TextStyle(
             fontFamily: 'Overpass',
-            fontSize: 22,
+            fontSize: 23,
             fontWeight: FontWeight.w900,
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: _statTile('Anime Done', '${summary.animeCompleted}', accent)),
-            const SizedBox(width: 8),
-            Expanded(child: _statTile('Manga Done', '${summary.mangaCompleted}', YuYuYuAssets.shinjuGold)),
-            const SizedBox(width: 8),
-            Expanded(child: _statTile('Volumes', '${summary.volumesRead}', Colors.white)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(child: _statTile('Episodes Watched', '${summary.episodesWatched}', accent)),
-            const SizedBox(width: 8),
-            Expanded(child: _statTile('Chapters Read', '${summary.chaptersRead}', YuYuYuAssets.shinjuGold)),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
+        const SizedBox(height: 22),
+        Center(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: WrappedCountUpText(
+                  animation: _slideAnimController,
+                  value: summary.episodesWatched,
+                  snap: snap,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 64,
+                    height: 0.95,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
               const Text(
-                'Time & Fun Conversions',
+                'EPISODES WATCHED',
                 style: TextStyle(
                   fontFamily: 'Overpass',
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
                   color: YuYuYuAssets.shinjuGold,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                '${summary.daysWatched.toStringAsFixed(1)} Days (${summary.hoursWatched.round()} Hours) • ↻ ${summary.animeRewatches + summary.mangaRereads}× Rewatch',
-                style: const TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
+              if (summary.year != null) ...[
+                const SizedBox(height: 8),
+                YtmGlassSurface(
+                  borderColor: accent,
+                  borderRadius: 999,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Text(
+                    '$deltaPrefix${summary.episodesDelta} vs ${summary.prevPeriodLabel}',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '🍜 Equal to ${summary.udonBowlsEquivalent} bowls of Sanuki Udon or ${summary.udonFlightsEquivalent}× flights!',
-                style: const TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 12.5,
-                  color: YuYuYuAssets.blossomTextSecondary,
-                ),
-              ),
+              ],
             ],
           ),
+        ),
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Anime Done',
+                '${summary.animeCompleted}',
+                summary.year != null
+                    ? '$animeDeltaPrefix${summary.animeCompletedDelta} vs ${summary.prevPeriodLabel}'
+                    : '${summary.animeDropped}D · ${summary.animePaused}P',
+                accent,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _glassMetricTile(
+                'Watch Time',
+                '${summary.hoursWatched.round()}h',
+                '${summary.daysWatched.toStringAsFixed(1)} Days',
+                YuYuYuAssets.shinjuGold,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _glassMetricTile(
+                'Mean Score',
+                summary.animeMeanScore > 0
+                    ? '${summary.animeMeanScore.toStringAsFixed(1)}%'
+                    : '-',
+                '${summary.animeDropped} Dropped',
+                const Color(0xFF67E8F9),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _statTile(String label, String val, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: YuYuYuAssets.twilightCard.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
+  Widget _glassMetricTile(String label, String value, String sub, Color color) {
+    return YtmGlassSurface(
+      borderColor: color,
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
             child: Text(
-              val,
+              value,
               maxLines: 1,
               style: TextStyle(
                 fontFamily: 'Overpass',
-                fontSize: 22,
+                fontSize: 21,
                 fontWeight: FontWeight.w900,
                 color: color,
               ),
             ),
           ),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
             child: Text(
               label,
               maxLines: 1,
               style: const TextStyle(
                 fontFamily: 'Overpass',
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              sub,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'Overpass',
+                fontSize: 9.5,
                 color: YuYuYuAssets.blossomTextSecondary,
               ),
             ),
@@ -1852,65 +2568,1102 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
-  Widget _buildSlide3Pulse(WrappedSummary summary, YuYuYuHeroine hero) {
+  Widget _buildUdonLoreChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
     final accent = hero.accentColor;
-    final rows = <(String, String)>[
-      ('Days Active', '${summary.daysActive} / ${summary.totalDaysInPeriod} days'),
-      ('Most Active Day', summary.mostActiveDayLabel),
-      ('Status Posts', '${summary.statusPostsCount}'),
-      ('Messages Received', '${summary.messagesReceivedCount}'),
-      ('List Activity', '${summary.listActivityCount}'),
-      ('Biggest Fan', summary.biggestFanName),
-      ('Hero Club Vibe', summary.sociabilityLabel),
-      ('Purification Meter', summary.purificationLabel),
-    ];
+    final totalRewatches = summary.animeRewatches + summary.mangaRereads;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('UDON ENERGY & REWATCH LORE', YuYuYuAssets.shinjuGold),
+        const Text(
+          'Your Marathon in Hero Units',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 18),
+        YtmGlassSurface(
+          borderColor: YuYuYuAssets.shinjuGold,
+          child: Row(
+            children: [
+              const Text('🍜', style: TextStyle(fontSize: 40)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: WrappedCountUpText(
+                        animation: _slideAnimController,
+                        value: summary.udonBowlsEquivalent,
+                        suffix: ' Bowls',
+                        snap: snap,
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          color: YuYuYuAssets.shinjuGold,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Equivalent bowls of Sanshu Sanuki Udon cooked!',
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Tokyo–Osaka',
+                '${summary.udonFlightsEquivalent}×',
+                'Flights Worth ✈️',
+                const Color(0xFF67E8F9),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _glassMetricTile(
+                'Rewatch Lore',
+                '$totalRewatches×',
+                'Completed Loops 🔁',
+                accent,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCalendarChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    final pct = summary.totalDaysInPeriod > 0
+        ? (summary.daysActive / summary.totalDaysInPeriod).clamp(0.0, 1.0)
+        : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('CALENDAR RHYTHM', const Color(0xFF67E8F9)),
+        const Text(
+          'Your Active Footprint',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 23,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 18),
+        Center(
+          child: AnimatedBuilder(
+            animation: _slideAnimController,
+            builder: (context, _) {
+              final gaugeProg = snap
+                  ? 1.0
+                  : Curves.easeOutCubic.transform(
+                      ((_slideAnimController.value - 0.34) / 0.50).clamp(0.0, 1.0),
+                    );
+              return WrappedCircularGauge(
+                progress: pct,
+                animationProgress: gaugeProg,
+                accentColor: accent,
+                size: 170,
+                centerChild: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WrappedCountUpText(
+                          animation: _slideAnimController,
+                          value: summary.daysActive,
+                          snap: snap,
+                          style: const TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 40,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          '/ ${summary.totalDaysInPeriod} DAYS',
+                          style: const TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: YuYuYuAssets.shinjuGoldSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Peak Day',
+                summary.mostActiveDayLabel,
+                'Highest Progress',
+                YuYuYuAssets.shinjuGold,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _glassMetricTile(
+                'List Activity',
+                '${summary.listActivityCount}',
+                'Logged Updates',
+                accent,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSocialPulseChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('HERO CLUB SOCIAL PULSE', accent),
+        const Text(
+          'Your Community Aura',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 23,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 16),
+        YtmGlassSurface(
+          borderColor: accent,
+          child: Column(
+            children: [
+              const Text(
+                'TOP FAN & SUPPORTER',
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                  color: YuYuYuAssets.shinjuGold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  summary.biggestFanName,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${summary.biggestFanLikes}♥ Likes Given',
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF160824),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Club Vibe',
+                summary.sociabilityLabel,
+                '${summary.statusPostsCount} Posts',
+                const Color(0xFF67E8F9),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _glassMetricTile(
+                'Purification',
+                summary.purificationLabel,
+                '${summary.messagesReceivedCount} Messages',
+                YuYuYuAssets.shinjuGold,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBookendsChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('BOOKENDS • ${summary.periodLabel}', accent),
+        const Text(
+          'First & Last Completed',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _glassPosterCard(
+                'FIRST COMPLETED',
+                summary.firstCompleted,
+                titleLanguage,
+                const Color(0xFF67E8F9),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _glassPosterCard(
+                'LAST COMPLETED',
+                summary.lastCompleted,
+                titleLanguage,
+                YuYuYuAssets.shinjuGold,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _glassPosterCard(
+    String label,
+    WrappedMediaEntry? entry,
+    String titleLanguage,
+    Color color,
+  ) {
+    return YtmGlassSurface(
+      borderColor: color,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 10,
+              fontWeight: FontWeight.w900,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 8),
+          AspectRatio(
+            aspectRatio: 0.70,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: entry?.coverUrl != null
+                  ? AppNetworkImage(imageUrl: entry!.coverUrl!, fit: BoxFit.cover)
+                  : Container(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      child: const Icon(Icons.movie_rounded, color: Colors.white54),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 34,
+            child: Center(
+              child: Text(
+                entry?.preferredTitle(titleLanguage) ?? '-',
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHotTakeChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    final ht = summary.hottestTake;
+    final gp = summary.guiltyPleasure;
+    final diffTxt =
+        ht != null ? '${ht.scoreDiff >= 0 ? '+' : ''}${ht.scoreDiff} Diff' : '-';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'ACTIVITY & SOCIAL PULSE',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
-        ),
+        _chapterEyebrow('UNAPOLOGETIC TASTE', YuYuYuAssets.shinjuGold),
         const Text(
-          'Your Activity Footprint',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
+          'Your Boldest Hottest Take',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
         ),
-        const SizedBox(height: 12),
-        for (final r in rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 7),
-            child: _slideCard(
-              accent,
-              child: Row(
-                children: [
-                  Text(
-                    r.$1,
+        const SizedBox(height: 16),
+        if (ht != null)
+          YtmGlassSurface(
+            borderColor: YuYuYuAssets.shinjuGold,
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 82,
+                      height: 116,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: ht.entry.coverUrl != null
+                            ? AppNetworkImage(imageUrl: ht.entry.coverUrl!, fit: BoxFit.cover)
+                            : Container(color: Colors.white10),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: YuYuYuAssets.shinjuGold,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '🔥 $diffTxt',
+                              style: const TextStyle(
+                                fontFamily: 'Overpass',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF160824),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            ht.entry.preferredTitle(titleLanguage),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _scoreBarRow('You', ht.entry.normalizedScore.round(), accent),
+                const SizedBox(height: 6),
+                _scoreBarRow('Global', ht.entry.globalAverageScore, Colors.white54),
+              ],
+            ),
+          ),
+        if (gp != null) ...[
+          const SizedBox(height: 12),
+          YtmGlassSurface(
+            borderColor: accent,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                const Text('💎', style: TextStyle(fontSize: 20)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Guilty Pleasure: ${gp.preferredTitle(titleLanguage)} (${gp.normalizedScore.round()}%)',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: 'Overpass',
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: YuYuYuAssets.blossomTextSecondary,
+                      color: Colors.white,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          r.$2,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontFamily: 'Overpass',
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: accent,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _scoreBarRow(String label, int score, Color color) {
+    final frac = (score / 100.0).clamp(0.05, 1.0);
+    return Row(
+      children: [
+        SizedBox(
+          width: 46,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 8,
+              backgroundColor: Colors.white.withValues(alpha: 0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$score%',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 12,
+            fontWeight: FontWeight.w900,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMonthlyChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('MONTHLY RHYTHM', accent),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Peak Month: ${summary.peakMonthLabel} (${summary.peakMonthCount})',
+            maxLines: 1,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        YtmGlassSurface(
+          borderColor: accent,
+          child: AnimatedBuilder(
+            animation: _slideAnimController,
+            builder: (context, _) {
+              final prog = snap
+                  ? 1.0
+                  : Curves.easeOutCubic.transform(
+                      ((_slideAnimController.value - 0.34) / 0.56).clamp(0.0, 1.0),
+                    );
+              return WrappedDualLineChart(
+                current: summary.monthlyActivityCurrent,
+                previous: summary.monthlyActivityPrev,
+                accentColor: accent,
+                currentLabel: summary.periodLabel,
+                previousLabel: summary.prevPeriodLabel,
+                height: 186,
+                animationProgress: prog,
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Peak Month',
+                summary.peakMonthLabel,
+                '${summary.peakMonthCount} Activity',
+                YuYuYuAssets.shinjuGold,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _glassMetricTile(
+                'Quietest Month',
+                summary.quietMonthLabel,
+                '${summary.quietMonthCount} Activity',
+                accent,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPaceAndDecadesChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    final decEntries = summary.releaseDecades.entries.toList();
+    final maxDec = decEntries.isEmpty
+        ? 1
+        : decEntries.map((e) => e.value).reduce((a, b) => a > b ? a : b);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('SPEED, PATIENCE & ERAS', const Color(0xFF67E8F9)),
+        const Text(
+          'Pace & Time Capsule',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 12),
+        YtmGlassSurface(
+          borderColor: accent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '⚡ Fastest Binge: ${summary.fastestBingeLabel}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '🐢 Backlog Survivor: ${summary.backlogSurvivorLabel}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: YuYuYuAssets.shinjuGoldSoft,
+                ),
+              ),
+              if (summary.oldestTitleLabel != '-') ...[
+                const SizedBox(height: 6),
+                Text(
+                  '🕰️ Classic: ${summary.oldestTitleLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+              ],
+              if (summary.newestTitleLabel != '-') ...[
+                const SizedBox(height: 4),
+                Text(
+                  '✨ Latest: ${summary.newestTitleLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (decEntries.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          YtmGlassSurface(
+            borderColor: YuYuYuAssets.shinjuGold,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'RELEASE DECADES',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    color: YuYuYuAssets.shinjuGold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final e in decEntries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 46,
+                          child: Text(
+                            e.key,
+                            style: const TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: maxDec > 0 ? (e.value / maxDec).clamp(0.0, 1.0) : 0.0,
+                              minHeight: 7,
+                              backgroundColor: Colors.white.withValues(alpha: 0.12),
+                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${e.value}',
+                          style: const TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRadarChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    final topPairs = <({String axis, double val})>[
+      for (int i = 0; i < summary.radarAxes.length && i < summary.genreRadarCurrent.length; i++)
+        (axis: summary.radarAxes[i], val: summary.genreRadarCurrent[i]),
+    ]..sort((a, b) => b.val.compareTo(a.val));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('12-AXIS GENRE AURA', accent),
+        const Text(
+          'Your Taste Constellation',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 12),
+        YtmGlassSurface(
+          borderColor: accent,
+          child: AnimatedBuilder(
+            animation: _slideAnimController,
+            builder: (context, _) {
+              final prog = snap
+                  ? 1.0
+                  : Curves.easeOutCubic.transform(
+                      ((_slideAnimController.value - 0.34) / 0.56).clamp(0.0, 1.0),
+                    );
+              return WrappedGenreRadarChart(
+                axes: summary.radarAxes,
+                current: summary.genreRadarCurrent,
+                previous: summary.genreRadarPrev,
+                accentColor: accent,
+                currentLabel: summary.periodLabel,
+                previousLabel: summary.prevPeriodLabel,
+                height: 215,
+                animationProgress: prog,
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: topPairs.take(3).map((p) {
+            return YtmGlassSurface(
+              borderColor: YuYuYuAssets.shinjuGold,
+              borderRadius: 999,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Text(
+                '${p.axis} ${p.val.round()}%',
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  color: YuYuYuAssets.shinjuGold,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormatsAndTagsChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('FORMATS & TOP TAGS', accent),
+        const Text(
+          'What Defined Your Picks',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 14),
+        YtmGlassSurface(
+          borderColor: accent,
+          child: AnimatedBuilder(
+            animation: _slideAnimController,
+            builder: (context, _) {
+              final prog = snap
+                  ? 1.0
+                  : Curves.easeOutCubic.transform(
+                      ((_slideAnimController.value - 0.34) / 0.52).clamp(0.0, 1.0),
+                    );
+              return WrappedFormatDonutChart(
+                slices: summary.formatBreakdown,
+                accentColor: accent,
+                animationProgress: prog,
+              );
+            },
+          ),
+        ),
+        if (summary.topTags.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          YtmGlassSurface(
+            borderColor: YuYuYuAssets.shinjuGold,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: summary.topTags.take(10).map((t) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: t.tier == 3
+                          ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.6)
+                          : Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  child: Text(
+                    '#${t.name}',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: t.tier == 3 ? 12.5 : 11,
+                      fontWeight: FontWeight.w700,
+                      color: t.tier == 3 ? YuYuYuAssets.shinjuGold : Colors.white,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildScoresAndStudiosChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
+    final accent = hero.accentColor;
+    final tensCount = summary.scoreHistogram.length == 10 ? summary.scoreHistogram[9] : 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('SCORES & STUDIOS', YuYuYuAssets.shinjuGold),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            summary.animeMeanScore > 0
+                ? '$tensCount× Score 10 • Mean ${summary.animeMeanScore.toStringAsFixed(1)}%'
+                : 'Score Distribution',
+            maxLines: 1,
+            style: const TextStyle(
+              fontFamily: 'Overpass',
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        YtmGlassSurface(
+          borderColor: YuYuYuAssets.shinjuGold,
+          child: AnimatedBuilder(
+            animation: _slideAnimController,
+            builder: (context, _) {
+              final prog = snap
+                  ? 1.0
+                  : Curves.easeOutCubic.transform(
+                      ((_slideAnimController.value - 0.34) / 0.56).clamp(0.0, 1.0),
+                    );
+              return WrappedScoreHistogram(
+                bins: summary.scoreHistogram,
+                accentColor: accent,
+                height: 132,
+                animationProgress: prog,
+              );
+            },
+          ),
+        ),
+        if (summary.topStudios.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          YtmGlassSurface(
+            borderColor: accent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TOP STUDIOS & PUBLISHERS',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: summary.topStudios.take(5).map((st) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: accent.withValues(alpha: 0.45)),
                       ),
+                      child: Text(
+                        st,
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCollectionShowcaseChapter({
+    required String eyebrow,
+    required String title,
+    required List<WrappedMediaEntry> items,
+    required Color accent,
+    required String titleLanguage,
+    required bool snap,
+  }) {
+    final showcase = items.take(4).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow(eyebrow, accent),
+        Text(
+          title,
+          style: const TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (int i = 0; i < showcase.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: YtmGlassSurface(
+              borderColor: i == 0 ? YuYuYuAssets.shinjuGold : accent,
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      i == 0 ? '★1' : '#${i + 1}',
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: i == 0 ? YuYuYuAssets.shinjuGold : accent,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 62,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: showcase[i].coverUrl != null
+                          ? AppNetworkImage(imageUrl: showcase[i].coverUrl!, fit: BoxFit.cover)
+                          : Container(color: Colors.white10),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          showcase[i].preferredTitle(titleLanguage),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (showcase[i].studios.isNotEmpty)
+                          Text(
+                            showcase[i].studios.first,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Overpass',
+                              fontSize: 11,
+                              color: accent,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${showcase[i].normalizedScore.round()}%',
+                    style: TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: i == 0 ? YuYuYuAssets.shinjuGold : Colors.white,
                     ),
                   ),
                 ],
@@ -1921,377 +3674,318 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
-  Widget _buildSlide4FirstLastHotTake(
-    WrappedSummary summary,
-    YuYuYuHeroine hero,
-    String titleLanguage,
-  ) {
-    final accent = hero.accentColor;
-    final ht = summary.hottestTake;
-    final diffTxt = ht != null ? '${ht.scoreDiff >= 0 ? '+' : ''}${ht.scoreDiff} Diff' : '-';
-
+  Widget _buildTop5CrownChapter({
+    required String eyebrow,
+    required String title,
+    required List<WrappedMediaEntry> items,
+    required Color accent,
+    required String titleLanguage,
+    required bool snap,
+  }) {
+    final crown = items.first;
+    final runners = items.skip(1).take(4).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _chapterEyebrow(eyebrow, accent),
         Text(
-          'MILESTONES & HOT TAKES',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
-        ),
-        const Text(
-          'First, Last & Boldest Take',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white),
+          title,
+          style: const TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: _entryHighlightCard('First Completed', summary.firstCompleted, titleLanguage, accent)),
-            const SizedBox(width: 10),
-            Expanded(child: _entryHighlightCard('Last Completed', summary.lastCompleted, titleLanguage, YuYuYuAssets.shinjuGold)),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          YuYuYuAssets.shinjuGold,
-          child: ht == null
-              ? const Text('Rate a few titles to unlock your Hottest Take!', style: TextStyle(color: Colors.white70))
-              : Row(
-                  children: [
-                    SizedBox(
-                      width: 62,
-                      height: 86,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: ht.entry.coverUrl != null
-                            ? AppNetworkImage(imageUrl: ht.entry.coverUrl!, fit: BoxFit.cover)
-                            : Container(color: YuYuYuAssets.twilightInput),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '🔥 HOTTEST TAKE ($diffTxt)',
-                            style: TextStyle(fontFamily: 'Overpass', fontSize: 12, fontWeight: FontWeight.w900, color: accent),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            ht.entry.preferredTitle(titleLanguage),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontFamily: 'Overpass', fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
-                          ),
-                          Text(
-                            'Your Score ${ht.entry.normalizedScore.round()}% vs Global ${ht.entry.globalAverageScore}%',
-                            style: const TextStyle(fontFamily: 'Overpass', fontSize: 11.5, color: YuYuYuAssets.blossomTextSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+        WrappedGoldShimmer(
+          ambient: _ambientController,
+          shimmerColor: YuYuYuAssets.shinjuGold,
+          borderRadius: BorderRadius.circular(20),
+          snap: snap,
+          child: YtmGlassSurface(
+            borderColor: YuYuYuAssets.shinjuGold,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 78,
+                  height: 112,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: crown.coverUrl != null
+                        ? AppNetworkImage(imageUrl: crown.coverUrl!, fit: BoxFit.cover)
+                        : Container(color: Colors.white10),
+                  ),
                 ),
-        ),
-      ],
-    );
-  }
-
-  Widget _entryHighlightCard(
-    String label,
-    WrappedMediaEntry? entry,
-    String titleLanguage,
-    Color accent,
-  ) {
-    return _slideCard(
-      accent,
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w800, color: accent),
-          ),
-          const SizedBox(height: 8),
-          AspectRatio(
-            aspectRatio: 0.72,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: entry?.coverUrl != null
-                  ? AppNetworkImage(imageUrl: entry!.coverUrl!, fit: BoxFit.cover)
-                  : Container(color: YuYuYuAssets.twilightInput, child: const Icon(Icons.movie_rounded, color: Colors.white38)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: YuYuYuAssets.shinjuGold,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          '👑 #1 CROWN',
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF160824),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        crown.preferredTitle(titleLanguage),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${crown.normalizedScore.round()}% • ${crown.studios.firstOrNull ?? crown.format}',
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: YuYuYuAssets.shinjuGoldSoft,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            entry?.preferredTitle(titleLanguage) ?? '-',
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSlide5Monthly(WrappedSummary summary, YuYuYuHeroine hero) {
-    final accent = hero.accentColor;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'MONTHLY RHYTHM & BINGE',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
         ),
-        const Text(
-          'Monthly Rhythm & Speed Records',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white),
-        ),
-        const SizedBox(height: 12),
-        _slideCard(
-          accent,
-          child: WrappedDualLineChart(
-            current: summary.monthlyActivityCurrent,
-            previous: summary.monthlyActivityPrev,
-            accentColor: accent,
-            currentLabel: summary.periodLabel,
-            previousLabel: summary.prevPeriodLabel,
-            height: 175,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _statTile('Peak Month', '${summary.peakMonthLabel} (${summary.peakMonthCount})', YuYuYuAssets.shinjuGold)),
-            const SizedBox(width: 8),
-            Expanded(child: _statTile('Quietest Month', '${summary.quietMonthLabel} (${summary.quietMonthCount})', accent)),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('⚡ Fastest Binge: ${summary.fastestBingeLabel}', style: const TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text('🐢 Backlog Survivor: ${summary.backlogSurvivorLabel}', style: const TextStyle(fontSize: 12.5, color: YuYuYuAssets.blossomTextSecondary, fontWeight: FontWeight.w600)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSlide6RadarFormatsTags(WrappedSummary summary, YuYuYuHeroine hero) {
-    final accent = hero.accentColor;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'GENRE SPIDER, FORMATS & TAGS',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
-        ),
-        const Text(
-          'Your Taste Map',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
-          child: WrappedGenreRadarChart(
-            axes: summary.radarAxes,
-            current: summary.genreRadarCurrent,
-            previous: summary.genreRadarPrev,
-            accentColor: accent,
-            currentLabel: summary.periodLabel,
-            previousLabel: summary.prevPeriodLabel,
-            height: 205,
-          ),
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
-          child: WrappedFormatDonutChart(
-            slices: summary.formatBreakdown,
-            accentColor: accent,
-          ),
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: summary.topTags.map((t) {
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '#${t.name}',
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: t.tier == 3 ? 13 : 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: t.tier == 3 ? YuYuYuAssets.shinjuGold : Colors.white,
+        if (runners.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: List.generate(4, (i) {
+              if (i >= runners.length) {
+                return const Expanded(child: SizedBox.shrink());
+              }
+              final r = runners[i];
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: i == 3 ? 0 : 8),
+                  child: Column(
+                    children: [
+                      Text(
+                        '#${i + 2}',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AspectRatio(
+                        aspectRatio: 0.70,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: r.coverUrl != null
+                              ? AppNetworkImage(imageUrl: r.coverUrl!, fit: BoxFit.cover)
+                              : Container(color: Colors.white10),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        r.preferredTitle(titleLanguage),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
-            }).toList(),
+            }),
           ),
-        ),
+        ],
       ],
     );
   }
 
-  Widget _buildSlide7Top5AndScores(
-    WrappedSummary summary,
-    YuYuYuHeroine hero,
-    String titleLanguage,
-  ) {
-    final accent = hero.accentColor;
-    Widget rankedCard(String heading, List<WrappedMediaEntry> items, Color cardAccent) {
-      return _slideCard(
-        cardAccent,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              heading,
-              style: const TextStyle(
-                fontFamily: 'Overpass',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 6),
-            for (int i = 0; i < items.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 24,
-                      child: Text(
-                        '#${i + 1}',
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w900,
-                          color: i == 0 ? YuYuYuAssets.shinjuGold : cardAccent,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        items[i].preferredTitle(titleLanguage),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 11.5,
-                          fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
-                          color: i == 0 ? YuYuYuAssets.shinjuGold : YuYuYuAssets.blossomTextPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${items[i].normalizedScore.round()}%',
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: cardAccent,
-                      ),
-                    ),
-                  ],
+  Widget _buildMangaTotalsChapter(WrappedSummary summary, bool snap) {
+    const gold = YuYuYuAssets.shinjuGold;
+    final chDeltaPrefix = summary.chaptersDelta >= 0 ? '+' : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _chapterEyebrow('MANGA READING JOURNEY • ${summary.periodLabel}', gold),
+        const Text(
+          'Your Manga Chapter',
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontSize: 23,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 22),
+        Center(
+          child: Column(
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: WrappedCountUpText(
+                  animation: _slideAnimController,
+                  value: summary.chaptersRead,
+                  snap: snap,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 64,
+                    height: 0.95,
+                    fontWeight: FontWeight.w900,
+                    color: gold,
+                  ),
                 ),
               ),
+              const SizedBox(height: 4),
+              const Text(
+                'CHAPTERS READ',
+                style: TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
+                  color: Colors.white,
+                ),
+              ),
+              if (summary.year != null) ...[
+                const SizedBox(height: 8),
+                YtmGlassSurface(
+                  borderColor: gold,
+                  borderRadius: 999,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Text(
+                    '$chDeltaPrefix${summary.chaptersDelta} vs ${summary.prevPeriodLabel}',
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: gold,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: _glassMetricTile(
+                'Manga Done',
+                '${summary.mangaCompleted}',
+                '${summary.mangaRereads}× Reread',
+                gold,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _glassMetricTile(
+                'Volumes',
+                '${summary.volumesRead}',
+                'Collected',
+                const Color(0xFF67E8F9),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _glassMetricTile(
+                'Mean Score',
+                summary.mangaMeanScore > 0
+                    ? '${summary.mangaMeanScore.toStringAsFixed(1)}%'
+                    : '-',
+                '${summary.mangaDropped} Dropped',
+                const Color(0xFFF4A9C8),
+              ),
+            ),
           ],
         ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'HALL OF FAME & SCORE PROFILE',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
-        ),
-        const Text(
-          'Top 5 & Scoring Profile',
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white),
-        ),
-        const SizedBox(height: 10),
-        _slideCard(
-          accent,
-          child: WrappedScoreHistogram(
-            bins: summary.scoreHistogram,
-            accentColor: accent,
-            height: 94,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (summary.topAnime.isNotEmpty)
-          rankedCard('🎬 Top Anime', summary.topAnime, accent),
-        if (summary.topManga.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          rankedCard('📚 Top Manga', summary.topManga, YuYuYuAssets.shinjuGold),
-        ],
-        const SizedBox(height: 10),
-        if (summary.topStudios.isNotEmpty)
-          _slideCard(
-            accent,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: summary.topStudios.take(4).map((s) {
-                return Chip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(s, style: const TextStyle(fontSize: 11, color: Colors.white)),
-                  backgroundColor: YuYuYuAssets.twilightInput,
-                );
-              }).toList(),
-            ),
-          ),
       ],
     );
   }
 
-  Widget _buildSlide8Persona(WrappedSummary summary, YuYuYuHeroine hero) {
+  Widget _buildPersonaChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    bool snap,
+  ) {
     final accent = hero.accentColor;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'HERO CLUB PERSONA • 22 CHARACTERS',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w900, color: accent),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          summary.personaTitle,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontFamily: 'Overpass', fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _chapterEyebrow('HERO CLUB PERSONA • 22 CHARACTERS', accent),
+                  Text(
+                    summary.personaTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Overpass',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: YuYuYuAssets.shinjuGold,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                summary.heroRank,
+                style: const TextStyle(
+                  fontFamily: 'Overpass',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF160824),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
-        _slideCard(
-          accent,
+        YtmGlassSurface(
+          borderColor: accent,
           child: Row(
             children: [
               SizedBox(
-                width: 96,
-                height: 96,
+                width: 94,
+                height: 94,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Image.asset(hero.chibiAsset, width: 92, height: 92, fit: BoxFit.contain),
+                    Image.asset(hero.chibiAsset, width: 90, height: 90, fit: BoxFit.contain),
                     Positioned(
                       right: -2,
                       bottom: -2,
@@ -2307,16 +4001,30 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   children: [
                     Text(
                       hero.name,
-                      style: const TextStyle(fontFamily: 'Overpass', fontSize: 14, fontWeight: FontWeight.w900, color: YuYuYuAssets.shinjuGold),
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: YuYuYuAssets.shinjuGold,
+                      ),
                     ),
                     Text(
                       '${hero.chapterLabel} • ${hero.flowerMotif}',
-                      style: TextStyle(fontFamily: 'Overpass', fontSize: 11.5, fontWeight: FontWeight.w700, color: accent),
+                      style: TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       summary.personaQuote,
-                      style: const TextStyle(fontFamily: 'Overpass', fontSize: 12, color: Colors.white),
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),
@@ -2325,35 +4033,56 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           ),
         ),
         const SizedBox(height: 10),
-        _slideCard(
-          accent,
+        YtmGlassSurface(
+          borderColor: accent,
           child: Column(
-            children: summary.rpgStats.map((st) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(st.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                        Text('${st.value}/100', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: accent)),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: st.value / 100.0,
-                        minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: AlwaysStoppedAnimation<Color>(accent),
+            children: [
+              for (int i = 0; i < summary.rpgStats.length; i++)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: i == summary.rpgStats.length - 1 ? 0 : 8,
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              summary.rpgStats[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${summary.rpgStats[i].value}/100',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              color: accent,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: summary.rpgStats[i].value / 100.0,
+                          minHeight: 7,
+                          backgroundColor: Colors.white.withValues(alpha: 0.12),
+                          valueColor: AlwaysStoppedAnimation<Color>(accent),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              );
-            }).toList(),
+            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -2370,26 +4099,61 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
-  Widget _buildSlide9FinalePoster(
+  int? _ownAuthenticatedUserId() {
+    final authState = ref.watch(authControllerProvider);
+    if (authState is Authenticated && authState.user.id == widget.userId) {
+      return authState.user.id;
+    }
+    return null;
+  }
+
+  void _openPostToAniListSheet(
     WrappedSummary summary,
     YuYuYuHeroine hero,
     String titleLanguage,
+    int currentUserId,
   ) {
+    HapticFeedback.selectionClick();
+    if (_storyTimerController.isAnimating) {
+      _storyTimerController.stop();
+    }
+    showWrappedPostToAniListSheet(
+      context,
+      summary: summary,
+      hero: hero,
+      titleLanguage: titleLanguage,
+      currentUserId: currentUserId,
+    );
+  }
+
+  Widget _buildFinalePosterChapter(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+    bool snap,
+  ) {
+    final ownUserId = _ownAuthenticatedUserId();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: FittedBox(
-            fit: BoxFit.fitWidth,
-            alignment: Alignment.topCenter,
-            child: RepaintBoundary(
-              key: _showBentoView ? null : _posterBoundaryKey,
-              child: WrappedBentoPoster(
-                summary: summary,
-                hero: hero,
-                isWidescreen: false,
-                titleLanguage: titleLanguage,
+        WrappedGoldShimmer(
+          ambient: _ambientController,
+          shimmerColor: YuYuYuAssets.shinjuGold,
+          borderRadius: BorderRadius.circular(24),
+          snap: snap,
+          child: SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.fitWidth,
+              alignment: Alignment.topCenter,
+              child: RepaintBoundary(
+                key: _showBentoView ? null : _posterBoundaryKey,
+                child: WrappedBentoPoster(
+                  summary: summary,
+                  hero: hero,
+                  isWidescreen: false,
+                  titleLanguage: titleLanguage,
+                ),
               ),
             ),
           ),
@@ -2422,6 +4186,25 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             ),
           ],
         ),
+        if (ownUserId != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _isExporting
+                ? null
+                : () => _openPostToAniListSheet(
+                      summary,
+                      hero,
+                      titleLanguage,
+                      ownUserId,
+                    ),
+            icon: const Icon(Icons.campaign_rounded, size: 18),
+            label: const Text('Post to AniList'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: hero.accentColor,
+              side: BorderSide(color: hero.accentColor.withValues(alpha: 0.65)),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -2431,6 +4214,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     YuYuYuHeroine hero,
     String titleLanguage,
   ) {
+    final ownUserId = _ownAuthenticatedUserId();
     final poster = RepaintBoundary(
       key: _showBentoView ? _posterBoundaryKey : null,
       child: WrappedBentoPoster(
@@ -2443,7 +4227,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
 
     return Column(
       children: [
-        // Controls strip: Layout toggle + Save + Share
+        // Controls strip: Layout toggle + Save + Share (+ Post to AniList)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
           child: Row(
@@ -2457,7 +4241,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   onTap: () => setState(() => _bentoWidescreen = false),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 flex: 6,
                 child: _modeChip(
@@ -2467,12 +4251,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   onTap: () => setState(() => _bentoWidescreen = true),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Tooltip(
                 message: 'Save PNG',
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: false),
                     style: ElevatedButton.styleFrom(
@@ -2490,16 +4274,16 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                               color: Color(0xFF160824),
                             ),
                           )
-                        : const Icon(Icons.download_rounded, size: 18),
+                        : const Icon(Icons.download_rounded, size: 17),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Tooltip(
                 message: 'Share',
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: true),
                     style: ElevatedButton.styleFrom(
@@ -2508,10 +4292,41 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
-                    child: const Icon(Icons.share_rounded, size: 17),
+                    child: const Icon(Icons.share_rounded, size: 16),
                   ),
                 ),
               ),
+              if (ownUserId != null) ...[
+                const SizedBox(width: 5),
+                Tooltip(
+                  message: 'Post to AniList',
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: ElevatedButton(
+                      onPressed: _isExporting
+                          ? null
+                          : () => _openPostToAniListSheet(
+                                summary,
+                                hero,
+                                titleLanguage,
+                                ownUserId,
+                              ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: YuYuYuAssets.twilightCard,
+                        foregroundColor: hero.accentColor,
+                        shape: CircleBorder(
+                          side: BorderSide(
+                            color: hero.accentColor.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: const Icon(Icons.campaign_rounded, size: 17),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

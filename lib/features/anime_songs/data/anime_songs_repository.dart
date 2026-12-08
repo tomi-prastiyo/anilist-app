@@ -1,12 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/text_util.dart';
+import '../../mal_addon/data/mal_api_client.dart';
 import '../../mal_addon/data/mal_models.dart';
 import '../../mal_addon/data/mal_sync_mapper.dart';
 
 final animeSongsRepositoryProvider = Provider<AnimeSongsRepository>((ref) {
-  return AnimeSongsRepository(ref.watch(apiClientProvider));
+  return AnimeSongsRepository(
+    ref.watch(apiClientProvider),
+    malApiClient: ref.watch(malApiClientProvider),
+  );
 });
 
 enum AnimeSongCategory {
@@ -348,6 +353,7 @@ class MyListSongsPage {
 
 class AnimeSongsRepository {
   final ApiClient _apiClient;
+  final MalApiClient? _malApiClient;
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 8),
@@ -362,10 +368,12 @@ class AnimeSongsRepository {
   final Map<int, List<Map<String, dynamic>>> _rawByAnilistId = {};
   final Map<int, List<Map<String, dynamic>>> _rawByMalId = {};
   final Map<int, String?> _coverCache = {};
+  final Map<int, String?> _malCoverCache = {};
   final Map<String, AnimeSongsSearchResult> _exploreSearchCache = {};
   final Map<String, List<AnimeSongItem>> _exploreFilterCache = {};
 
-  AnimeSongsRepository(this._apiClient);
+  AnimeSongsRepository(this._apiClient, {MalApiClient? malApiClient})
+      : _malApiClient = malApiClient;
 
   static const String _searchAnimeIdsQuery = r'''
     query SearchAnimeForSongs($search: String) {
@@ -774,6 +782,7 @@ class AnimeSongsRepository {
     Map<int, AnimeListMeta> metaByAnilistId = const {},
     Map<int, AnimeListMeta> metaByMalId = const {},
     Map<int, String?> coverFallback = const {},
+    Map<int, String?> malCoverFallback = const {},
     AnimeSongCategory filterCategory = AnimeSongCategory.all,
     bool includeDub = false,
   }) {
@@ -824,9 +833,8 @@ class AnimeSongsRepository {
 
       final jpName = (item['animeJPName'] as String? ?? '').trim();
       final enName = (item['animeENName'] as String? ?? '').trim();
-      final meta = anilistId != null
-          ? metaByAnilistId[anilistId]
-          : (malId != null ? metaByMalId[malId] : null);
+      final meta = (anilistId != null ? metaByAnilistId[anilistId] : null) ??
+          (malId != null ? metaByMalId[malId] : null);
 
       String animeTitle = meta?.preferredTitle ?? '';
       if (animeTitle.isEmpty) {
@@ -841,8 +849,9 @@ class AnimeSongsRepository {
         }
       }
 
-      final coverUrl =
-          meta?.coverUrl ?? (anilistId != null ? coverFallback[anilistId] : null);
+      final coverUrl = meta?.coverUrl ??
+          (anilistId != null ? coverFallback[anilistId] : null) ??
+          (malId != null ? malCoverFallback[malId] : null);
       final vintageStr = (item['animeVintage'] as String?)?.trim();
       final (vintageSeason, vintageYear) = parseAnimeVintage(vintageStr);
       final resolvedSeason = meta?.season?.toUpperCase() ?? vintageSeason;
@@ -1013,6 +1022,52 @@ class AnimeSongsRepository {
       }
     } catch (_) {
       // Cover enrichment is best-effort
+    }
+  }
+
+  Future<void> _enrichMalCovers(List<int> malIds) async {
+    final missing = malIds
+        .where((id) => id > 0 && !_malCoverCache.containsKey(id))
+        .toSet()
+        .take(25)
+        .toList();
+    if (missing.isEmpty) return;
+
+    try {
+      if (_malApiClient != null) {
+        final fetched = await _malApiClient.fetchAnimeCovers(missing);
+        fetched.forEach((id, url) {
+          if (url != null && url.isNotEmpty) {
+            _malCoverCache[id] = url;
+          }
+        });
+        return;
+      }
+
+      for (final id in missing) {
+        try {
+          final res = await _dio.get(
+            '${ApiConstants.malApiBaseUrl}/anime/$id',
+            queryParameters: const {'fields': 'id,main_picture'},
+            options: Options(
+              headers: {'X-MAL-CLIENT-ID': ApiConstants.malClientId},
+            ),
+          );
+          final data = res.data is Map
+              ? Map<String, dynamic>.from(res.data as Map)
+              : const <String, dynamic>{};
+          final pic = data['main_picture'] is Map
+              ? Map<String, dynamic>.from(data['main_picture'] as Map)
+              : null;
+          final url = (pic?['large'] as String?)?.trim() ??
+              (pic?['medium'] as String?)?.trim();
+          _malCoverCache[id] = (url != null && url.isNotEmpty) ? url : null;
+        } catch (_) {
+          _malCoverCache.putIfAbsent(id, () => null);
+        }
+      }
+    } catch (_) {
+      // MAL cover enrichment is best-effort
     }
   }
 
@@ -1299,15 +1354,32 @@ class AnimeSongsRepository {
 
     if (scopedEntries.isEmpty) return const [];
 
+    for (final e in scopedEntries) {
+      final pic = e.pictureUrl?.trim();
+      if (e.malId > 0 && pic != null && pic.isNotEmpty) {
+        _malCoverCache[e.malId] = pic;
+      }
+    }
+
+    final missingPicMalIds = scopedEntries
+        .where((e) => e.pictureUrl == null || e.pictureUrl!.trim().isEmpty)
+        .map((e) => e.malId)
+        .toList();
+    if (missingPicMalIds.isNotEmpty) {
+      await _enrichMalCovers(missingPicMalIds);
+    }
+
     final metaByMalId = <int, AnimeListMeta>{
       for (final e in scopedEntries)
         e.malId: AnimeListMeta(
           anilistId: 0,
           preferredTitle: e.title,
-          coverUrl: e.pictureUrl,
+          coverUrl: (e.pictureUrl != null && e.pictureUrl!.trim().isNotEmpty)
+              ? e.pictureUrl
+              : _malCoverCache[e.malId],
           listStatus: MalSyncMapper.mapMalStatusToAniList(
             e.listStatus,
-            isRepeating: e.isRepeating,
+            isRepeating: entryIsRepeating(e),
           ),
           seasonYear: e.startYear,
         ),
@@ -1324,6 +1396,7 @@ class AnimeSongsRepository {
         raw,
         titleLanguage: titleLanguage,
         metaByMalId: metaByMalId,
+        malCoverFallback: _malCoverCache,
         includeDub: anisongFilter.includeDub,
       );
       parsed.sort(compareSongsWithinAnime);
@@ -1337,6 +1410,298 @@ class AnimeSongsRepository {
         yearFilter: yearFilter,
       ),
       anisongFilter,
+    );
+  }
+
+  static bool entryIsRepeating(MalListEntry e) => e.isRepeating;
+
+  List<MalListEntry> _scopeAndSortMalEntries(
+    List<MalListEntry> malEntries, {
+    String statusFilter = 'ALL',
+    int? yearFilter,
+    AnimeSongSort sort = AnimeSongSort.defaultOrder,
+  }) {
+    final upperFilter = statusFilter.toUpperCase();
+    final filtered = <MalListEntry>[];
+    for (final entry in malEntries) {
+      if (entry.malId <= 0 || entry.isManga) continue;
+      final mappedStatus = MalSyncMapper.mapMalStatusToAniList(
+        entry.listStatus,
+        isRepeating: entry.isRepeating,
+      );
+      if (upperFilter != 'ALL') {
+        if (upperFilter == 'CURRENT') {
+          if (mappedStatus != 'CURRENT' && mappedStatus != 'REPEATING') continue;
+        } else if (mappedStatus != upperFilter) {
+          continue;
+        }
+      }
+      if (yearFilter != null &&
+          entry.startYear != null &&
+          entry.startYear != yearFilter) {
+        continue;
+      }
+      filtered.add(entry);
+    }
+
+    // Order by watch priority (CURRENT -> COMPLETED -> PLANNING -> PAUSED -> DROPPED)
+    int statusOrder(MalListEntry e) {
+      final mapped = MalSyncMapper.mapMalStatusToAniList(
+        e.listStatus,
+        isRepeating: e.isRepeating,
+      );
+      final idx = _statusPriority.indexOf(mapped);
+      return idx >= 0 ? idx : _statusPriority.length;
+    }
+
+    filtered.sort((a, b) {
+      if (sort == AnimeSongSort.animeTitleAsc) {
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }
+      if (sort == AnimeSongSort.seasonYearDesc ||
+          sort == AnimeSongSort.seasonYearAsc) {
+        final ya = a.startYear;
+        final yb = b.startYear;
+        if (ya != null && yb != null && ya != yb) {
+          return sort == AnimeSongSort.seasonYearDesc
+              ? yb.compareTo(ya)
+              : ya.compareTo(yb);
+        }
+        if (ya != null && yb == null) return -1;
+        if (ya == null && yb != null) return 1;
+      }
+      return statusOrder(a).compareTo(statusOrder(b));
+    });
+    return filtered;
+  }
+
+  /// Fetches paginated theme songs for any MAL user's public Anime List.
+  Future<MyListSongsPage> fetchMalUserSongsPage({
+    required List<MalListEntry> malEntries,
+    required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    AnimeSongSort sort = AnimeSongSort.defaultOrder,
+    int limit = 30,
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
+  }) async {
+    final scoped = _scopeAndSortMalEntries(
+      malEntries,
+      statusFilter: statusFilter,
+      yearFilter: yearFilter,
+      sort: sort,
+    );
+    if (scoped.isEmpty) {
+      return const MyListSongsPage(
+        items: [],
+        loadedAnimeCount: 0,
+        totalAnimeCount: 0,
+      );
+    }
+
+    final pageSlice = scoped.take(limit).toList();
+    final items = await fetchSongsForMalEntries(
+      malOnlyEntries: pageSlice,
+      titleLanguage: titleLanguage,
+      statusFilter: statusFilter,
+      seasonFilter: seasonFilter,
+      yearFilter: yearFilter,
+      anisongFilter: anisongFilter,
+    );
+    return MyListSongsPage(
+      items: sortSongs(items, sort),
+      loadedAnimeCount: pageSlice.length,
+      totalAnimeCount: scoped.length,
+    );
+  }
+
+  /// Searches across a MAL user's Anime List by anime title, song name, artist, or composer.
+  Future<AnimeSongsSearchResult> searchMalUserSongs({
+    required String query,
+    required List<MalListEntry> malEntries,
+    required String titleLanguage,
+    String statusFilter = 'ALL',
+    String? seasonFilter,
+    int? yearFilter,
+    AniSongDbFilter anisongFilter = const AniSongDbFilter(),
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const AnimeSongsSearchResult(items: []);
+    }
+
+    final scoped = _scopeAndSortMalEntries(
+      malEntries,
+      statusFilter: statusFilter,
+      yearFilter: yearFilter,
+    );
+    if (scoped.isEmpty) {
+      return const AnimeSongsSearchResult(items: []);
+    }
+
+    for (final e in scoped) {
+      final pic = e.pictureUrl?.trim();
+      if (e.malId > 0 && pic != null && pic.isNotEmpty) {
+        _malCoverCache[e.malId] = pic;
+      }
+    }
+
+    final metaByMalId = <int, AnimeListMeta>{
+      for (final e in scoped)
+        e.malId: AnimeListMeta(
+          anilistId: 0,
+          preferredTitle: e.title,
+          coverUrl: (e.pictureUrl != null && e.pictureUrl!.trim().isNotEmpty)
+              ? e.pictureUrl
+              : _malCoverCache[e.malId],
+          listStatus: MalSyncMapper.mapMalStatusToAniList(
+            e.listStatus,
+            isRepeating: e.isRepeating,
+          ),
+          seasonYear: e.startYear,
+        ),
+    };
+
+    final lower = trimmed.toLowerCase();
+    final titleMatches = anisongFilter.searchAnime
+        ? scoped
+            .where((e) => e.title.toLowerCase().contains(lower))
+            .take(25)
+            .toList()
+        : const <MalListEntry>[];
+
+    if (titleMatches.isNotEmpty) {
+      await _ensureAniSongDbCachedForMalIds(
+        titleMatches.map((e) => e.malId).toList(),
+      );
+    }
+
+    final merged = <AnimeSongItem>[];
+    final seenTrackIds = <String>{};
+    void addAllUnique(Iterable<AnimeSongItem> items) {
+      for (final item in items) {
+        if (seenTrackIds.add(item.trackId)) {
+          merged.add(item);
+        }
+      }
+    }
+
+    for (final e in titleMatches) {
+      final raw = _rawByMalId[e.malId];
+      if (raw == null || raw.isEmpty) continue;
+      final parsed = parseRawSongs(
+        raw,
+        titleLanguage: titleLanguage,
+        metaByMalId: metaByMalId,
+        malCoverFallback: _malCoverCache,
+        includeDub: anisongFilter.includeDub,
+      );
+      parsed.sort(compareSongsWithinAnime);
+      addAllUnique(parsed);
+    }
+
+    bool rankedTimeFallback = false;
+    List<dynamic> rawSearchRows = const [];
+    final hasRemoteTextFilters = anisongFilter.searchSong ||
+        anisongFilter.searchArtist ||
+        anisongFilter.searchComposer;
+    if (hasRemoteTextFilters) {
+      try {
+        final payload = <String, dynamic>{
+          'and_logic': false,
+          'ignore_duplicate': anisongFilter.ignoreDuplicate,
+          'filters': buildAniSongDbFiltersPayload(
+            anisongFilter,
+            seasonFilter: seasonFilter,
+            yearFilter: yearFilter,
+          ),
+          if (anisongFilter.searchSong)
+            'song_name_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+            },
+          if (anisongFilter.searchArtist)
+            'artist_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+            },
+          if (anisongFilter.searchComposer)
+            'composer_search_filter': {
+              'search': trimmed,
+              'partial_match': anisongFilter.partialMatch,
+              'match_case': anisongFilter.matchCase,
+              'arrangement': true,
+            },
+        };
+        final res = await _dio.post(
+          'https://anisongdb.com/api/search_request',
+          data: payload,
+        );
+        if (res.data is List) rawSearchRows = res.data as List;
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        if (code == 400 ||
+            code == 422 ||
+            code == 500 ||
+            code == 502 ||
+            code == 503) {
+          rankedTimeFallback = true;
+        }
+      }
+    }
+
+    if (rawSearchRows.isNotEmpty) {
+      final intersectedRaw = [
+        for (final row in rawSearchRows)
+          if (row is Map &&
+              row['linked_ids'] is Map &&
+              metaByMalId.containsKey(
+                ((row['linked_ids'] as Map)['myanimelist'] as num?)?.toInt(),
+              ))
+            row,
+      ];
+      final parsedSongs = _sortGroupedWithinAnime(
+        parseRawSongs(
+          intersectedRaw,
+          titleLanguage: titleLanguage,
+          metaByMalId: metaByMalId,
+          malCoverFallback: _malCoverCache,
+          includeDub: anisongFilter.includeDub,
+        ),
+      );
+      addAllUnique(parsedSongs);
+    }
+
+    for (final e in scoped) {
+      final raw = _rawByMalId[e.malId];
+      if (raw == null || raw.isEmpty) continue;
+      final parsed = parseRawSongs(
+        raw,
+        titleLanguage: titleLanguage,
+        metaByMalId: metaByMalId,
+        malCoverFallback: _malCoverCache,
+        includeDub: anisongFilter.includeDub,
+      );
+      addAllUnique(
+        parsed.where((s) => s.matchesQuery(trimmed, filter: anisongFilter)),
+      );
+    }
+
+    final filtered = applyAniSongFilter(
+      filterBySeasonAndYear(
+        merged,
+        seasonFilter: seasonFilter,
+        yearFilter: yearFilter,
+      ),
+      anisongFilter,
+    );
+
+    return AnimeSongsSearchResult(
+      items: filtered,
+      isRankedTimeFallback: rankedTimeFallback,
     );
   }
 
@@ -1810,6 +2175,7 @@ class AnimeSongsRepository {
         rawList,
         titleLanguage: titleLanguage,
         coverFallback: _coverCache,
+        malCoverFallback: _malCoverCache,
         includeDub: anisongFilter.includeDub,
       ),
     );
@@ -1856,10 +2222,27 @@ class AnimeSongsRepository {
         await _enrichCovers(idsForCovers);
         parsed = [
           for (final item in parsed)
-            if (item.coverUrl == null &&
+            if ((item.coverUrl == null || item.coverUrl!.isEmpty) &&
                 item.anilistId != null &&
                 _coverCache[item.anilistId!] != null)
               item.copyWith(coverUrl: _coverCache[item.anilistId!])
+            else
+              item,
+        ];
+      }
+      final malIdsForCovers = parsed
+          .where((e) => (e.coverUrl == null || e.coverUrl!.isEmpty) && e.malId != null && e.malId! > 0)
+          .map((e) => e.malId!)
+          .toSet()
+          .toList();
+      if (malIdsForCovers.isNotEmpty) {
+        await _enrichMalCovers(malIdsForCovers);
+        parsed = [
+          for (final item in parsed)
+            if ((item.coverUrl == null || item.coverUrl!.isEmpty) &&
+                item.malId != null &&
+                _malCoverCache[item.malId!] != null)
+              item.copyWith(coverUrl: _malCoverCache[item.malId!])
             else
               item,
         ];

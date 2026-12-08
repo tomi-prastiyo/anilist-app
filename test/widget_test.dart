@@ -3222,7 +3222,7 @@ void main() {
 
       // Verify Story Mode Slide 1 + direct Save PNG & Share buttons
       expect(find.text('Mankai Wrapped 2026'), findsWidgets);
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
       expect(find.byIcon(Icons.share_rounded), findsOneWidget);
 
@@ -3230,7 +3230,7 @@ void main() {
       await tester.tap(find.text('Next →'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('2 / 9'), findsOneWidget);
+      expect(find.textContaining('2 / '), findsOneWidget);
       expect(find.text('Your Journey Totals'), findsOneWidget);
 
       for (int step = 0; step < 3; step++) {
@@ -3238,7 +3238,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
-      expect(find.text('5 / 9'), findsOneWidget);
+      expect(find.textContaining('5 / '), findsOneWidget);
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
       expect(find.byIcon(Icons.share_rounded), findsOneWidget);
 
@@ -3276,16 +3276,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.textContaining('Mimori'), findsWidgets);
 
-      // Switching back from Bento to Story must reset slide progress & indicator back to 1 / 9
+      // Switching back from Bento to Story must reset slide progress & indicator back to Slide 1
       await tester.tap(find.text('Story'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
       expect(find.textContaining('PERSONAL ANILIST WRAPPED'), findsOneWidget);
     });
 
     testWidgets(
-        'WrappedScreen blocks UI interaction with Please wait overlay while fetching heavy year activity',
+        'WrappedScreen shows non-blocking in-canvas Hero transition card while fetching heavy year activity',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -3321,31 +3321,28 @@ void main() {
 
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('1 / 9'), findsOneWidget);
+      expect(find.textContaining('1 / '), findsOneWidget);
 
-      // Select year 2025 -> triggers blocking modal overlay
+      // Select year 2025 -> triggers non-blocking Hero transition card
       await tester.tap(find.text('2025'));
       await tester.pump();
 
-      expect(find.text('Please wait...'), findsOneWidget);
-      expect(find.text('Loading 2025 & 2024 activity... 50 items (p. 1)'), findsOneWidget);
+      expect(find.text('Crafting 2025 Wrapped...'), findsOneWidget);
+      expect(find.text('2025 • 50 activities (p. 1)'), findsOneWidget);
+      expect(find.text('Back to 2026'), findsOneWidget);
+      expect(find.text('Please wait...'), findsNothing);
+      expect(find.text('Next →'), findsNothing);
 
-      // Taps behind the blocking overlay must be absorbed and must not advance slide
-      await tester.tap(find.text('Next →'), warnIfMissed: false);
-      await tester.pump();
-      expect(find.text('1 / 9'), findsOneWidget);
-      expect(find.text('Please wait...'), findsOneWidget);
-
-      // Completing load dismisses overlay and re-enables navigation
+      // Completing load dismisses transition card and renders Story navigation
       completer.complete(sampleRaw);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Please wait...'), findsNothing);
+      expect(find.text('Crafting 2025 Wrapped...'), findsNothing);
 
       await tester.tap(find.text('Next →'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('2 / 9'), findsOneWidget);
+      expect(find.textContaining('2 / '), findsOneWidget);
     });
   });
 
@@ -4255,6 +4252,7 @@ class _FakeWrappedRepository extends WrappedRepository {
     int userId, {
     void Function(int loadedCount, int page)? onProgress,
     bool forceRefresh = false,
+    bool Function()? isCancelled,
   }) async {
     onProgress?.call(50, 1);
     if (yearLoadCompleter != null) return yearLoadCompleter!.future;
@@ -4267,6 +4265,7 @@ class _FakeWrappedRepository extends WrappedRepository {
     int? year, {
     void Function(int loadedCount, int page)? onProgress,
     bool forceRefresh = false,
+    bool Function()? isCancelled,
   }) async {
     onProgress?.call(50, 1);
     if (yearLoadCompleter != null) return yearLoadCompleter!.future;

@@ -90,40 +90,14 @@ class _MalEntryEditorBottomSheetState
     required int? maxValue,
     required ValueChanged<int> onConfirmed,
   }) async {
-    final textCtrl = TextEditingController(text: '$currentValue');
     final nextVal = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text(title),
-        content: TextField(
-          controller: textCtrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            hintText: maxValue != null && maxValue > 0 ? '0 - $maxValue' : '0+',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final parsed = int.tryParse(textCtrl.text.trim()) ?? currentValue;
-              final clamped = maxValue != null && maxValue > 0
-                  ? parsed.clamp(0, maxValue)
-                  : (parsed < 0 ? 0 : parsed);
-              Navigator.of(dialogContext).pop(clamped);
-            },
-            child: const Text('Apply'),
-          ),
-        ],
+      builder: (_) => _MalNumericInputDialog(
+        title: title,
+        currentValue: currentValue,
+        maxValue: maxValue,
       ),
     );
-    textCtrl.dispose();
     if (nextVal != null && mounted) {
       onConfirmed(nextVal);
     }
@@ -521,6 +495,79 @@ class _StepperRow extends StatelessWidget {
           icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
           color: context.appAccent,
           visualDensity: VisualDensity.compact,
+        ),
+      ],
+    );
+  }
+}
+
+class _MalNumericInputDialog extends StatefulWidget {
+  final String title;
+  final int currentValue;
+  final int? maxValue;
+
+  const _MalNumericInputDialog({
+    required this.title,
+    required this.currentValue,
+    required this.maxValue,
+  });
+
+  @override
+  State<_MalNumericInputDialog> createState() => _MalNumericInputDialogState();
+}
+
+class _MalNumericInputDialogState extends State<_MalNumericInputDialog> {
+  late final TextEditingController _textCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = '${widget.currentValue}';
+    _textCtrl = TextEditingController(text: initial);
+    _textCtrl.selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
+  }
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = int.tryParse(_textCtrl.text.trim()) ?? widget.currentValue;
+    final maxVal = widget.maxValue;
+    final clamped = (maxVal != null && maxVal > 0)
+        ? parsed.clamp(0, maxVal)
+        : (parsed < 0 ? 0 : parsed);
+    Navigator.of(context).pop(clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxVal = widget.maxValue;
+    final hasPositiveMax = maxVal != null && maxVal > 0;
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      title: Text(widget.title),
+      content: TextField(
+        controller: _textCtrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          hintText: hasPositiveMax ? '0 - $maxVal' : '0+',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          child: const Text('Apply'),
         ),
       ],
     );

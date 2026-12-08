@@ -283,19 +283,24 @@ class WrappedRepository {
     int? year, {
     void Function(int loadedCount, int page)? onProgress,
     bool forceRefresh = false,
+    bool Function()? isCancelled,
   }) async {
     if (year != null) {
       int currCount = 0;
       int prevCount = 0;
       int currPage = 0;
       int prevPage = 0;
-      void emitProgress() => onProgress?.call(currCount + prevCount, currPage + prevPage);
+      void emitProgress() {
+        if (isCancelled?.call() == true) return;
+        onProgress?.call(currCount + prevCount, currPage + prevPage);
+      }
 
       final tasks = <Future<void>>[
         ensureYearActivitiesLoaded(
           userId,
           year,
           forceRefresh: forceRefresh,
+          isCancelled: isCancelled,
           onProgress: (count, page) {
             currCount = count;
             currPage = page;
@@ -306,6 +311,7 @@ class WrappedRepository {
           userId,
           year - 1,
           forceRefresh: forceRefresh,
+          isCancelled: isCancelled,
           onProgress: (count, page) {
             prevCount = count;
             prevPage = page;
@@ -322,6 +328,7 @@ class WrappedRepository {
     int userId, {
     void Function(int loadedCount, int page)? onProgress,
     bool forceRefresh = false,
+    bool Function()? isCancelled,
   }) async {
     if (!forceRefresh && _allTimeLoadedUsers.contains(userId)) {
       return _withMergedActivities(userId);
@@ -336,6 +343,9 @@ class WrappedRepository {
     bool hadError = false;
 
     for (int page = 1; page <= 60; page++) {
+      if (isCancelled?.call() == true) {
+        return _withMergedActivities(userId);
+      }
       try {
         final actRes = await _apiClient.postGraphQL(
           query: _wrappedAllTimeActivitiesQuery,
@@ -345,6 +355,9 @@ class WrappedRepository {
             'perPage': 50,
           },
         );
+        if (isCancelled?.call() == true) {
+          return _withMergedActivities(userId);
+        }
         final pageMap = actRes['Page'] as Map<String, dynamic>?;
         final rawActs = (pageMap?['activities'] as List?) ?? const [];
         for (final item in rawActs) {
@@ -368,11 +381,18 @@ class WrappedRepository {
 
         if (page % 10 == 0) {
           await Future.delayed(const Duration(milliseconds: 400));
+          if (isCancelled?.call() == true) {
+            return _withMergedActivities(userId);
+          }
         }
       } catch (_) {
         hadError = true;
         break;
       }
+    }
+
+    if (isCancelled?.call() == true) {
+      return _withMergedActivities(userId);
     }
 
     _allTimeActivityCache[userId] = allSamples;
@@ -397,6 +417,7 @@ class WrappedRepository {
     int year, {
     void Function(int loadedCount, int page)? onProgress,
     bool forceRefresh = false,
+    bool Function()? isCancelled,
   }) async {
     final key = '$userId:$year';
     if (!forceRefresh && hasActivitiesForYear(userId, year)) {
@@ -412,6 +433,7 @@ class WrappedRepository {
     final seenIds = <int>{};
 
     for (int page = 1; page <= 30; page++) {
+      if (isCancelled?.call() == true) return;
       try {
         final actRes = await _apiClient.postGraphQL(
           query: _wrappedYearActivitiesQuery,
@@ -423,6 +445,7 @@ class WrappedRepository {
             'endSec': endSec,
           },
         );
+        if (isCancelled?.call() == true) return;
         final pageMap = actRes['Page'] as Map<String, dynamic>?;
         final rawActs = (pageMap?['activities'] as List?) ?? const [];
         for (final item in rawActs) {
@@ -440,6 +463,7 @@ class WrappedRepository {
 
         if (page % 10 == 0) {
           await Future.delayed(const Duration(milliseconds: 350));
+          if (isCancelled?.call() == true) return;
         }
       } catch (_) {
         // Store whatever partial activities succeeded without breaking Wrapped UI
@@ -447,6 +471,7 @@ class WrappedRepository {
       }
     }
 
+    if (isCancelled?.call() == true) return;
     _yearActivityCache[key] = collected;
   }
 
