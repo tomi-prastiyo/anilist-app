@@ -15,6 +15,7 @@ import '../data/wrapped_soundtrack_service.dart';
 import 'widgets/wrapped_bento_poster.dart';
 import 'widgets/wrapped_charts.dart';
 import 'widgets/wrapped_motion.dart';
+import 'widgets/wrapped_post_to_anilist_sheet.dart';
 
 class _WrappedChapter {
   final String slug;
@@ -77,6 +78,9 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   bool _isExporting = false;
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
+  int _yearLoadRequestId = 0;
+  int? _previousYear;
+  bool _hasPreviousYear = false;
 
   List<WrappedSoundtrackTrack> _playlist = const [];
   int _currentTrackIndex = 0;
@@ -120,9 +124,32 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
+  int _chapterCountFor(WrappedSummary summary) {
+    var count = 12;
+    if (summary.firstCompleted != null || summary.lastCompleted != null) count++;
+    if (summary.hottestTake != null || summary.guiltyPleasure != null) count++;
+    if (summary.year != null && summary.topNewAnime.isNotEmpty) count++;
+    if (summary.year != null && summary.topRewatchAnime.isNotEmpty) count++;
+    if (summary.topAnime.isNotEmpty) count++;
+    if (summary.chaptersRead > 0 ||
+        summary.mangaCompleted > 0 ||
+        summary.topManga.isNotEmpty) {
+      count++;
+    }
+    if (summary.year != null && summary.topNewManga.isNotEmpty) count++;
+    if (summary.year != null && summary.topRereadManga.isNotEmpty) count++;
+    if (summary.topManga.isNotEmpty) count++;
+    return count;
+  }
+
   void _triggerSlideAnimations({bool restartStoryTimer = true}) {
     _slideAnimController.forward(from: 0.0);
     if (!restartStoryTimer) return;
+    if (_isLoadingYearActivity) {
+      _storyTimerController.stop();
+      _storyTimerController.value = 0.0;
+      return;
+    }
     final isFinale = _currentSlide >= _lastChapterCount - 1;
     if (_showBentoView || isFinale) {
       _storyTimerController.stop();
@@ -139,8 +166,15 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   void _toggleStoryAutoPlay() {
     setState(() {
       _storyAutoPlay = !_storyAutoPlay;
-      if (_storyAutoPlay && !_showBentoView && _currentSlide < _lastChapterCount - 1) {
-        _storyTimerController.forward();
+      if (_storyAutoPlay &&
+          !_showBentoView &&
+          !_isLoadingYearActivity &&
+          _currentSlide < _lastChapterCount - 1) {
+        if (_storyTimerController.value >= 1.0) {
+          _storyTimerController.forward(from: 0.0);
+        } else {
+          _storyTimerController.forward();
+        }
       } else {
         _storyTimerController.stop();
       }
@@ -177,6 +211,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     WidgetsBinding.instance.removeObserver(this);
     _trackCompletedSub?.cancel();
     ThemeAudioService.instance.state.removeListener(_handleAudioStateChanged);
+    _yearLoadRequestId++;
     _soundtrackRequestId++;
     ThemeAudioService.instance.stop();
     _slideAnimController.dispose();
@@ -213,9 +248,14 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         _selectedYear = defaultYear;
         _yearInitialized = true;
         _summary = summary;
+        _lastChapterCount = _chapterCountFor(summary);
+        _currentSlide = 0;
         _isLoading = false;
       });
-      _triggerSlideAnimations();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isLoading || _isLoadingYearActivity) return;
+        _triggerSlideAnimations();
+      });
       unawaited(_loadSoundtrackForSummary(summary));
     } catch (e) {
       if (!mounted) return;
@@ -226,97 +266,123 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     }
   }
 
+  void _cancelYearLoad() {
+    HapticFeedback.selectionClick();
+    _yearLoadRequestId++;
+    setState(() {
+      if (_hasPreviousYear) {
+        _selectedYear = _previousYear;
+      }
+      _currentSlide = 0;
+      _isLoadingYearActivity = false;
+      _activityLoadStatus = null;
+      _hasPreviousYear = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isLoadingYearActivity || _showBentoView) return;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _triggerSlideAnimations();
+    });
+  }
+
   Future<void> _selectYear(int? year) async {
-    if (_isLoadingYearActivity) return;
+    if (_selectedYear == year) return;
     final raw = _rawData;
     if (raw == null) return;
     HapticFeedback.selectionClick();
-    final initialSummary = WrappedCalculator.compute(raw, year: year);
-    setState(() {
-      _selectedYear = year;
-      _summary = initialSummary;
-      _currentSlide = 0;
-    });
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(0);
-    }
-    _triggerSlideAnimations();
-    unawaited(_loadSoundtrackForSummary(initialSummary));
 
     final repo = ref.read(wrappedRepositoryProvider);
-    if (year == null) {
-      if (!repo.hasAllTimeActivitiesLoaded(widget.userId)) {
-        setState(() {
-          _isLoadingYearActivity = true;
-          _activityLoadStatus = 'Loading All-Time activity history...';
-        });
-        try {
-          final updated = await repo.ensureAllTimeActivitiesLoaded(
-            widget.userId,
-            onProgress: (count, page) {
-              if (!mounted || _selectedYear != null) return;
-              setState(() {
-                _activityLoadStatus = 'Loading All-Time activity... $count items (p. $page)';
-              });
-            },
-          );
-          if (!mounted || _selectedYear != null) return;
-          final updatedSummary = WrappedCalculator.compute(updated, year: null);
-          setState(() {
-            _rawData = updated;
-            _summary = updatedSummary;
-            _isLoadingYearActivity = false;
-            _activityLoadStatus = null;
-          });
-          _triggerSlideAnimations(restartStoryTimer: false);
-          unawaited(_loadSoundtrackForSummary(updatedSummary));
-        } catch (_) {
-          if (mounted && _selectedYear == null) {
-            setState(() {
-              _isLoadingYearActivity = false;
-              _activityLoadStatus = null;
-            });
-          }
+    final bool needsFetch = year == null
+        ? !repo.hasAllTimeActivitiesLoaded(widget.userId)
+        : (!repo.hasActivitiesForYear(widget.userId, year) ||
+            !repo.hasActivitiesForYear(widget.userId, year - 1));
+
+    if (!needsFetch) {
+      _yearLoadRequestId++;
+      final nextSummary = WrappedCalculator.compute(raw, year: year);
+      setState(() {
+        _selectedYear = year;
+        _summary = nextSummary;
+        _lastChapterCount = _chapterCountFor(nextSummary);
+        _currentSlide = 0;
+        _isLoadingYearActivity = false;
+        _activityLoadStatus = null;
+        _hasPreviousYear = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isLoadingYearActivity) return;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(0);
         }
-      }
+        _triggerSlideAnimations();
+      });
+      unawaited(_loadSoundtrackForSummary(nextSummary));
       return;
     }
 
-    final needsFetch = !repo.hasActivitiesForYear(widget.userId, year) ||
-        !repo.hasActivitiesForYear(widget.userId, year - 1);
-    if (needsFetch) {
+    if (!_isLoadingYearActivity) {
+      _previousYear = _selectedYear;
+      _hasPreviousYear = true;
+    }
+    final reqId = ++_yearLoadRequestId;
+    _storyTimerController.stop();
+    _storyTimerController.value = 0.0;
+    setState(() {
+      _selectedYear = year;
+      _isLoadingYearActivity = true;
+      _activityLoadStatus = year == null
+          ? 'Fetching All-Time activity history...'
+          : 'Fetching $year & ${year - 1} activity...';
+    });
+
+    try {
+      final label = year?.toString() ?? 'All-Time';
+      final updated = year == null
+          ? await repo.ensureAllTimeActivitiesLoaded(
+              widget.userId,
+              isCancelled: () => !mounted || reqId != _yearLoadRequestId,
+              onProgress: (count, page) {
+                if (!mounted || reqId != _yearLoadRequestId) return;
+                setState(() {
+                  _activityLoadStatus = '$label • $count activities (p. $page)';
+                });
+              },
+            )
+          : await repo.ensureYearAndPrevLoaded(
+              widget.userId,
+              year,
+              isCancelled: () => !mounted || reqId != _yearLoadRequestId,
+              onProgress: (count, page) {
+                if (!mounted || reqId != _yearLoadRequestId) return;
+                setState(() {
+                  _activityLoadStatus = '$label • $count activities (p. $page)';
+                });
+              },
+            );
+      if (!mounted || reqId != _yearLoadRequestId) return;
+      final updatedSummary = WrappedCalculator.compute(updated, year: year);
       setState(() {
-        _isLoadingYearActivity = true;
-        _activityLoadStatus = 'Loading $year & ${year - 1} activity...';
+        _rawData = updated;
+        _summary = updatedSummary;
+        _lastChapterCount = _chapterCountFor(updatedSummary);
+        _currentSlide = 0;
+        _isLoadingYearActivity = false;
+        _activityLoadStatus = null;
+        _hasPreviousYear = false;
       });
-      try {
-        final updated = await repo.ensureYearAndPrevLoaded(
-          widget.userId,
-          year,
-          onProgress: (count, page) {
-            if (!mounted || _selectedYear != year) return;
-            setState(() {
-              _activityLoadStatus = 'Loading $year & ${year - 1} activity... $count items (p. $page)';
-            });
-          },
-        );
-        if (!mounted || _selectedYear != year) return;
-        final updatedSummary = WrappedCalculator.compute(updated, year: year);
-        setState(() {
-          _rawData = updated;
-          _summary = updatedSummary;
-          _isLoadingYearActivity = false;
-          _activityLoadStatus = null;
-        });
-        _triggerSlideAnimations(restartStoryTimer: false);
-        unawaited(_loadSoundtrackForSummary(updatedSummary));
-      } catch (_) {
-        if (mounted && _selectedYear == year) {
-          setState(() {
-            _isLoadingYearActivity = false;
-            _activityLoadStatus = null;
-          });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || reqId != _yearLoadRequestId) return;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(0);
         }
+        _triggerSlideAnimations();
+      });
+      unawaited(_loadSoundtrackForSummary(updatedSummary));
+    } catch (_) {
+      if (mounted && reqId == _yearLoadRequestId) {
+        _cancelYearLoad();
       }
     }
   }
@@ -760,145 +826,175 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     final hero = summary != null ? _resolveHero(summary) : YuYuYuAssets.heroines.first;
     final accent = hero.accentColor;
 
-    return PopScope(
-      canPop: !_isLoadingYearActivity,
-      child: Scaffold(
-        backgroundColor: YuYuYuAssets.twilightBg,
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0.75, -0.75),
-              radius: 1.35,
-              colors: [
-                accent.withValues(alpha: 0.22),
-                YuYuYuAssets.twilightSurface,
-                YuYuYuAssets.twilightBg,
-              ],
-              stops: const [0.0, 0.45, 1.0],
-            ),
+    return Scaffold(
+      backgroundColor: YuYuYuAssets.twilightBg,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0.75, -0.75),
+            radius: 1.35,
+            colors: [
+              accent.withValues(alpha: 0.22),
+              YuYuYuAssets.twilightSurface,
+              YuYuYuAssets.twilightBg,
+            ],
+            stops: const [0.0, 0.45, 1.0],
           ),
-          child: SafeArea(
-            child: _isLoading
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+        ),
+        child: SafeArea(
+          child: _isLoading
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(color: accent),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Crafting your Mankai Wrapped...',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : _error != null || summary == null
+                  ? ErrorView(
+                      message: _error ?? 'Failed to load Wrapped data.',
+                      onRetry: () => _loadData(forceRefresh: true),
+                    )
+                  : Column(
                       children: [
-                        CircularProgressIndicator(color: accent),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Crafting your Mankai Wrapped...',
-                          style: TextStyle(
-                            fontFamily: 'Overpass',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                        _buildTopBar(summary, hero),
+                        Expanded(
+                          child: _isLoadingYearActivity
+                              ? _buildYearLoadingCanvas(hero)
+                              : (_showBentoView
+                                  ? _buildBentoWorkspace(summary, hero, titleLanguage)
+                                  : _buildStoryMode(summary, hero, titleLanguage)),
                         ),
                       ],
                     ),
-                  )
-                : _error != null || summary == null
-                    ? ErrorView(
-                        message: _error ?? 'Failed to load Wrapped data.',
-                        onRetry: () => _loadData(forceRefresh: true),
-                      )
-                    : Stack(
-                        children: [
-                          AbsorbPointer(
-                            absorbing: _isLoadingYearActivity,
-                            child: Column(
-                              children: [
-                                _buildTopBar(summary, hero),
-                                Expanded(
-                                  child: _showBentoView
-                                      ? _buildBentoWorkspace(summary, hero, titleLanguage)
-                                      : _buildStoryMode(summary, hero, titleLanguage),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_isLoadingYearActivity)
-                            Positioned.fill(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {},
-                                child: Container(
-                                  color: Colors.black.withValues(alpha: 0.72),
-                                  alignment: Alignment.center,
-                                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 310),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(22),
-                                      decoration: BoxDecoration(
-                                        color: YuYuYuAssets.twilightCard,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: accent.withValues(alpha: 0.45),
-                                          width: 1.2,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(alpha: 0.45),
-                                            blurRadius: 24,
-                                            offset: const Offset(0, 10),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          CircularProgressIndicator(color: accent),
-                                          const SizedBox(height: 16),
-                                          const Text(
-                                            'Please wait...',
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w900,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            _activityLoadStatus ?? 'Loading activity data...',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: accent,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          const Text(
-                                            'Fetching your full activity history for accurate stats. Please wait until loading finishes.',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'Overpass',
-                                              fontSize: 11.5,
-                                              height: 1.35,
-                                              color: YuYuYuAssets.blossomTextSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(999),
-                                            child: LinearProgressIndicator(
-                                              minHeight: 4,
-                                              backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                              valueColor: AlwaysStoppedAnimation<Color>(accent),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildYearLoadingCanvas(YuYuYuHeroine hero) {
+    final accent = hero.accentColor;
+    final targetLabel = _selectedYear?.toString() ?? 'All-Time';
+    final backLabel = _previousYear?.toString() ?? 'All-Time';
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+            decoration: BoxDecoration(
+              color: YuYuYuAssets.twilightCard,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.14),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent.withValues(alpha: 0.14),
+                    border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Image.asset(
+                    hero.chibiAsset,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Crafting $targetLabel Wrapped...',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _activityLoadStatus ?? 'Syncing activity history...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'You can switch years or go back anytime.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: YuYuYuAssets.blossomTextSecondary,
+                  ),
+                ),
+                if (_hasPreviousYear) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _cancelYearLoad,
+                    icon: const Icon(Icons.close_rounded, size: 15),
+                    label: Text(
+                      'Back to $backLabel',
+                      style: const TextStyle(
+                        fontFamily: 'Overpass',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                       ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: accent,
+                      side: BorderSide(color: accent.withValues(alpha: 0.5)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -930,7 +1026,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Mankai Wrapped ${summary.periodLabel}',
+                        'Mankai Wrapped ${_selectedYear?.toString() ?? 'All-Time'}',
                         maxLines: 1,
                         style: const TextStyle(
                           fontFamily: 'Overpass',
@@ -995,7 +1091,10 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       _currentSlide = 0;
                     }
                   });
-                  _triggerSlideAnimations();
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _isLoadingYearActivity) return;
+                    _triggerSlideAnimations();
+                  });
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -1042,14 +1141,32 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           : Colors.white.withValues(alpha: 0.14),
                     ),
                   ),
-                  child: Text(
-                    y?.toString() ?? 'All-Time',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: isSelected ? const Color(0xFF160824) : YuYuYuAssets.blossomTextSecondary,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isSelected && _isLoadingYearActivity) ...[
+                        const SizedBox(
+                          width: 11,
+                          height: 11,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: Color(0xFF160824),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        y?.toString() ?? 'All-Time',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: isSelected
+                              ? const Color(0xFF160824)
+                              : YuYuYuAssets.blossomTextSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -3982,12 +4099,40 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     );
   }
 
+  int? _ownAuthenticatedUserId() {
+    final authState = ref.watch(authControllerProvider);
+    if (authState is Authenticated && authState.user.id == widget.userId) {
+      return authState.user.id;
+    }
+    return null;
+  }
+
+  void _openPostToAniListSheet(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+    int currentUserId,
+  ) {
+    HapticFeedback.selectionClick();
+    if (_storyTimerController.isAnimating) {
+      _storyTimerController.stop();
+    }
+    showWrappedPostToAniListSheet(
+      context,
+      summary: summary,
+      hero: hero,
+      titleLanguage: titleLanguage,
+      currentUserId: currentUserId,
+    );
+  }
+
   Widget _buildFinalePosterChapter(
     WrappedSummary summary,
     YuYuYuHeroine hero,
     String titleLanguage,
     bool snap,
   ) {
+    final ownUserId = _ownAuthenticatedUserId();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -4041,6 +4186,25 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             ),
           ],
         ),
+        if (ownUserId != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _isExporting
+                ? null
+                : () => _openPostToAniListSheet(
+                      summary,
+                      hero,
+                      titleLanguage,
+                      ownUserId,
+                    ),
+            icon: const Icon(Icons.campaign_rounded, size: 18),
+            label: const Text('Post to AniList'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: hero.accentColor,
+              side: BorderSide(color: hero.accentColor.withValues(alpha: 0.65)),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -4050,6 +4214,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     YuYuYuHeroine hero,
     String titleLanguage,
   ) {
+    final ownUserId = _ownAuthenticatedUserId();
     final poster = RepaintBoundary(
       key: _showBentoView ? _posterBoundaryKey : null,
       child: WrappedBentoPoster(
@@ -4062,7 +4227,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
 
     return Column(
       children: [
-        // Controls strip: Layout toggle + Save + Share
+        // Controls strip: Layout toggle + Save + Share (+ Post to AniList)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
           child: Row(
@@ -4076,7 +4241,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   onTap: () => setState(() => _bentoWidescreen = false),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 flex: 6,
                 child: _modeChip(
@@ -4086,12 +4251,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   onTap: () => setState(() => _bentoWidescreen = true),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Tooltip(
                 message: 'Save PNG',
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: false),
                     style: ElevatedButton.styleFrom(
@@ -4109,16 +4274,16 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                               color: Color(0xFF160824),
                             ),
                           )
-                        : const Icon(Icons.download_rounded, size: 18),
+                        : const Icon(Icons.download_rounded, size: 17),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Tooltip(
                 message: 'Share',
                 child: SizedBox(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: true),
                     style: ElevatedButton.styleFrom(
@@ -4127,10 +4292,41 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
-                    child: const Icon(Icons.share_rounded, size: 17),
+                    child: const Icon(Icons.share_rounded, size: 16),
                   ),
                 ),
               ),
+              if (ownUserId != null) ...[
+                const SizedBox(width: 5),
+                Tooltip(
+                  message: 'Post to AniList',
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: ElevatedButton(
+                      onPressed: _isExporting
+                          ? null
+                          : () => _openPostToAniListSheet(
+                                summary,
+                                hero,
+                                titleLanguage,
+                                ownUserId,
+                              ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: YuYuYuAssets.twilightCard,
+                        foregroundColor: hero.accentColor,
+                        shape: CircleBorder(
+                          side: BorderSide(
+                            color: hero.accentColor.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: const Icon(Icons.campaign_rounded, size: 17),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

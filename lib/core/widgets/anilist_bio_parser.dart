@@ -42,11 +42,13 @@ class BioBlockquoteBlock extends BioBlock {
 class BioImageItem {
   final String url;
   final double? widthHint;
+  final double? widthPercent;
   final String? linkUrl;
 
   const BioImageItem({
     required this.url,
     this.widthHint,
+    this.widthPercent,
     this.linkUrl,
   });
 }
@@ -89,6 +91,10 @@ class BioDividerBlock extends BioBlock {
   const BioDividerBlock();
 }
 
+class BioSpacerBlock extends BioBlock {
+  const BioSpacerBlock();
+}
+
 sealed class BioInline {
   const BioInline();
 }
@@ -99,6 +105,7 @@ class BioTextSpan extends BioInline {
   final bool italic;
   final bool strike;
   final bool code;
+  final bool small;
   final bool spoiler;
   final String? linkUrl;
   final String? colorHex;
@@ -109,6 +116,7 @@ class BioTextSpan extends BioInline {
     this.italic = false,
     this.strike = false,
     this.code = false,
+    this.small = false,
     this.spoiler = false,
     this.linkUrl,
     this.colorHex,
@@ -120,6 +128,7 @@ class BioTextSpan extends BioInline {
     bool? italic,
     bool? strike,
     bool? code,
+    bool? small,
     bool? spoiler,
     String? linkUrl,
     String? colorHex,
@@ -130,6 +139,7 @@ class BioTextSpan extends BioInline {
       italic: italic ?? this.italic,
       strike: strike ?? this.strike,
       code: code ?? this.code,
+      small: small ?? this.small,
       spoiler: spoiler ?? this.spoiler,
       linkUrl: linkUrl ?? this.linkUrl,
       colorHex: colorHex ?? this.colorHex,
@@ -167,6 +177,7 @@ class _InlineStyleState {
   final bool italic;
   final bool strike;
   final bool code;
+  final bool small;
   final bool spoiler;
   final String? linkUrl;
   final String? colorHex;
@@ -176,6 +187,7 @@ class _InlineStyleState {
     this.italic = false,
     this.strike = false,
     this.code = false,
+    this.small = false,
     this.spoiler = false,
     this.linkUrl,
     this.colorHex,
@@ -186,6 +198,7 @@ class _InlineStyleState {
     bool? italic,
     bool? strike,
     bool? code,
+    bool? small,
     bool? spoiler,
     String? linkUrl,
     String? colorHex,
@@ -195,6 +208,7 @@ class _InlineStyleState {
       italic: italic ?? this.italic,
       strike: strike ?? this.strike,
       code: code ?? this.code,
+      small: small ?? this.small,
       spoiler: spoiler ?? this.spoiler,
       linkUrl: linkUrl ?? this.linkUrl,
       colorHex: colorHex ?? this.colorHex,
@@ -254,6 +268,21 @@ class AniListBioParser {
     if (raw.isEmpty) return '';
     var text = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
+    // Protect CommonMark tilde-fenced code blocks (~~~ \n ... \n ~~~) matching AniList server
+    final fencedBlocks = <String>[];
+    text = text.replaceAllMapped(
+      RegExp(r'^~~~[ \t]*\n([\s\S]*?)\n~~~[ \t]*$', multiLine: true),
+      (m) {
+        final escaped = (m.group(1) ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+        final idx = fencedBlocks.length;
+        fencedBlocks.add('<pre><code>$escaped</code></pre>');
+        return '@@MANKAI_PRE_$idx@@';
+      },
+    );
+
     // Protect blockquotes: group consecutive `>` lines into `<blockquote>...</blockquote>`
     final lines = text.split('\n');
     final out = StringBuffer();
@@ -285,13 +314,7 @@ class AniListBioParser {
 
     text = out.toString();
 
-    // Standalone centering ~~~ ... ~~~
-    text = text.replaceAllMapped(
-      RegExp(r'~~~\s*(.*?)\s*~~~', dotAll: true),
-      (m) => '<center>${m.group(1)?.trim() ?? ''}</center>',
-    );
-
-    // Headings # .. ##### (with optional inner <center>)
+    // Headings # .. ##### (run before ~~~ centering so centered blocks can contain ### headings)
     text = text.replaceAllMapped(
       RegExp(r'^(#{1,6})\s+(.+)$', multiLine: true),
       (m) {
@@ -300,10 +323,40 @@ class AniListBioParser {
       },
     );
 
+    // Inline centering ~~~text~~~ (without leading newline, matching AniList server)
+    text = text.replaceAllMapped(
+      RegExp(r'~~~(?!\n)([^\n]+?)~~~'),
+      (m) => '<center>${m.group(1)?.trim() ?? ''}</center>',
+    );
+
     // Horizontal rules
     text = text.replaceAllMapped(
       RegExp(r'^\s*(?:---+|___+|\*\*\*+)\s*$', multiLine: true),
       (_) => '<hr />',
+    );
+
+    // Convert multi-line AniList spoilers ~! ... !~ into inline spoiler spans
+    text = text.replaceAllMapped(
+      RegExp(r'~!\s*(.*?)\s*!~', dotAll: true),
+      (m) {
+        final inner = (m.group(1) ?? '').trim().replaceAll('\n', '<br />');
+        return "<span class='markdown_spoiler'>$inner</span>";
+      },
+    );
+
+    // Convert linked AniList images [imgN(imgUrl)](linkUrl) before bare img(...)
+    text = text.replaceAllMapped(
+      RegExp(
+        r'\[img(\d+%?)?\((https?://[^\s\)]+)\)\]\((https?://[^\s\)]+)\)',
+        caseSensitive: false,
+      ),
+      (m) {
+        final w = m.group(1);
+        final url = m.group(2)!;
+        final link = m.group(3)!;
+        final imgTag = w != null ? "<img width='$w' src='$url' />" : "<img src='$url' />";
+        return "<a href='$link'>$imgTag</a>";
+      },
     );
 
     // Convert AniList media helpers if still in raw text
@@ -334,14 +387,22 @@ class AniListBioParser {
     for (final p in paragraphs) {
       final t = p.trim();
       if (t.isEmpty) continue;
-      if (RegExp(r'^<(?:h[1-6]|blockquote|center|div|hr|ul|ol|video|iframe)\b', caseSensitive: false)
-          .hasMatch(t)) {
+      if (RegExp(r'^@@MANKAI_PRE_\d+@@$').hasMatch(t)) {
+        htmlParts.add(t);
+      } else if (RegExp(
+        r'^<(?:pre|h[1-6]|blockquote|center|div|hr|ul|ol|video|iframe)\b',
+        caseSensitive: false,
+      ).hasMatch(t)) {
         htmlParts.add(t.replaceAll('\n', '<br />'));
       } else {
         htmlParts.add('<p>${t.replaceAll('\n', '<br />')}</p>');
       }
     }
-    return htmlParts.join('\n');
+    var finalHtml = htmlParts.join('\n');
+    for (var i = 0; i < fencedBlocks.length; i++) {
+      finalHtml = finalHtml.replaceAll('@@MANKAI_PRE_$i@@', fencedBlocks[i]);
+    }
+    return finalHtml;
   }
 
   static void _collectBlocks(
@@ -368,7 +429,7 @@ class AniListBioParser {
       }
 
       if (node.tag == 'br') {
-        pendingInlines.add(BioTextSpan('\n', linkUrl: style.linkUrl));
+        pendingInlines.add(BioTextSpan('\n', linkUrl: style.linkUrl, spoiler: style.spoiler));
         continue;
       }
 
@@ -383,9 +444,15 @@ class AniListBioParser {
         if (src != null && src.isNotEmpty) {
           final widthAttr = node.attrs['width'] ?? _extractStyleWidth(node.attrs['style']);
           final parsedW = _parseWidthAttr(widthAttr);
+          final parsedPct = _parseWidthPercent(widthAttr);
           pendingInlines.add(
             BioImageInline(
-              BioImageItem(url: src, widthHint: parsedW, linkUrl: style.linkUrl),
+              BioImageItem(
+                url: src,
+                widthHint: parsedW,
+                widthPercent: parsedPct,
+                linkUrl: style.linkUrl,
+              ),
             ),
           );
         }
@@ -501,6 +568,16 @@ class AniListBioParser {
     }
 
     void flushText() {
+      final hasExplicitBreak =
+          textBuffer.any((e) => e is BioTextSpan && e.text.contains('\n'));
+      final hasVisibleText =
+          textBuffer.any((e) => e is BioTextSpan && e.text.trim().isNotEmpty);
+      if (hasExplicitBreak && !hasVisibleText) {
+        out.add(const BioSpacerBlock());
+        textBuffer.clear();
+        return;
+      }
+
       // Trim leading/trailing pure newlines/spaces
       while (textBuffer.isNotEmpty &&
           textBuffer.first is BioTextSpan &&
@@ -560,13 +637,20 @@ class AniListBioParser {
           result.addAll(_parseHybridInlineMarkdown(t, style));
         }
       } else if (node.tag == 'br') {
-        result.add(BioTextSpan('\n', linkUrl: style.linkUrl));
+        result.add(BioTextSpan('\n', linkUrl: style.linkUrl, spoiler: style.spoiler));
       } else if (node.tag == 'img') {
         final src = node.attrs['src']?.trim();
         if (src != null && src.isNotEmpty) {
-          final parsedW = _parseWidthAttr(node.attrs['width'] ?? _extractStyleWidth(node.attrs['style']));
+          final rawWidth = node.attrs['width'] ?? _extractStyleWidth(node.attrs['style']);
+          final parsedW = _parseWidthAttr(rawWidth);
+          final parsedPct = _parseWidthPercent(rawWidth);
           result.add(BioImageInline(
-            BioImageItem(url: src, widthHint: parsedW, linkUrl: style.linkUrl),
+            BioImageItem(
+              url: src,
+              widthHint: parsedW,
+              widthPercent: parsedPct,
+              linkUrl: style.linkUrl,
+            ),
           ));
         }
       } else if (node.tag == 'video') {
@@ -611,6 +695,9 @@ class AniListBioParser {
       case 'code':
       case 'pre':
         return base.merge(code: true);
+      case 'sub':
+      case 'sup':
+        return base.merge(small: true);
       case 'a':
         return base.merge(linkUrl: node.attrs['href'] ?? base.linkUrl);
       case 'font':
@@ -670,6 +757,7 @@ class AniListBioParser {
           out.add(BioImageInline(BioImageItem(
             url: im.group(2)!,
             widthHint: _parseWidthAttr(im.group(1)),
+            widthPercent: _parseWidthPercent(im.group(1)),
             linkUrl: style.linkUrl,
           )));
         }
@@ -744,6 +832,7 @@ class AniListBioParser {
       italic: style.italic,
       strike: style.strike,
       code: style.code,
+      small: style.small,
       spoiler: style.spoiler,
       linkUrl: style.linkUrl,
       colorHex: style.colorHex,
@@ -898,6 +987,17 @@ class AniListBioParser {
       return null;
     }
     return double.tryParse(cleaned);
+  }
+
+  static double? _parseWidthPercent(String? w) {
+    if (w == null || w.isEmpty) return null;
+    final cleaned = w.toLowerCase().trim();
+    if (!cleaned.endsWith('%')) return null;
+    final pct = double.tryParse(cleaned.substring(0, cleaned.length - 1).trim());
+    if (pct != null && pct > 0 && pct <= 100) {
+      return pct;
+    }
+    return null;
   }
 
   static String? _extractStyleWidth(String? style) {
