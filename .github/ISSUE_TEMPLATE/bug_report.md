@@ -20,6 +20,7 @@ What you expected to happen.
 - Device / OS: [e.g. Android 14 / Realme / Pixel]
 - App Theme: [e.g. YuYuYu • Mankai (Yuuna) / Dark / Light]
 - Auth Mode: [Authenticated / Guest Mode]
+- Opt-In Features Enabled: [None / MAL Add-on / Local Notifications]
 - App Version / Commit:
 
 ## Screenshots or Logs

@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to **Mankai (満開)** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.9.0] - 2026-12-09
+
+### Added
+- **Post Wrapped to AniList (`Bento Full`, `Showcase`, `Compact`)**: Publish Year-End Wrapped directly to your AniList Activity Feed or Profile Bio (`Append` / `Replace`) with up to 5-poster Top Anime, Best New, & Rewatches/Rereads rows, centered Hero quotes, and Banner/Manga/Spoiler toggles.
+- **100% WYSIWYG Preview Fidelity**: Added fenced `~~~` code blocks, collapsible multi-line spoilers, `BioSpacerBlock`, and `anilist.co`-aligned spacing/sizing in `AniListBioParser` & `AniListBioWidget`.
+- **20-Slide Year-End Wrapped & 22-Heroine Auto-Match**: Choreographed sequential Anime + Manga Story reveals (`WrappedMotion`) and deterministic Heroine persona matching (`matchHeroinePersona`) across all 22 YuYuYu Heroines.
+- **MAL Username Browsing in Anime Songs**: Look up public anime theme songs by **MyAnimeList** username inside *Browse Another Account*, with fixed MAL cover fallbacks on dual-ID AniSongDB rows.
+
+### Fixed
+- **Initial Story Autoplay**: Fixed Story Mode stalling on slide `1` on first open (`_chapterCountFor` + post-frame slide timer scheduling).
+- **Non-Blocking Cancellable Year Switching**: Replaced the blocking year-switch dialog with an in-canvas Heroine transition card, inline pill spinner, cooperative cancellation (`isCancelled`), and an instant `Back to <Year>` button.
+- **List Editor Controller Disposal**: Hardened `MediaEditorBottomSheet` & `MalEntryEditorBottomSheet` numeric controllers against post-dispose errors.
+
+## [1.8.0] - 2026-12-05
+
+### Added
+- **Opt-In MyAnimeList (MAL) Add-on**: Official OAuth2 PKCE authentication (`OFF` by default) in **Settings → Add-ons**, encrypted token storage, and non-blocking **AniList → MAL Auto-Sync** (`+1`, status, score conversion across 5 AniList formats, repeats, fuzzy dates, deletions) backed by an offline retry queue (`MalSyncQueueStore`).
+- **Dual Community Score**: Side-by-side `MAL ★ mean • #rank` pill and 4-column comparison card (`AniList`, `MAL Mean`, `MAL Rank`, `Members`) on Media Detail.
+- **Smart Bi-Directional Sync Center**: Reconcile **Conflicts**, **Export → MAL**, **Import ← MAL**, and **MAL-Only** tabs with smart `COMPLETED` episode checks, `Batch 25`/`All` controls, and HTTP `307`/`429` cooldown handling.
+- **MAL-Only Detail, Catalog Search & Songs**: Dedicated `MalCatalogScreen`, `MalMediaDetailScreen`, `MalEntryEditorBottomSheet`, and automatic MAL-only OP/ED/Insert merging inside **Anime Songs → My List**.
+
+## [1.7.0] - 2026-12-04
+
+### Added
+- **Live Episode Countdowns**: Battery-friendly `LiveAiringBuilder` timers with urgency colors (`< 24h`, `1–7d`, `> 7d`) across **Media Detail** (live seconds + local air time), **Home**, **Anime List**, **Seasonal Chart**, **Search**, and **Airing Schedule**.
+- **Next Airing List Sort**: Added `Next Airing (Soonest)` sorting for Anime lists.
+- **Complete AniSongDB Filters**: Search In (`Anime`, `Song`, `Artist`, `Composer/Arranger`), Match Mode (`Partial`/`Exact`, `Match Case`), Broadcasts (`Normal`, `Rebroadcast`, `Dub` enabled by default), Song Category, Anime Type, Difficulty & Length sliders, and Media (`Any`/`Audio`/`Video`).
+- **Search Tag Filter**: Full `MediaTagCollection` picker with `include` (`tag_in`) & `exclude` (`tag_not_in`) filters.
+
+### Fixed
+- **Clean Recent Searches**: Prevented partial typing keystrokes (`n`, `na`) from saving prematurely in Search history.
+
+## [1.6.0] - 2026-12-02
+
+### Added
+- **Mankai Character Oath Ceremony**: Propose to any AniList character with 3 Promise Rings (*Sakura Blossom*, *Shinju Gold*, *Twilight Crystal*), **Soulmate** Profile card, Bond Levels (`Lv.1`–`Lv.10`), Days Together, Birthdays & Anniversaries.
+- **3 Gender-Aware & Overridable Certificate Styles**: Auto-selects or lets you override between **Bride • Floral**, **Groom • Royal**, and **Beloved • Celestial** with adaptive 140-character vows, fullscreen zoom, and `1700×1000` HD PNG export & sharing.
+- **AniList-Backed Promise Ring Quota**: Dynamically unlocks `+1` ring slot per `50` unique completions (including repeats).
+- **Recent Searches Layout Polish**: Cleaner recent-search chip spacing on Search.
+
+## [1.5.0] - 2026-12-01
+
+### Added
+- **Opt-In Local Notifications & Background Alerts (`OFF` by default)**: Native Android `AlarmManager` episode reminders + boot rescheduling, periodic `WorkManager` AniList Inbox alerts (`15m`/`30m`/`1h`/`3h`), category filters, notification deep-linking, monochrome 5-petal sakura icon, and full cleanup on disable/logout.
+- **Anime Songs Hub Upgrades**: Full-list Artist & Song Search, **Season & Year Filter & Sort**, and **Browse Another Account** (via username search, Profile cards, or Anime Lists).
+- **In-App Avatar & Banner Editor + Branded External Links**: Edit AniList Avatar/Banner directly inside Mankai (`AnilistProfileMediaWebViewScreen`) and view branded site chips (`ExternalLinkChip`).
+
+### Fixed
+- **Wrapped Slide Index & 360dp Settings**: Reset Story `PageController` cleanly when returning from Bento posters and fixed narrow-screen `SettingsScreen` rows.
+
+## [1.4.0] - 2026-12-01
+
+### Added
+- **Anime Songs Hub (`My List` & `Explore`) + Sticky Mini-Player**: Dedicated browser accessible from Home, Anime List, and Search with `Play All`, continuous queue, and AMQ ranked-time search fallback.
+- **Wrapped Soundtrack Mini-Playlist**: Curated 5-track `OP`/`ED` playlist with smooth 50 ms fade-in native audio (`ThemeAudioService`) excluded from exported PNGs.
+- **AniSongDB In-App Video**: HTML5 WebM video playback (`HQ`/`MQ` failover) alongside MP3 preview and external link/copy options.
+- **Anime Search Year & Season Filters**: Filter Anime queries and Random Picks by exact Year and Season.
+
+## [1.3.0] - 2026-11-30
+
+### Added
+- **Mankai × AniList Wrapped**: Activity-accurate yearly & All-Time recap engine with interactive Story Slides, Portrait (`9:16`) & Widescreen Bento posters, and native Android PNG save/share (`Pictures/Mankai`).
+- **Upgraded Anime Theme Songs**: AniSongDB exact AniList/MAL ID pipeline, dynamic `Inserts` tab, in-app MP3/OGG preview player, and AnimeThemes integration.
+- **Sticky Top Save in List Editor**: Moved `Save` into a sticky `SafeArea` top bar inside `MediaEditorBottomSheet`.
+- **Unified English UI**: Translated remaining UI strings to English.
+
+## [1.2.0] - 2026-11-29
+
+### Added
+- **Friend Media Lists & Unified Social Activity**: Browse friends' Anime/Manga lists, view activity likes, switch Following/Global feeds, and enjoy Global Guest Mode.
+- **Favorites & Bio Redesign + True Random Pick**: Drag-and-drop & one-tap `Move to #1` favorite reordering (`UpdateFavouriteOrder`), rich Bio rendering, Release Date sort, and True Random Pick.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+- **22 Franchise Hero Themes**: Expanded YuYuYu Mankai theme to all 22 Heroines across `YuYuYu`, `WaSuYu`, `NoWaYu`, `KuMeYu`, and `YuYuYui`, plus progress/date sync fixes and performance optimizations.
+
+## [1.0.0] - 2026-11-25
+
+### Added
+- **Initial Launch**: YuYuYu Sakura Twilight theme, Anime/Manga tracking (`+1`, `+Ch`, `+Vol`), List Editor, Airing Schedule, Favorites, Notifications, Rich Bios, Media/Character/Staff detail pages, and AniList OAuth + Guest Mode.
+
+[1.9.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.9.0
+[1.8.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.8.0
+[1.7.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.7.0
+[1.6.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.6.0
+[1.5.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.5.0
+[1.4.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.4.0
+[1.3.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.3.0
+[1.2.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.2.0
+[1.1.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.1.0
+[1.0.0]: https://github.com/tomi-prastiyo/anilist-app/releases/tag/v1.0.0
