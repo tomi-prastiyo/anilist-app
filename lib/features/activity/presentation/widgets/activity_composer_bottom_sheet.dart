@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/anilist_bio_widget.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../data/activity_repository.dart';
 
 /// Modal bottom sheet to create a new AniList [TextActivity] status post or
@@ -97,42 +98,16 @@ class _ActivityComposerBottomSheetState
   @override
   Widget build(BuildContext context) {
     final accent = widget.accentColor;
-    final fgOnAccent =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final fgOnAccent = AppColors.foregroundOn(accent);
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.p16,
-        12,
-        AppSpacing.p16,
-        bottomInset + 16,
-      ),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-      ),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        border: Border(
-          top: BorderSide(color: accent.withValues(alpha: 0.35)),
-        ),
-      ),
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.85,
+      topBorderColor: accent.withValues(alpha: 0.35),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.p16, 0, AppSpacing.p16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.appBorder,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
           Row(
             children: [
               Container(

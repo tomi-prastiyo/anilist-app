@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../data/mal_api_client.dart';
 import '../../data/mal_models.dart';
 import '../../data/mal_sync_mapper.dart';
@@ -152,31 +154,14 @@ class _MalEntryEditorBottomSheetState
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: const Text('Remove from MyAnimeList?'),
-        content: Text(
-          'Remove "${widget.entry.title}" from your MyAnimeList list?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDropped,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      title: 'Remove from MyAnimeList?',
+      message: 'Remove "${widget.entry.title}" from your MyAnimeList list?',
+      confirmLabel: 'Remove',
+      isDestructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _isSaving = true);
     try {
@@ -209,34 +194,14 @@ class _MalEntryEditorBottomSheetState
     final maxVols = e.totalVolumes;
     final accent = context.appAccent;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border.all(color: context.appBorder),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        16,
-        12,
-        16,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.88,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
             Row(
               children: [
                 Container(
@@ -546,9 +511,17 @@ class _MalNumericInputDialogState extends State<_MalNumericInputDialog> {
   Widget build(BuildContext context) {
     final maxVal = widget.maxValue;
     final hasPositiveMax = maxVal != null && maxVal > 0;
+    final accent = context.appAccent;
     return AlertDialog(
       backgroundColor: context.appSurface,
-      title: Text(widget.title),
+      title: Text(
+        widget.title,
+        style: AppTypography.style(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: context.appTextPrimary,
+        ),
+      ),
       content: TextField(
         controller: _textCtrl,
         autofocus: true,
@@ -563,11 +536,25 @@ class _MalNumericInputDialogState extends State<_MalNumericInputDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: context.appTextSecondary),
+          ),
         ),
         ElevatedButton(
           onPressed: _submit,
-          child: const Text('Apply'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: AppColors.foregroundOn(accent),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text(
+            'Apply',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
       ],
     );

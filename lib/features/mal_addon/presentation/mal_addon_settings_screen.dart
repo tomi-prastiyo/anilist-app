@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../shared/image/app_avatar.dart';
+import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import 'mal_addon_controller.dart';
 import 'mal_catalog_screen.dart';
 import 'mal_oauth_webview_screen.dart';
@@ -55,34 +56,15 @@ class MalAddonSettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmDisconnect(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: const Text('Disconnect MyAnimeList?'),
-        content: const Text(
+      title: 'Disconnect MyAnimeList?',
+      message:
           'Your AniList account and lists will not be affected. Stored MAL tokens and pending queue will be cleared.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: context.appTextSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDropped,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Disconnect'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Disconnect',
+      isDestructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed) {
       await ref.read(malAddonControllerProvider.notifier).disconnect();
     }
   }

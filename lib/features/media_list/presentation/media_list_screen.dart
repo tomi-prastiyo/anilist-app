@@ -14,6 +14,8 @@ import '../../../shared/cards/media_card.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
+import '../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -210,68 +212,66 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.appSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: Text(
-                    'Sort Collection By',
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: context.appTextPrimary,
-                    ),
+        return MankaiBottomSheet(
+          maxHeightFraction: 0.75,
+          includeKeyboardInset: false,
+          handleBottomSpacing: 4,
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Text(
+                  'Sort Collection By',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: context.appTextPrimary,
                   ),
                 ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: ListSortOption.values
-                          .where((opt) =>
-                              widget.type == 'ANIME' ||
-                              opt != ListSortOption.nextAiring)
-                          .map((opt) {
-                        final isSelected = _selectedSort == opt;
-                        return ListTile(
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          leading: Icon(
-                            isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                            color: isSelected ? accentColor : context.appTextSecondary,
-                            size: 20,
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: ListSortOption.values
+                        .where((opt) =>
+                            widget.type == 'ANIME' ||
+                            opt != ListSortOption.nextAiring)
+                        .map((opt) {
+                      final isSelected = _selectedSort == opt;
+                      return ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        leading: Icon(
+                          isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                          color: isSelected ? accentColor : context.appTextSecondary,
+                          size: 20,
+                        ),
+                        title: Text(
+                          opt.label,
+                          style: TextStyle(
+                            fontFamily: 'Overpass',
+                            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                            color: isSelected ? accentColor : context.appTextPrimary,
+                            fontSize: 14,
                           ),
-                          title: Text(
-                            opt.label,
-                            style: TextStyle(
-                              fontFamily: 'Overpass',
-                              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                              color: isSelected ? accentColor : context.appTextPrimary,
-                              fontSize: 14,
-                            ),
-                          ),
-                          onTap: () {
-                            setState(() => _selectedSort = opt);
-                            Navigator.pop(context);
-                          },
-                        );
-                      }).toList(),
-                    ),
+                        ),
+                        onTap: () {
+                          setState(() => _selectedSort = opt);
+                          Navigator.pop(context);
+                        },
+                      );
+                    }).toList(),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -330,7 +330,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: context.appSurface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             'Rate: $title',
             maxLines: 1,
@@ -664,42 +663,23 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             child: _isSearchVisible
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Container(
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: context.appInputSurface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: context.appBorder),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        autofocus: true,
-                        style: TextStyle(fontSize: 13, color: context.appTextPrimary),
-                        decoration: InputDecoration(
-                          hintText: 'Search $listTitle...',
-                          hintStyle: TextStyle(color: context.appTextMuted, fontSize: 13),
-                          prefixIcon: Icon(Icons.search_rounded, size: 18, color: context.appTextSecondary),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: Icon(Icons.clear_rounded, size: 16, color: context.appTextSecondary),
-                                  onPressed: () {
-                                    _searchDebounce?.cancel();
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                        ),
-                        onChanged: (val) {
-                          setState(() {});
-                          _searchDebounce?.cancel();
-                          _searchDebounce = Timer(const Duration(milliseconds: 250), () {
-                            if (mounted) setState(() => _searchQuery = val);
-                          });
-                        },
-                      ),
+                    child: MankaiSearchField(
+                      controller: _searchController,
+                      hintText: 'Search $listTitle...',
+                      autofocus: true,
+                      accentColor: context.appTextSecondary,
+                      onChanged: (val) {
+                        setState(() {});
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+                          if (mounted) setState(() => _searchQuery = val);
+                        });
+                      },
+                      onClear: () {
+                        _searchDebounce?.cancel();
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
                     ),
                   )
                 : const SizedBox.shrink(),

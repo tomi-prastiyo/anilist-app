@@ -274,7 +274,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         ),
         Expanded(
           child: _isLoading
-              ? const ShimmerMediaGrid(count: 6)
+              ? const ShimmerListCard(count: 5)
               : RefreshIndicator(
                   onRefresh: () => _load(page: 1),
                   color: accentColor,

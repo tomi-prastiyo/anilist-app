@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -564,37 +565,16 @@ class _MalCatalogScreenState extends ConsumerState<MalCatalogScreen>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Container(
-            height: 42,
-            decoration: BoxDecoration(
-              color: context.appInputSurface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: context.appBorder),
-            ),
-            child: TextField(
-              key: const ValueKey('mal_catalog_search_input'),
-              controller: _searchCtrl,
-              onChanged: _onSearchChanged,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (q) => _performSearch(q.trim()),
-              style: TextStyle(fontSize: 13, color: context.appTextPrimary),
-              decoration: InputDecoration(
-                hintText: 'Search MAL (min 3 chars, e.g. Gensou Mangekyou)...',
-                hintStyle: TextStyle(fontSize: 12.5, color: context.appTextMuted),
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                suffixIcon: _searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          _onSearchChanged('');
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-            ),
+          child: MankaiSearchField(
+            fieldKey: const ValueKey('mal_catalog_search_input'),
+            controller: _searchCtrl,
+            hintText: 'Search MAL (min 3 chars, e.g. Gensou Mangekyou)...',
+            onChanged: _onSearchChanged,
+            onSubmitted: (q) => _performSearch(q.trim()),
+            onClear: () {
+              _searchCtrl.clear();
+              _onSearchChanged('');
+            },
           ),
         ),
         Expanded(

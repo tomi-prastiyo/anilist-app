@@ -253,7 +253,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
           // User List
           Expanded(
             child: _isLoading
-                ? const ShimmerMediaGrid(count: 8)
+                ? const ShimmerListCard(count: 6, cardHeight: 112)
                 : RefreshIndicator(
                     onRefresh: () => _loadList(page: 1, reset: true),
                     color: accentColor,

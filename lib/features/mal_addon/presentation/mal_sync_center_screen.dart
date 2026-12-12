@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -573,37 +574,17 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: context.appInputSurface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: context.appBorder),
-                  ),
-                  child: TextField(
-                    key: const ValueKey('mal_sync_search_input'),
-                    controller: _filterCtrl,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style:
-                        TextStyle(fontSize: 12.5, color: context.appTextPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Filter titles in diff...',
-                      hintStyle:
-                          TextStyle(fontSize: 12, color: context.appTextMuted),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 17),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 15),
-                              onPressed: () {
-                                _filterCtrl.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                    ),
-                  ),
+                MankaiSearchField(
+                  fieldKey: const ValueKey('mal_sync_search_input'),
+                  controller: _filterCtrl,
+                  hintText: 'Filter titles in diff...',
+                  compact: true,
+                  hasText: _searchQuery.isNotEmpty,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  onClear: () {
+                    _filterCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
                 ),
                 const SizedBox(height: 8),
                 Wrap(

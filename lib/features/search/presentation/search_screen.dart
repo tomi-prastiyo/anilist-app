@@ -14,6 +14,7 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../character_staff/presentation/character_detail_screen.dart';
@@ -533,41 +534,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           // 1. Recessed Search Input (Home & MediaList Design Language)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Container(
-              height: 40,
-              decoration: BoxDecoration(
-                color: context.appInputSurface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: context.isYuYuYu
-                      ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.30)
-                      : context.appBorder,
-                ),
-              ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                textInputAction: TextInputAction.search,
-                onSubmitted: _onSearchSubmitted,
-                style: TextStyle(fontSize: 13, color: context.appTextPrimary, fontFamily: 'Overpass'),
-                decoration: InputDecoration(
-                  hintText: 'Search anime, manga, characters...',
-                  hintStyle: TextStyle(color: context.appTextMuted, fontSize: 13, fontFamily: 'Overpass'),
-                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: activeAccent),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(Icons.close_rounded, size: 16, color: context.appTextSecondary),
-                          onPressed: () {
-                            _searchController.clear();
-                            _onSearchChanged('');
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                ),
-              ),
+            child: MankaiSearchField(
+              controller: _searchController,
+              hintText: 'Search anime, manga, characters...',
+              accentColor: activeAccent,
+              onChanged: _onSearchChanged,
+              onSubmitted: _onSearchSubmitted,
+              onClear: () {
+                _searchController.clear();
+                _onSearchChanged('');
+                setState(() {});
+              },
             ),
           ),
 

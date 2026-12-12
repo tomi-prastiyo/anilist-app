@@ -279,9 +279,10 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
           // Schedules list
           Expanded(
             child: _isLoading
-                ? const Padding(
-                    padding: EdgeInsets.all(AppSpacing.p16),
-                    child: ShimmerMediaGrid(count: 6),
+                ? const ShimmerListCard(
+                    count: 5,
+                    showAvatar: false,
+                    cardHeight: 112,
                   )
                 : visibleSchedules.isEmpty
                     ? EmptyView(

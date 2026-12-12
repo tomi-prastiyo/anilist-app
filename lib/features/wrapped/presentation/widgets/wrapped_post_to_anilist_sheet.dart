@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/anilist_bio_widget.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../activity/data/activity_repository.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../data/wrapped_anilist_markdown.dart';
@@ -169,24 +170,39 @@ class _WrappedPostToAniListSheetState
     final mode = await showDialog<String>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: context.appSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        backgroundColor: YuYuYuAssets.twilightSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: widget.hero.accentColor.withValues(alpha: 0.35),
+          ),
+        ),
         title: const Text(
           'Add Wrapped to Profile Bio',
-          style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w900),
+          style: TextStyle(
+            fontFamily: 'Overpass',
+            fontWeight: FontWeight.w900,
+            color: YuYuYuAssets.blossomTextPrimary,
+          ),
         ),
-        content: Text(
+        content: const Text(
           'Append this Wrapped card below your current AniList bio, or replace your bio entirely?',
           style: TextStyle(
             fontFamily: 'Overpass',
             fontSize: 13,
-            color: context.appTextSecondary,
+            color: YuYuYuAssets.blossomTextSecondary,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(
+                color: YuYuYuAssets.blossomTextSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop('replace'),
@@ -199,7 +215,7 @@ class _WrappedPostToAniListSheetState
             onPressed: () => Navigator.of(dialogCtx).pop('append'),
             style: ElevatedButton.styleFrom(
               backgroundColor: widget.hero.accentColor,
-              foregroundColor: const Color(0xFF160824),
+              foregroundColor: AppColors.foregroundOn(widget.hero.accentColor),
             ),
             child: const Text(
               'Append to Bio',
@@ -375,14 +391,7 @@ class _WrappedPostToAniListSheetState
             return Column(
               children: [
                 const SizedBox(height: 10),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+                const MankaiSheetHandle(color: Colors.white24),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
                   child: Row(
@@ -669,97 +678,100 @@ class _WrappedPostToAniListSheetState
                   ),
                 ),
                 // Bottom Action Strip: Copy | Add to Bio | Post to Feed
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                SafeArea(
+                  top: false,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Tooltip(
-                        message: 'Copy Markdown',
-                        child: IconButton.outlined(
-                          onPressed: _isSubmitting ? null : _copyMarkdown,
-                          style: IconButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.25),
+                    child: Row(
+                      children: [
+                        Tooltip(
+                          message: 'Copy Markdown',
+                          child: IconButton.outlined(
+                            onPressed: _isSubmitting ? null : _copyMarkdown,
+                            style: IconButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.25),
+                              ),
+                              minimumSize: const Size(44, 44),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            minimumSize: const Size(44, 44),
-                            padding: EdgeInsets.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          icon: const Icon(Icons.copy_rounded, size: 17),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 4,
-                        child: OutlinedButton.icon(
-                          onPressed: _isSubmitting ? null : _addToBio,
-                          icon: const Icon(Icons.person_pin_rounded, size: 15),
-                          label: const Text(
-                            'Add to Bio',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: YuYuYuAssets.shinjuGold,
-                            side: BorderSide(
-                              color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 11,
-                            ),
-                            minimumSize: const Size(0, 44),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            icon: const Icon(Icons.copy_rounded, size: 17),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 5,
-                        child: ElevatedButton.icon(
-                          onPressed: _isSubmitting ? null : _postToFeed,
-                          icon: _isSubmitting
-                              ? const SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF160824),
-                                  ),
-                                )
-                              : const Icon(Icons.send_rounded, size: 15),
-                          label: Text(
-                            _isSubmitting ? 'Posting...' : 'Post to Feed',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w900,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 4,
+                          child: OutlinedButton.icon(
+                            onPressed: _isSubmitting ? null : _addToBio,
+                            icon: const Icon(Icons.person_pin_rounded, size: 15),
+                            label: const Text(
+                              'Add to Bio',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: const Color(0xFF160824),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 11,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: YuYuYuAssets.shinjuGold,
+                              side: BorderSide(
+                                color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 11,
+                              ),
+                              minimumSize: const Size(0, 44),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            minimumSize: const Size(0, 44),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 5,
+                          child: ElevatedButton.icon(
+                            onPressed: _isSubmitting ? null : _postToFeed,
+                            icon: _isSubmitting
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Color(0xFF160824),
+                                    ),
+                                  )
+                                : const Icon(Icons.send_rounded, size: 15),
+                            label: Text(
+                              _isSubmitting ? 'Posting...' : 'Post to Feed',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: const Color(0xFF160824),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 11,
+                              ),
+                              minimumSize: const Size(0, 44),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

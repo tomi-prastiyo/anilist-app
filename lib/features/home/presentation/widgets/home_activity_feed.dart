@@ -337,9 +337,9 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed> {
         ),
         const SizedBox(height: 10),
         if (_isLoading)
-          const Padding(
+          const ShimmerListCard(
+            count: 3,
             padding: EdgeInsets.symmetric(horizontal: AppSpacing.p16),
-            child: ShimmerMediaGrid(count: 3),
           )
         else if (_activities.isEmpty)
           Padding(

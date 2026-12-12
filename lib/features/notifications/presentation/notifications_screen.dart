@@ -310,7 +310,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           // Content
           Expanded(
             child: _isLoading
-                ? const ShimmerMediaGrid(count: 6)
+                ? const ShimmerListCard(count: 6)
                 : filteredList.isEmpty
                     ? EmptyView(
                         title: _selectedFilter == 'UNREAD'

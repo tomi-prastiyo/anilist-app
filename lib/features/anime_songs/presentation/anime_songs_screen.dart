@@ -11,6 +11,8 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/in_app_video_dialog.dart';
+import '../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/data/mal_api_client.dart';
 import '../../mal_addon/data/mal_models.dart';
@@ -1145,10 +1147,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.appSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
@@ -1247,17 +1246,14 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               (tempFilter.maxLengthSec ?? 300).toDouble(),
             );
 
-            return SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.86,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+            return MankaiBottomSheet(
+              maxHeightFraction: 0.86,
+              includeKeyboardInset: false,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                       Row(
                         children: [
                           Icon(Icons.tune_rounded, size: 19, color: context.appAccent),
@@ -1281,7 +1277,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                                 tempFilter = const AniSongDbFilter();
                               });
                             },
-                            child: const Text('Reset'),
+                            child: const Text(
+                              'Reset',
+                              style: TextStyle(
+                                color: AppColors.statusDropped,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1689,8 +1691,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       ),
                     ],
                   ),
-                ),
-              ),
             );
           },
         );
@@ -1874,64 +1874,34 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             child: Row(
               children: [
                 Expanded(
-                  child: Container(
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: context.appSurface,
-                      borderRadius: AppSpacing.borderRadius12,
-                      border: Border.all(color: context.appBorder),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _onSearchChanged,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (val) {
-                        _searchDebounce?.cancel();
-                        setState(() => _searchQuery = val);
-                        if (_selectedTab == 1) {
-                          _performExploreSearch(val);
-                        } else {
-                          _performMyListSearch(val);
-                        }
-                      },
-                      style: TextStyle(
-                        color: context.appTextPrimary,
-                        fontSize: 13.5,
-                        fontFamily: 'Overpass',
-                      ),
-                      decoration: InputDecoration(
-                        hintText: _selectedTab == 0
-                            ? (_isViewingOtherUser
-                                ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
-                                : 'Search anime, song, artist, or composer in My List...')
-                            : 'Search anime, song, artist, or composer globally...',
-                        hintStyle: TextStyle(
-                          color: context.appTextMuted,
-                          fontSize: 12.5,
-                          fontFamily: 'Overpass',
-                        ),
-                        prefixIcon:
-                            Icon(Icons.search_rounded, size: 18, color: activeAccent),
-                        suffixIcon: _searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(Icons.close_rounded,
-                                    size: 16, color: context.appTextSecondary),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _searchDebounce?.cancel();
-                                  setState(() => _searchQuery = '');
-                                  if (_selectedTab == 1) {
-                                    _performExploreSearch('');
-                                  } else {
-                                    _performMyListSearch('');
-                                  }
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
+                  child: MankaiSearchField(
+                    controller: _searchController,
+                    accentColor: activeAccent,
+                    hintText: _selectedTab == 0
+                        ? (_isViewingOtherUser
+                            ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
+                            : 'Search anime, song, artist, or composer in My List...')
+                        : 'Search anime, song, artist, or composer globally...',
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (val) {
+                      _searchDebounce?.cancel();
+                      setState(() => _searchQuery = val);
+                      if (_selectedTab == 1) {
+                        _performExploreSearch(val);
+                      } else {
+                        _performMyListSearch(val);
+                      }
+                    },
+                    onClear: () {
+                      _searchController.clear();
+                      _searchDebounce?.cancel();
+                      setState(() => _searchQuery = '');
+                      if (_selectedTab == 1) {
+                        _performExploreSearch('');
+                      } else {
+                        _performMyListSearch('');
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),

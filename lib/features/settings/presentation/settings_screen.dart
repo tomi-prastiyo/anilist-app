@@ -12,6 +12,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../../shared/widgets/mankai_cute_companion.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -83,44 +84,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _showLogoutDialog() {
-    showDialog(
+  Future<void> _showLogoutDialog() async {
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          backgroundColor: dialogCtx.appSurface,
-          title: const Text('Log Out', style: TextStyle(fontWeight: FontWeight.w800)),
-          content: const Text(
-            'Are you sure you want to log out of AniList? Your offline data and preferences will be preserved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: Text(
-                'Cancel',
-                style: TextStyle(
-                  color: dialogCtx.appTextSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(dialogCtx).pop();
-                Navigator.of(context).pop(); // Back to main shell
-                ref.read(authControllerProvider.notifier).logout();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.statusDropped,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: const Text('Log Out', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
-          ],
-        );
-      },
+      title: 'Log Out',
+      message:
+          'Are you sure you want to log out of AniList? Your offline data and preferences will be preserved.',
+      confirmLabel: 'Log Out',
+      isDestructive: true,
     );
+    if (!confirmed || !mounted) return;
+    Navigator.of(context).pop(); // Back to main shell
+    ref.read(authControllerProvider.notifier).logout();
   }
 
   @override
@@ -640,40 +615,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         var proceed = true;
                         if (next) {
-                          proceed = await showDialog<bool>(
-                                context: context,
-                                builder: (dialogCtx) => AlertDialog(
-                                  backgroundColor: dialogCtx.appSurface,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  title: const Text(
-                                    'Enable 18+ Content?',
-                                    style: TextStyle(fontWeight: FontWeight.w800),
-                                  ),
-                                  content: const Text(
-                                    'Adult-rated anime & manga will appear across Search, Seasonal Chart, and Airing schedules. Confirm you are 18 or older.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.of(dialogCtx).pop(false),
-                                      child: Text(
-                                        'Cancel',
-                                        style: TextStyle(color: dialogCtx.appTextSecondary),
-                                      ),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () => Navigator.of(dialogCtx).pop(true),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppColors.statusDropped,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      child: const Text('Enable'),
-                                    ),
-                                  ],
-                                ),
-                              ) ??
-                              false;
+                          proceed = await showMankaiConfirmDialog(
+                            context: context,
+                            title: 'Enable 18+ Content?',
+                            message:
+                                'Adult-rated anime & manga will appear across Search, Seasonal Chart, and Airing schedules. Confirm you are 18 or older.',
+                            confirmLabel: 'Enable',
+                            isDestructive: true,
+                          );
                         }
                         if (!proceed || !mounted) return;
                         HapticFeedback.selectionClick();

@@ -9,6 +9,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../core/utils/media_progress_util.dart';
 import '../../../core/utils/score_util.dart';
+import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../../media_list/data/media_list_repository.dart';
@@ -308,27 +309,12 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     final entryId = widget.initialEntry?['id'] as int?;
     if (entryId == null) return;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: const Text('Delete from list?'),
-        content: const Text('Are you sure you want to remove this from your list?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: TextStyle(color: context.appTextSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDropped,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete from list?',
+      message: 'Are you sure you want to remove this from your list?',
+      confirmLabel: 'Delete',
+      isDestructive: true,
     );
 
     if (confirmed == true) {
@@ -996,7 +982,6 @@ class _NumericProgressDialogState extends State<_NumericProgressDialog> {
     final applyFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
     return AlertDialog(
       backgroundColor: context.appSurface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         'Set ${widget.title}',
         style: AppTypography.style(
