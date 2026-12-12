@@ -4733,10 +4733,41 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
   }
 
   @override
+  Future<ExploreSongsPage> fetchTrendingExploreSongsPage({
+    required String titleLanguage,
+    int page = 1,
+  }) async {
+    return ExploreSongsPage(
+      items: page == 1 ? trendingSongs : const [],
+      currentPage: page,
+      hasNextPage: false,
+    );
+  }
+
+  @override
   Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
     required String titleLanguage,
   }) async {
     return trendingSongs;
+  }
+
+  @override
+  Future<ExploreSongsPage> fetchExploreSongsByFilterPage({
+    required String titleLanguage,
+    String? season,
+    int? year,
+    int page = 1,
+  }) async {
+    final items = await fetchExploreSongsByFilter(
+      titleLanguage: titleLanguage,
+      season: season,
+      year: year,
+    );
+    return ExploreSongsPage(
+      items: items,
+      currentPage: page,
+      hasNextPage: false,
+    );
   }
 
   @override

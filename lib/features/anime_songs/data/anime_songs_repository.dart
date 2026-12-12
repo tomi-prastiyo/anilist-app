@@ -351,6 +351,18 @@ class MyListSongsPage {
   });
 }
 
+class ExploreSongsPage {
+  final List<AnimeSongItem> items;
+  final int currentPage;
+  final bool hasNextPage;
+
+  const ExploreSongsPage({
+    required this.items,
+    this.currentPage = 1,
+    this.hasNextPage = false,
+  });
+}
+
 class AnimeSongsRepository {
   final ApiClient _apiClient;
   final MalApiClient? _malApiClient;
@@ -370,7 +382,8 @@ class AnimeSongsRepository {
   final Map<int, String?> _coverCache = {};
   final Map<int, String?> _malCoverCache = {};
   final Map<String, AnimeSongsSearchResult> _exploreSearchCache = {};
-  final Map<String, List<AnimeSongItem>> _exploreFilterCache = {};
+  final Map<String, ExploreSongsPage> _exploreTrendingPageCache = {};
+  final Map<String, ExploreSongsPage> _exploreFilterCache = {};
 
   AnimeSongsRepository(this._apiClient, {MalApiClient? malApiClient})
       : _malApiClient = malApiClient;
@@ -401,8 +414,12 @@ class AnimeSongsRepository {
   ''';
 
   static const String _trendingAnimeQuery = r'''
-    query TrendingAnimeForSongs {
-      Page(page: 1, perPage: 15) {
+    query TrendingAnimeForSongs($page: Int = 1) {
+      Page(page: $page, perPage: 15) {
+        pageInfo {
+          currentPage
+          hasNextPage
+        }
         media(type: ANIME, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
           id
           title {
@@ -426,8 +443,12 @@ class AnimeSongsRepository {
   ''';
 
   static const String _exploreBySeasonQuery = r'''
-    query ExploreAnimeBySeasonForSongs($season: MediaSeason, $seasonYear: Int) {
-      Page(page: 1, perPage: 20) {
+    query ExploreAnimeBySeasonForSongs($season: MediaSeason, $seasonYear: Int, $page: Int = 1) {
+      Page(page: $page, perPage: 20) {
+        pageInfo {
+          currentPage
+          hasNextPage
+        }
         media(season: $season, seasonYear: $seasonYear, type: ANIME, sort: [POPULARITY_DESC, TRENDING_DESC], isAdult: false) {
           id
           title {
@@ -1991,18 +2012,102 @@ class AnimeSongsRepository {
     return songs;
   }
 
-  Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
+  Future<ExploreSongsPage> fetchTrendingExploreSongsPage({
     required String titleLanguage,
+    int page = 1,
   }) async {
-    final res = await _apiClient.postGraphQL(query: _trendingAnimeQuery);
+    final safePage = page < 1 ? 1 : page;
+    final cacheKey = '${titleLanguage.toUpperCase()}|$safePage';
+    final cached = _exploreTrendingPageCache[cacheKey];
+    if (cached != null) return cached;
+
+    final res = await _apiClient.postGraphQL(
+      query: _trendingAnimeQuery,
+      variables: {'page': safePage},
+    );
+    final pageMap = res['Page'] as Map<String, dynamic>?;
+    final pageInfo = pageMap?['pageInfo'] as Map<String, dynamic>?;
+    final hasNextPage = pageInfo?['hasNextPage'] == true;
+    final currentPage = (pageInfo?['currentPage'] as num?)?.toInt() ?? safePage;
     final mediaList =
-        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-    return _fetchSongsFromMediaList(
+        (pageMap?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final songs = await _fetchSongsFromMediaList(
       mediaList,
       titleLanguage,
       'TRENDING',
       maxPerAnime: 4,
     );
+    final result = ExploreSongsPage(
+      items: songs,
+      currentPage: currentPage,
+      hasNextPage: hasNextPage,
+    );
+    _exploreTrendingPageCache[cacheKey] = result;
+    return result;
+  }
+
+  Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
+    required String titleLanguage,
+  }) async {
+    final page = await fetchTrendingExploreSongsPage(
+      titleLanguage: titleLanguage,
+      page: 1,
+    );
+    return page.items;
+  }
+
+  /// Fetches popular anime songs on Explore scoped by optional [season] and [year].
+  Future<ExploreSongsPage> fetchExploreSongsByFilterPage({
+    required String titleLanguage,
+    String? season,
+    int? year,
+    int page = 1,
+  }) async {
+    final safePage = page < 1 ? 1 : page;
+    final rawSeason = season?.trim().toUpperCase();
+    final normSeason = (rawSeason == null || rawSeason.isEmpty || rawSeason == 'ALL')
+        ? null
+        : (rawSeason == 'AUTUMN' ? 'FALL' : rawSeason);
+    if (normSeason == null && year == null) {
+      return fetchTrendingExploreSongsPage(
+        titleLanguage: titleLanguage,
+        page: safePage,
+      );
+    }
+
+    final cacheKey =
+        '${titleLanguage.toUpperCase()}|${normSeason ?? "ALL"}|${year ?? "ALL"}|$safePage';
+    final cached = _exploreFilterCache[cacheKey];
+    if (cached != null) return cached;
+
+    final variables = <String, dynamic>{
+      'season': ?normSeason,
+      'seasonYear': ?year,
+      'page': safePage,
+    };
+    final res = await _apiClient.postGraphQL(
+      query: _exploreBySeasonQuery,
+      variables: variables,
+    );
+    final pageMap = res['Page'] as Map<String, dynamic>?;
+    final pageInfo = pageMap?['pageInfo'] as Map<String, dynamic>?;
+    final hasNextPage = pageInfo?['hasNextPage'] == true;
+    final currentPage = (pageInfo?['currentPage'] as num?)?.toInt() ?? safePage;
+    final mediaList =
+        (pageMap?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final songs = await _fetchSongsFromMediaList(
+      mediaList,
+      titleLanguage,
+      'SEASONAL',
+      maxPerAnime: 4,
+    );
+    final result = ExploreSongsPage(
+      items: songs,
+      currentPage: currentPage,
+      hasNextPage: hasNextPage,
+    );
+    _exploreFilterCache[cacheKey] = result;
+    return result;
   }
 
   /// Fetches popular anime songs on Explore scoped by optional [season] and [year].
@@ -2011,37 +2116,13 @@ class AnimeSongsRepository {
     String? season,
     int? year,
   }) async {
-    final rawSeason = season?.trim().toUpperCase();
-    final normSeason = (rawSeason == null || rawSeason.isEmpty || rawSeason == 'ALL')
-        ? null
-        : (rawSeason == 'AUTUMN' ? 'FALL' : rawSeason);
-    if (normSeason == null && year == null) {
-      return fetchTrendingExploreSongs(titleLanguage: titleLanguage);
-    }
-
-    final cacheKey =
-        '${titleLanguage.toUpperCase()}|${normSeason ?? "ALL"}|${year ?? "ALL"}';
-    final cached = _exploreFilterCache[cacheKey];
-    if (cached != null) return cached;
-
-    final variables = <String, dynamic>{
-      'season': ?normSeason,
-      'seasonYear': ?year,
-    };
-    final res = await _apiClient.postGraphQL(
-      query: _exploreBySeasonQuery,
-      variables: variables,
+    final page = await fetchExploreSongsByFilterPage(
+      titleLanguage: titleLanguage,
+      season: season,
+      year: year,
+      page: 1,
     );
-    final mediaList =
-        (res['Page']?['media'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-    final songs = await _fetchSongsFromMediaList(
-      mediaList,
-      titleLanguage,
-      'SEASONAL',
-      maxPerAnime: 4,
-    );
-    _exploreFilterCache[cacheKey] = songs;
-    return songs;
+    return page.items;
   }
 
   Future<List<AnimeSongItem>> _fallbackSearchViaAniList(

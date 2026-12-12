@@ -6,6 +6,7 @@ import '../../../core/settings/content_settings_provider.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
+import '../../../shared/widgets/mankai_load_more_button.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../data/activity_repository.dart';
@@ -329,71 +330,15 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                           separatorBuilder: (context, index) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             if (index == _activities.length) {
-                              if (_hasNextPage) {
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  child: SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton(
-                                      onPressed: _isLoadingMore
-                                          ? null
-                                          : () => _load(page: _currentPage + 1, reset: false),
-                                      style: OutlinedButton.styleFrom(
-                                        backgroundColor: context.appSurface,
-                                        side: BorderSide(
-                                          color: accentColor.withValues(alpha: 0.3),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                      ),
-                                      child: _isLoadingMore
-                                          ? SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: accentColor,
-                                              ),
-                                            )
-                                          : Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.expand_more_rounded,
-                                                  size: 18,
-                                                  color: accentColor,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  'Load More Activities',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Overpass',
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: accentColor,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                );
-                              }
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                  child: Text(
-                                    'No more activities ✨',
-                                    style: TextStyle(
-                                      fontFamily: 'Overpass',
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: context.appTextSecondary.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                ),
+                              return MankaiLoadMoreButton(
+                                label: 'Load More Activities',
+                                hasMore: _hasNextPage,
+                                isLoading: _isLoadingMore,
+                                endLabel: 'No more activities ✨',
+                                accentColor: accentColor,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                onPressed: () =>
+                                    _load(page: _currentPage + 1, reset: false),
                               );
                             }
 

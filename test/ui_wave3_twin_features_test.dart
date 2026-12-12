@@ -3,16 +3,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anilist_app/core/constants/app_colors.dart';
+import 'package:anilist_app/core/network/api_client.dart';
 import 'package:anilist_app/core/storage/local_storage_service.dart';
 import 'package:anilist_app/core/storage/secure_storage_service.dart';
 import 'package:anilist_app/core/theme/app_theme.dart';
 import 'package:anilist_app/features/activity/presentation/activity_screen.dart';
+import 'package:anilist_app/features/anime_songs/data/anime_songs_repository.dart';
+import 'package:anilist_app/features/anime_songs/presentation/anime_songs_screen.dart';
 import 'package:anilist_app/features/mal_addon/data/mal_api_client.dart';
 import 'package:anilist_app/features/mal_addon/data/mal_models.dart';
 import 'package:anilist_app/features/mal_addon/presentation/mal_media_detail_screen.dart';
 import 'package:anilist_app/features/mal_addon/presentation/widgets/mal_entry_editor_sheet.dart';
 import 'package:anilist_app/shared/feedback/error_view.dart';
+import 'package:anilist_app/shared/widgets/mankai_load_more_button.dart';
 import 'package:anilist_app/shared/widgets/progress_shelf_card.dart';
+
+class _PaginatedFakeAnimeSongsRepository extends AnimeSongsRepository {
+  final Map<int, ExploreSongsPage> trendingPages;
+  final List<int> trendingPagesRequested = [];
+
+  _PaginatedFakeAnimeSongsRepository({
+    required this.trendingPages,
+  }) : super(ApiClient(SecureStorageService()));
+
+  @override
+  Future<ExploreSongsPage> fetchTrendingExploreSongsPage({
+    required String titleLanguage,
+    int page = 1,
+  }) async {
+    trendingPagesRequested.add(page);
+    return trendingPages[page] ??
+        ExploreSongsPage(items: const [], currentPage: page, hasNextPage: false);
+  }
+}
 
 class _FailingMalApiClient extends MalApiClient {
   _FailingMalApiClient() : super(SecureStorageService());
@@ -181,6 +204,144 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Friends Only'), findsNothing);
+    });
+
+    testWidgets('MankaiLoadMoreButton renders full-width button, loading state, and end label consistently', (tester) async {
+      int taps = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                MankaiLoadMoreButton(
+                  label: 'Load More Songs',
+                  hasMore: true,
+                  isLoading: false,
+                  onPressed: () => taps++,
+                ),
+                const MankaiLoadMoreButton(
+                  label: 'Load More Songs',
+                  hasMore: true,
+                  isLoading: true,
+                ),
+                const MankaiLoadMoreButton(
+                  label: 'Load More Songs',
+                  hasMore: false,
+                  endLabel: 'No more trending songs ✨',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Load More Songs'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('No more trending songs ✨'), findsOneWidget);
+
+      await tester.tap(find.text('Load More Songs'));
+      expect(taps, 1);
+    });
+
+    testWidgets('AnimeSongsScreen Explore tab supports pagination Load More and Filter Year down to 1940', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      const songPage1 = AnimeSongItem(
+        trackId: 'songs:20517:OP 1:Hoshi to Hana:Sanshuu Chuugaku Yuusha-bu',
+        anilistId: 20517,
+        animeTitle: 'Yuuki Yuuna wa Yuusha de Aru',
+        animeJpName: 'Yuuki Yuuna wa Yuusha de Aru',
+        animeEnName: 'Yuki Yuna is a Hero',
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Hoshi to Hana',
+        artist: 'Sanshuu Chuugaku Yuusha-bu',
+        audioUrls: [],
+        videoUrls: [],
+      );
+      const songPage2 = AnimeSongItem(
+        trackId: 'songs:1:OP 1:Tank!:Seatbelts',
+        anilistId: 1,
+        animeTitle: 'Cowboy Bebop',
+        animeJpName: 'Cowboy Bebop',
+        animeEnName: 'Cowboy Bebop',
+        songType: 'Opening 1',
+        shortBadge: 'OP 1',
+        category: AnimeSongCategory.opening,
+        songName: 'Tank!',
+        artist: 'Seatbelts',
+        audioUrls: [],
+        videoUrls: [],
+      );
+
+      final fakeRepo = _PaginatedFakeAnimeSongsRepository(
+        trendingPages: {
+          1: const ExploreSongsPage(
+            items: [songPage1],
+            currentPage: 1,
+            hasNextPage: true,
+          ),
+          // Intentionally includes duplicate songPage1 to verify trackId deduplication.
+          2: const ExploreSongsPage(
+            items: [songPage1, songPage2],
+            currentPage: 2,
+            hasNextPage: false,
+          ),
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            animeSongsRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: const AnimeSongsScreen(initialTab: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(fakeRepo.trendingPagesRequested, [1]);
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+      expect(find.text('Load More Songs'), findsOneWidget);
+
+      await tester.tap(find.text('Load More Songs'));
+      await tester.pumpAndSettle();
+
+      expect(fakeRepo.trendingPagesRequested, [1, 2]);
+      expect(find.text('Hoshi to Hana'), findsOneWidget);
+      expect(find.text('Tank!'), findsOneWidget);
+      expect(find.text('No more trending songs ✨'), findsOneWidget);
+
+      // Verify Year dropdown in Filter & Sort sheet reaches 1940 (aligned with Search Filter).
+      await tester.tap(find.byTooltip('Filter & Sort'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('All Years'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('All Years'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('1940'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('1940'), findsOneWidget);
     });
   });
 }
