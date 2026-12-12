@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -413,48 +416,22 @@ class _MalCatalogScreenState extends ConsumerState<MalCatalogScreen>
 
   Widget _buildMyListTab(MalAddonState malState, Set<int> aniMalIds) {
     if (!malState.isConnected) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
+      return const EmptyView(
+        title: 'MyAnimeList Not Connected',
+        subtitle:
             'Connect your MyAnimeList account in Add-on Settings to browse and track your MAL library.',
-            textAlign: TextAlign.center,
-            style: AppTypography.style(
-              fontSize: 13.5,
-              color: context.appTextSecondary,
-            ),
-          ),
-        ),
+        icon: Icons.link_off_rounded,
       );
     }
 
     if (_isLoadingList) {
-      return const Center(child: CircularProgressIndicator(color: _malBlue));
+      return Center(child: CircularProgressIndicator(color: context.appAccent));
     }
 
     if (_listError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Failed to load MAL list: $_listError',
-                textAlign: TextAlign.center,
-                style: AppTypography.style(
-                  fontSize: 13,
-                  color: context.appTextSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _loadMyMalList,
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorView(
+        message: 'Failed to load MAL list: $_listError',
+        onRetry: _loadMyMalList,
       );
     }
 
@@ -518,16 +495,12 @@ class _MalCatalogScreenState extends ConsumerState<MalCatalogScreen>
         ),
         Expanded(
           child: filtered.isEmpty
-              ? Center(
-                  child: Text(
-                    _malOnlyFilter
-                        ? 'No MAL-only entries found in this filter.'
-                        : 'No entries in this MAL filter.',
-                    style: AppTypography.style(
-                      fontSize: 13,
-                      color: context.appTextMuted,
-                    ),
-                  ),
+              ? EmptyView(
+                  title: 'No Entries Found',
+                  subtitle: _malOnlyFilter
+                      ? 'No MAL-only entries found in this filter.'
+                      : 'No entries in this MAL filter.',
+                  icon: Icons.collections_bookmark_outlined,
                 )
               : RefreshIndicator(
                   onRefresh: _loadMyMalList,
@@ -564,79 +537,38 @@ class _MalCatalogScreenState extends ConsumerState<MalCatalogScreen>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Container(
-            height: 42,
-            decoration: BoxDecoration(
-              color: context.appInputSurface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: context.appBorder),
-            ),
-            child: TextField(
-              key: const ValueKey('mal_catalog_search_input'),
-              controller: _searchCtrl,
-              onChanged: _onSearchChanged,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (q) => _performSearch(q.trim()),
-              style: TextStyle(fontSize: 13, color: context.appTextPrimary),
-              decoration: InputDecoration(
-                hintText: 'Search MAL (min 3 chars, e.g. Gensou Mangekyou)...',
-                hintStyle: TextStyle(fontSize: 12.5, color: context.appTextMuted),
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                suffixIcon: _searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          _onSearchChanged('');
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-            ),
+          child: MankaiSearchField(
+            fieldKey: const ValueKey('mal_catalog_search_input'),
+            controller: _searchCtrl,
+            hintText: 'Search MAL (min 3 chars, e.g. Gensou Mangekyou)...',
+            onChanged: _onSearchChanged,
+            onSubmitted: (q) => _performSearch(q.trim()),
+            onClear: () {
+              _searchCtrl.clear();
+              _onSearchChanged('');
+            },
           ),
         ),
         Expanded(
           child: _isSearching
-              ? const Center(child: CircularProgressIndicator(color: _malBlue))
+              ? Center(child: CircularProgressIndicator(color: context.appAccent))
               : _searchError != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'MAL search failed: $_searchError',
-                          textAlign: TextAlign.center,
-                          style: AppTypography.style(
-                            fontSize: 13,
-                            color: context.appTextSecondary,
-                          ),
-                        ),
-                      ),
+                  ? ErrorView(
+                      message: 'MAL search failed: $_searchError',
+                      onRetry: () => _performSearch(trimmed),
                     )
                   : trimmed.length < 3
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
+                      ? const EmptyView(
+                          title: 'Search MyAnimeList',
+                          subtitle:
                               'Type at least 3 characters to search MyAnimeList directly — ideal for titles missing from AniList.',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.style(
-                                fontSize: 13,
-                                color: context.appTextMuted,
-                              ),
-                            ),
-                          ),
+                          icon: Icons.manage_search_rounded,
                         )
                       : _searchResults.isEmpty
-                          ? Center(
-                              child: Text(
-                                'No MyAnimeList results for "$trimmed".',
-                                style: AppTypography.style(
-                                  fontSize: 13,
-                                  color: context.appTextMuted,
-                                ),
-                              ),
+                          ? EmptyView(
+                              title: 'No Results Found',
+                              subtitle: 'No MyAnimeList results for "$trimmed".',
+                              icon: Icons.search_off_rounded,
                             )
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -784,10 +716,12 @@ class _MalMediaTile extends StatelessWidget {
                           ),
                           child: Text(
                             entry.isInList ? 'Edit MAL' : 'Add to MAL',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF7CA4FF),
+                              color: context.isDark
+                                  ? const Color(0xFF8DB2FF)
+                                  : _malBlue,
                             ),
                           ),
                         ),

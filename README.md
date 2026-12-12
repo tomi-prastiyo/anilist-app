@@ -123,9 +123,10 @@ Download the latest signed Android APK directly from [**GitHub Releases**](https
 - **Framework**: Flutter &amp; Dart (`sdk: ^3.11.5`)
 - **State Management**: Riverpod (`flutter_riverpod`)
 - **Networking &amp; APIs**: Dio with rate-limit handling across **AniList GraphQL API v2** (`graphql.anilist.co`), **AniSongDB** (`anisongdb.com`), and optional **MyAnimeList API v2** (`api.myanimelist.net`)
-- **Auth &amp; Storage**: AniList OAuth WebView, MAL OAuth2 PKCE WebView, &amp; Guest Mode via `flutter_secure_storage` and `shared_preferences`
+- **Auth &amp; Storage**: AniList OAuth 2.0 via External Browser (`mankai://auth` deep link with In-App WebView fallback), MAL OAuth2 PKCE WebView, &amp; Guest Mode via `flutter_secure_storage` and `shared_preferences`
 - **UI, Charts &amp; Media**: `fl_chart`, `cached_network_image`, `shimmer`, `flutter_animate`, `flutter_markdown`, `google_fonts`, `webview_flutter`, `url_launcher`, `intl`, `equatable`
 - **Native Android Channels (`MainActivity.kt`)**:
+  - `com.tomiprastiyo.mankai/auth_callback` — External-browser OAuth deep-link callback bridge (`mankai://auth`) supporting cold start &amp; warm resume
   - `com.tomiprastiyo.mankai/theme_audio` — In-app MP3/OGG streaming with fade-in audio &amp; queue auto-advance
   - `com.tomiprastiyo.mankai/wrapped_export` — HD PNG saving (`Pictures/Mankai`) &amp; system sharing for Wrapped &amp; Oath Certificates
   - `com.tomiprastiyo.mankai/notifications` — `AlarmManager` episode reminders, boot rescheduler, &amp; `WorkManager` inbox alerts
@@ -169,9 +170,9 @@ flutter build apk --release --split-per-abi
 
 ### 🔐 OAuth Configuration for Public / Fork Builds
 
-1. Register an AniList application at [AniList Developer Settings](https://anilist.co/settings/developer) and update `ApiConstants.anilistClientId` in `lib/core/constants/api_constants.dart`.
+1. Register an AniList application at [AniList Developer Settings](https://anilist.co/settings/developer) with Redirect URL `mankai://auth` and update `ApiConstants.anilistClientId` in `lib/core/constants/api_constants.dart`.
 2. *(Optional for MAL Add-on)* Register a MyAnimeList API v2 application and pass `--dart-define=MAL_CLIENT_ID=<your_id>` at build time or update `ApiConstants.malClientId` in `lib/core/constants/api_constants.dart`.
-3. Android package / application ID is `com.tomiprastiyo.mankai` with custom OAuth callback schemes `mankai://` (`mankai://mal-callback` for MAL) and `anilistapp://`.
+3. Android package / application ID is `com.tomiprastiyo.mankai` with custom OAuth callback schemes `mankai://` (`mankai://auth` for AniList, `mankai://mal-callback` for MAL) and `anilistapp://`.
 
 ---
 

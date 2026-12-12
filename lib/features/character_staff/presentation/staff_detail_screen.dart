@@ -42,7 +42,10 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final repo = ref.read(characterStaffRepositoryProvider);
       final staff = await repo.fetchStaff(widget.staffId);
@@ -106,10 +109,18 @@ class _StaffDetailScreenState extends ConsumerState<StaffDetailScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(body: Center(child: CircularProgressIndicator(color: context.appAccent)));
+      return Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(),
+        body: Center(child: CircularProgressIndicator(color: context.appAccent)),
+      );
     }
     if (_error != null) {
-      return Scaffold(appBar: AppBar(), body: ErrorView(message: _error!, onRetry: _load));
+      return Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(),
+        body: ErrorView(message: _error!, onRetry: _load),
+      );
     }
 
     final name = _data!['name']?['userPreferred'] ?? _data!['name']?['full'] ?? 'Staff';

@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../shared/widgets/in_app_video_dialog.dart';
+import '../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../shared/widgets/mankai_motifs.dart';
 import '../constants/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -87,25 +88,13 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
         minChildSize: 0.5,
         maxChildSize: 0.94,
         expand: false,
-        builder: (_, scrollCtrl) => Container(
-          decoration: BoxDecoration(
-            color: context.appSurface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: widget.accentColor.withValues(alpha: 0.4)),
-            ),
-          ),
+        builder: (_, scrollCtrl) => MankaiBottomSheet(
+          topBorderColor: widget.accentColor.withValues(alpha: 0.4),
+          includeKeyboardInset: false,
+          handleTopSpacing: 10,
+          handleBottomSpacing: 0,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 14, 10),
                 child: Row(
@@ -1442,34 +1431,16 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.sizeOf(context).height;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-        constraints: BoxConstraints(maxHeight: (screenH - bottomInset) * 0.88),
-        decoration: BoxDecoration(
-          color: context.appSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.88,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+      handleTopSpacing: 14,
+      handleBottomSpacing: 12,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
               children: [
                 Expanded(
                   child: Text(
@@ -1753,7 +1724,6 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
             ),
           ],
         ),
-      ),
     );
   }
 }

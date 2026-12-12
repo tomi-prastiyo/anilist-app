@@ -8,6 +8,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../auth/presentation/auth_controller.dart';
 import '../../domain/oath_model.dart';
 import '../oath_provider.dart';
@@ -194,15 +195,12 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
     final needsSlotUnlock = !isEditing && usedSlots >= unlockedSlots;
 
     final ringColor = _selectedRing.primaryColor;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: ringColor.withValues(alpha: 0.35)),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.90,
+      topBorderColor: ringColor.withValues(alpha: 0.35),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      handleBottomSpacing: 14,
       child: _sealedDone
           ? _buildCeremonySuccessView(context, ringColor)
           : SingleChildScrollView(
@@ -210,18 +208,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: context.appTextMuted.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
                   // Character header with glowing ring emblem
                   Row(
                     children: [

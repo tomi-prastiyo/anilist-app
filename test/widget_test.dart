@@ -406,6 +406,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Global Activity'), findsOneWidget);
+      expect(find.text('Following'), findsNothing);
       expect(find.text('Friends Only'), findsNothing);
     });
   });
@@ -4732,10 +4733,41 @@ class _FakeAnimeSongsRepository extends AnimeSongsRepository {
   }
 
   @override
+  Future<ExploreSongsPage> fetchTrendingExploreSongsPage({
+    required String titleLanguage,
+    int page = 1,
+  }) async {
+    return ExploreSongsPage(
+      items: page == 1 ? trendingSongs : const [],
+      currentPage: page,
+      hasNextPage: false,
+    );
+  }
+
+  @override
   Future<List<AnimeSongItem>> fetchTrendingExploreSongs({
     required String titleLanguage,
   }) async {
     return trendingSongs;
+  }
+
+  @override
+  Future<ExploreSongsPage> fetchExploreSongsByFilterPage({
+    required String titleLanguage,
+    String? season,
+    int? year,
+    int page = 1,
+  }) async {
+    final items = await fetchExploreSongsByFilter(
+      titleLanguage: titleLanguage,
+      season: season,
+      year: year,
+    );
+    return ExploreSongsPage(
+      items: items,
+      currentPage: page,
+      hasNextPage: false,
+    );
   }
 
   @override
@@ -7429,7 +7461,7 @@ void _registerNotificationSettingsTests() {
 
       expect(
         find.text('Gensou Mangekyou: The Memories of Phantasm'),
-        findsOneWidget,
+        findsWidgets,
       );
       expect(find.text('Add to MAL'), findsOneWidget);
 
@@ -7438,7 +7470,8 @@ void _registerNotificationSettingsTests() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(MalEntryEditorBottomSheet), findsOneWidget);
-      expect(find.text('Save to MyAnimeList (Watching)'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Watching'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -7658,7 +7691,7 @@ void _registerNotificationSettingsTests() {
 
       expect(
         find.text('Gensou Mangekyou: The Memories of Phantasm'),
-        findsOneWidget,
+        findsWidgets,
       );
       expect(find.text('Watching • Ep 18 / 20'), findsOneWidget);
 

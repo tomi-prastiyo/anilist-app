@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/utils/text_util.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../data/profile_repository.dart';
 
 class ReorderFavoritesSheet extends StatefulWidget {
@@ -165,23 +166,13 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
     final items = _currentItems;
     final availableKeys = _lists.keys.toList();
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.85,
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    return MankaiBottomSheet(
+      heightFraction: 0.85,
+      includeKeyboardInset: false,
+      handleTopSpacing: 10,
+      handleBottomSpacing: 0,
       child: Column(
         children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 38,
-            height: 4,
-            decoration: BoxDecoration(
-              color: context.appTextMuted.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
             child: Row(
@@ -224,16 +215,19 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                   onPressed: (_isSaving || !_hasChanges) ? null : _saveCurrent,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.accentColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.foregroundOn(widget.accentColor),
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   child: _isSaving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.foregroundOn(widget.accentColor),
+                          ),
                         )
                       : const Text(
                           'Save',
@@ -270,7 +264,9 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                       fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: selected ? Colors.white : context.appTextSecondary,
+                      color: selected
+                          ? AppColors.foregroundOn(widget.accentColor)
+                          : context.appTextSecondary,
                     ),
                     side: BorderSide(color: selected ? widget.accentColor : context.appBorder),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

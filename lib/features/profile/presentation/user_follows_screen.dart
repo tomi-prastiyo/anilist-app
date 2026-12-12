@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -34,6 +35,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
   late int _selectedTab; // 0: Following, 1: Followers
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   List<Map<String, dynamic>> _users = [];
@@ -64,6 +66,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
     if (reset) {
       setState(() {
         _isLoading = true;
+        _error = null;
         _currentPage = 1;
       });
     } else {
@@ -92,13 +95,15 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
           }
           _currentPage = page;
           _hasNextPage = pageInfo?['hasNextPage'] as bool? ?? false;
+          _error = null;
           _isLoading = false;
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
+          if (reset) _error = e.toString();
           _isLoading = false;
           _isLoadingMore = false;
         });
@@ -149,9 +154,12 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
-    final accentColor = auth is Authenticated
-        ? AppColors.getProfileAccentColor(auth.user.profileColor)
-        : AppColors.brandBlue;
+    final accentColor = context.isYuYuYu
+        ? context.appAccent
+        : (auth is Authenticated
+            ? AppColors.getProfileAccentColor(auth.user.profileColor)
+            : AppColors.brandBlue);
+    final onAccent = AppColors.foregroundOn(accentColor);
     final loggedInUserId = auth is Authenticated ? auth.user.id : null;
 
     return Scaffold(
@@ -206,7 +214,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                             fontFamily: 'Overpass',
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
-                            color: _selectedTab == 0 ? Colors.white : context.appTextSecondary,
+                            color: _selectedTab == 0 ? onAccent : context.appTextSecondary,
                           ),
                         ),
                       ),
@@ -236,7 +244,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                             fontFamily: 'Overpass',
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
-                            color: _selectedTab == 1 ? Colors.white : context.appTextSecondary,
+                            color: _selectedTab == 1 ? onAccent : context.appTextSecondary,
                           ),
                         ),
                       ),
@@ -250,8 +258,13 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
           // User List
           Expanded(
             child: _isLoading
-                ? const ShimmerMediaGrid(count: 8)
-                : RefreshIndicator(
+                ? const ShimmerListCard(count: 6, cardHeight: 112)
+                : (_error != null && _users.isEmpty)
+                    ? ErrorView(
+                        message: _error!,
+                        onRetry: () => _loadList(page: 1, reset: true),
+                      )
+                    : RefreshIndicator(
                     onRefresh: () => _loadList(page: 1, reset: true),
                     color: accentColor,
                     backgroundColor: context.appSurface,
@@ -395,9 +408,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                                                     decoration: BoxDecoration(
                                                       color: isFollowing
-                                                          ? (context.isDark
-                                                              ? const Color(0xE60D1724)
-                                                              : Colors.white.withValues(alpha: 0.96))
+                                                          ? context.appSurface.withValues(alpha: 0.94)
                                                           : accentColor,
                                                       borderRadius: BorderRadius.circular(16),
                                                       border: Border.all(
@@ -422,7 +433,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                               ? Icons.check_rounded
                                                               : (isFollower ? Icons.sync_alt_rounded : Icons.add_rounded),
                                                           size: 12,
-                                                          color: isFollowing ? accentColor : Colors.white,
+                                                          color: isFollowing ? accentColor : onAccent,
                                                         ),
                                                         const SizedBox(width: 4),
                                                         Text(
@@ -433,7 +444,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                             fontFamily: 'Overpass',
                                                             fontWeight: FontWeight.w800,
                                                             fontSize: 11,
-                                                            color: isFollowing ? accentColor : Colors.white,
+                                                            color: isFollowing ? accentColor : onAccent,
                                                           ),
                                                         ),
                                                       ],
@@ -496,22 +507,22 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                     Container(
                                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                                       decoration: BoxDecoration(
-                                                        color: AppColors.brandBlue.withValues(alpha: 0.18),
+                                                        color: accentColor.withValues(alpha: 0.18),
                                                         borderRadius: BorderRadius.circular(10),
-                                                        border: Border.all(color: AppColors.brandBlue.withValues(alpha: 0.5)),
+                                                        border: Border.all(color: accentColor.withValues(alpha: 0.5)),
                                                       ),
-                                                      child: const Row(
+                                                      child: Row(
                                                         mainAxisSize: MainAxisSize.min,
                                                         children: [
-                                                          Icon(Icons.south_west_rounded, size: 10, color: AppColors.brandBlue),
-                                                          SizedBox(width: 3),
+                                                          Icon(Icons.south_west_rounded, size: 10, color: accentColor),
+                                                          const SizedBox(width: 3),
                                                           Text(
                                                             'Follows you',
                                                             style: TextStyle(
                                                               fontFamily: 'Overpass',
                                                               fontSize: 10,
                                                               fontWeight: FontWeight.w800,
-                                                              color: AppColors.brandBlue,
+                                                              color: accentColor,
                                                             ),
                                                           ),
                                                         ],

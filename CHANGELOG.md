@@ -4,6 +4,24 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-12
+
+### Added
+- **External Browser AniList OAuth Login**: Added external default-browser login via `mankai://auth` deep link (`AuthCallbackParser`, PKCE/implicit token callback handling, and `LaunchMode.externalApplication`) alongside an optional In-App WebView fallback.
+- **Shared Mankai UI Primitives**: Unified sheets, dialogs, search bars, skeleton loaders, and pagination buttons across the app via `MankaiBottomSheet`, `showMankaiConfirmDialog`, `MankaiSearchField`, `ShimmerListCard`, and `MankaiLoadMoreButton`.
+- **Anime Songs Explore Pagination**: Added page-by-page `Load More Songs` (`$page` + `pageInfo.hasNextPage`), pull-to-refresh (`RefreshIndicator`), `trackId` deduplication, and 40-track client slicing for long search results on **Explore**.
+- **Community & CI Documentation**: Added pinned Flutter CI workflow versioning, expanded `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, bug report/PR templates, and `CHANGELOG.md`.
+
+### Changed
+- **Wave 1–3 UI/UX Consistency Overhaul**:
+  - Standardized luminance-aware foreground contrast (`AppColors.foregroundOn`, `context.appOnAccent`), corner radii (`cardTheme` `10`, `bottomSheetTheme` `24`), floating `SnackBar`s (`r: 12`), and image-overlay readability (`FormatChip(overImage: true)`).
+  - Aligned MyAnimeList add-on screens (`MalEntryEditorBottomSheet`, `MalMediaDetailScreen`, `MalAddonSettingsScreen`, `MalSyncCenterScreen`, `MalCatalogScreen`) with AniList twin screens.
+  - Standardized `Activity` & Home Feed `'Following'` tab naming, Title Case season dropdowns and responsive `3/2` grid layout on `SeasonalScreen`, uniform `300px` `ProgressShelfCard` sizing, `AppPageRoute` page transitions, and shared `PopScope`/progress/error handling across all 3 WebViews.
+- **Anime Songs Year Filter**: Extended the year dropdown minimum from `1965` down to `1940` to match Search Filters.
+
+### Fixed
+- **Theme Leakage & Empty/Error States**: Fixed Light/Dark/YuYuYu theme leakage in Settings dropdowns/dialogs/cache controls, Activity Light Mode segment contrast, Character/Staff loading/empty states, and unified error/empty views across MAL & AniList flows.
+
 ## [1.9.0] - 2026-12-09
 
 ### Added

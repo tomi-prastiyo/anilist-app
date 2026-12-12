@@ -412,6 +412,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     if (_isLoading) {
       return Scaffold(
         backgroundColor: context.appBackground,
+        appBar: AppBar(backgroundColor: context.appBackground),
         body: Center(
           child: CircularProgressIndicator(color: context.appAccent),
         ),

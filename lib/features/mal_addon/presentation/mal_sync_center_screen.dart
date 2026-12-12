@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
@@ -573,37 +577,17 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: context.appInputSurface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: context.appBorder),
-                  ),
-                  child: TextField(
-                    key: const ValueKey('mal_sync_search_input'),
-                    controller: _filterCtrl,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style:
-                        TextStyle(fontSize: 12.5, color: context.appTextPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Filter titles in diff...',
-                      hintStyle:
-                          TextStyle(fontSize: 12, color: context.appTextMuted),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 17),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 15),
-                              onPressed: () {
-                                _filterCtrl.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                    ),
-                  ),
+                MankaiSearchField(
+                  fieldKey: const ValueKey('mal_sync_search_input'),
+                  controller: _filterCtrl,
+                  hintText: 'Filter titles in diff...',
+                  compact: true,
+                  hasText: _searchQuery.isNotEmpty,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  onClear: () {
+                    _filterCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -620,7 +604,9 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
                     ),
                     _SummaryChip(
                       label: 'Export: ${_report.anilistOnly.length}',
-                      color: _malBlue,
+                      color: context.isDark
+                          ? const Color(0xFF93B4FF)
+                          : _malBlue,
                     ),
                     _SummaryChip(
                       label: 'Import: ${_report.malOnlyImportable.length}',
@@ -697,30 +683,13 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
             ),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: _malBlue))
+                ? Center(
+                    child: CircularProgressIndicator(color: context.appAccent),
+                  )
                 : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Failed to build sync diff:\n$_errorMessage',
-                                textAlign: TextAlign.center,
-                                style: AppTypography.style(
-                                  fontSize: 13,
-                                  color: context.appTextSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              ElevatedButton(
-                                onPressed: () => _loadDiff(forceRefresh: true),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
+                    ? ErrorView(
+                        message: 'Failed to build sync diff:\n$_errorMessage',
+                        onRetry: () => _loadDiff(forceRefresh: true),
                       )
                     : TabBarView(
                         controller: _tabController,
@@ -777,11 +746,10 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
         ),
         const SizedBox(height: 8),
         if (items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: _EmptyTabMessage(
-              text: 'All matched titles in this filter are in sync!',
-            ),
+          const EmptyView(
+            title: 'Everything In Sync',
+            subtitle: 'All matched titles in this filter are in sync!',
+            icon: Icons.check_circle_outline_rounded,
           )
         else ...[
           Wrap(
@@ -860,8 +828,10 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
   Widget _buildExportTab() {
     final items = _applyTitleFilter(_report.anilistOnly);
     if (items.isEmpty) {
-      return const _EmptyTabMessage(
-        text: 'No AniList-only titles waiting to be exported to MAL.',
+      return const EmptyView(
+        title: 'Nothing to Export',
+        subtitle: 'No AniList-only titles waiting to be exported to MAL.',
+        icon: Icons.upload_rounded,
       );
     }
     final batch = items.take(_batchSize).toList();
@@ -940,8 +910,10 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
   Widget _buildImportTab() {
     final items = _applyTitleFilter(_report.malOnlyImportable);
     if (items.isEmpty) {
-      return const _EmptyTabMessage(
-        text: 'No MAL entries ready to import into AniList.',
+      return const EmptyView(
+        title: 'Nothing to Import',
+        subtitle: 'No MAL entries ready to import into AniList.',
+        icon: Icons.download_rounded,
       );
     }
     final batch = items.take(_batchSize).toList();
@@ -977,6 +949,10 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
                         throttle: const Duration(milliseconds: 800),
                         refreshAniList: true,
                       ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.appAccent,
+                foregroundColor: context.appOnAccent,
+              ),
               icon: const Icon(Icons.download_rounded, size: 16),
               label: Text('Import All (${items.length}) ← MAL'),
             ),
@@ -998,6 +974,10 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
                   onPressed: busy || _isBulkRunning
                       ? null
                       : () => _pullMalToAniList(item),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.appAccent,
+                    foregroundColor: context.appOnAccent,
+                  ),
                   child: const Text('Import ← MAL'),
                 ),
               ],
@@ -1011,9 +991,11 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
   Widget _buildMalOnlyTab() {
     final items = _applyTitleFilter(_report.malOnlyExclusive);
     if (items.isEmpty) {
-      return const _EmptyTabMessage(
-        text:
+      return const EmptyView(
+        title: 'No MAL-Only Titles',
+        subtitle:
             'No MAL-exclusive titles found (titles absent from AniList like Gensou Mangekyou appear here).',
+        icon: Icons.collections_bookmark_outlined,
       );
     }
     return ListView.separated(
@@ -1027,8 +1009,8 @@ class _MalSyncCenterScreenState extends ConsumerState<MalSyncCenterScreen>
         return InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => MalMediaDetailScreen(
+            AppPageRoute(
+              page: MalMediaDetailScreen(
                 malId: item.malId,
                 isManga: item.isManga,
                 previewEntry: mal,
@@ -1182,29 +1164,6 @@ class _DiffCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyTabMessage extends StatelessWidget {
-  final String text;
-
-  const _EmptyTabMessage({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: AppTypography.style(
-            fontSize: 13,
-            color: context.appTextMuted,
-          ),
-        ),
       ),
     );
   }

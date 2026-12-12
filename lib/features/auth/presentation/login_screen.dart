@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,8 +23,68 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen>
+    with WidgetsBindingObserver {
+  bool _waitingForBrowserAuth = false;
+  Timer? _resumeResetTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    _resumeResetTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _waitingForBrowserAuth) {
+      _resumeResetTimer?.cancel();
+      _resumeResetTimer = Timer(const Duration(milliseconds: 1800), () {
+        if (!mounted || !_waitingForBrowserAuth) return;
+        final authState = ref.read(authControllerProvider);
+        if (authState is! AuthLoading && authState is! Authenticated) {
+          setState(() => _waitingForBrowserAuth = false);
+        }
+      });
+    }
+  }
+
+  Future<void> _openExternalBrowserAuth() async {
+    _resumeResetTimer?.cancel();
+    setState(() => _waitingForBrowserAuth = true);
+    bool launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse(ApiConstants.anilistAuthUrl),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && mounted) {
+      setState(() => _waitingForBrowserAuth = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open external browser. Opening In-App Browser instead.',
+          ),
+        ),
+      );
+      _openOAuthWebView();
+    }
+  }
+
   void _openOAuthWebView() {
+    _resumeResetTimer?.cancel();
+    if (_waitingForBrowserAuth) {
+      setState(() => _waitingForBrowserAuth = false);
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => OAuthWebViewScreen(
@@ -232,9 +294,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ],
                               ),
                             )
-                          : Column(
+                          : _waitingForBrowserAuth
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  child: Column(
+                                    children: [
+                                      CircularProgressIndicator(color: accent),
+                                      const SizedBox(height: 16),
+                                      const Text(
+                                        'Waiting for browser login...',
+                                        style: TextStyle(
+                                          fontFamily: 'Overpass',
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: YuYuYuAssets.blossomTextPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                        'Complete sign-in in your browser to return to Mankai automatically.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Overpass',
+                                          fontSize: 12.5,
+                                          height: 1.4,
+                                          color: YuYuYuAssets.blossomTextSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              onPressed: () {
+                                                _resumeResetTimer?.cancel();
+                                                setState(
+                                                  () => _waitingForBrowserAuth = false,
+                                                );
+                                              },
+                                              style: OutlinedButton.styleFrom(
+                                                side: const BorderSide(
+                                                  color: YuYuYuAssets.twilightBorder,
+                                                ),
+                                                foregroundColor:
+                                                    YuYuYuAssets.blossomTextPrimary,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              child: const Text('Cancel'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: ElevatedButton(
+                                              onPressed: _openOAuthWebView,
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: accent,
+                                                foregroundColor:
+                                                    accent.computeLuminance() > 0.62
+                                                        ? Colors.black
+                                                        : Colors.white,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              child: const Text('In-App Browser'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Column(
                               children: [
-                                // Primary Sign In CTA
+                                // Primary Sign In CTA (External Browser default)
                                 SizedBox(
                                   width: double.infinity,
                                   height: 50,
@@ -256,8 +393,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ],
                                     ),
                                     child: ElevatedButton.icon(
-                                      onPressed: _openOAuthWebView,
-                                      icon: const Icon(Icons.login_rounded, size: 20),
+                                      onPressed: _openExternalBrowserAuth,
+                                      icon: const Icon(Icons.open_in_browser_rounded, size: 20),
                                       label: const Text('Log In with AniList'),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.transparent,
@@ -277,7 +414,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 6),
+                                TextButton(
+                                  onPressed: _openOAuthWebView,
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    foregroundColor: YuYuYuAssets.blossomTextMuted,
+                                  ),
+                                  child: const Text(
+                                    'Having trouble? Use In-App Browser',
+                                    style: TextStyle(
+                                      fontFamily: 'Overpass',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
 
                                 // Secondary Register CTA
                                 SizedBox(

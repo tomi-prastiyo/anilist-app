@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../character_staff/presentation/character_detail_screen.dart';
 import '../../wrapped/data/wrapped_export_service.dart';
@@ -113,39 +114,15 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
   }
 
   Future<void> _confirmDissolve(CharacterOath oath) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appSurface,
-        shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadius16),
-        title: const Text(
-          'End Oath?',
-          style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w900),
-        ),
-        content: Text(
+      title: 'End Oath?',
+      message:
           'Dissolve your local Mankai Oath with ${oath.characterName}? This frees up your Promise Ring slot.',
-          style: TextStyle(
-            fontFamily: 'Overpass',
-            color: context.appTextSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDropped,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('End Oath'),
-          ),
-        ],
-      ),
+      confirmLabel: 'End Oath',
+      isDestructive: true,
     );
-    if (confirmed == true && mounted) {
+    if (confirmed && mounted) {
       await ref
           .read(oathControllerProvider.notifier)
           .dissolveOath(oath.characterId);

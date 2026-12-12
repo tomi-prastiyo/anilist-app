@@ -7,6 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/text_util.dart';
 import '../../features/media_detail/presentation/media_detail_screen.dart';
 import '../image/app_network_image.dart';
+import 'mankai_bottom_sheet.dart';
 
 /// Fun random recommendation sheet ("Spin to Watch") picking from a list of media
 /// maps or fetching randomized catalog batches via [onFetchMore].
@@ -186,28 +187,16 @@ class _RandomPickSheetState extends State<RandomPickSheet> {
     final genres = (media?['genres'] as List?)?.cast<String>() ?? const [];
     final canSpin = !_isLoading && (_pool.length > 1 || widget.onFetchMore != null);
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: context.appBorder),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.appBorder,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
+    return MankaiBottomSheet(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      includeKeyboardInset: false,
+      topBorderColor: context.appBorder,
+      handleTopSpacing: 14,
+      handleBottomSpacing: 14,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.casino_rounded, color: accent, size: 18),
@@ -420,7 +409,6 @@ class _RandomPickSheetState extends State<RandomPickSheet> {
             ),
           ],
         ),
-      ),
     );
   }
 

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/constants/api_constants.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../data/mal_api_client.dart';
 
 /// In-app OAuth 2.0 PKCE (`plain`) WebView flow for MyAnimeList.
@@ -20,12 +22,11 @@ class MalOAuthWebViewScreen extends StatefulWidget {
 }
 
 class _MalOAuthWebViewScreenState extends State<MalOAuthWebViewScreen> {
-  static const Color _malBlue = Color(0xFF2E51A2);
-
   late final WebViewController _controller;
   late final String _codeVerifier;
   late final String _state;
-  bool _isLoading = true;
+  double _progress = 0;
+  String? _errorMessage;
   bool _hasHandledCallback = false;
 
   @override
@@ -42,13 +43,29 @@ class _MalOAuthWebViewScreenState extends State<MalOAuthWebViewScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onProgress: (int p) {
+            if (mounted) {
+              setState(() => _progress = (p / 100.0).clamp(0.0, 1.0));
+            }
+          },
           onPageStarted: (String url) {
-            if (mounted) setState(() => _isLoading = true);
+            if (mounted) setState(() => _errorMessage = null);
             _checkCallbackUrl(url);
           },
           onPageFinished: (String url) {
-            if (mounted) setState(() => _isLoading = false);
+            if (mounted) setState(() => _progress = 1.0);
             _checkCallbackUrl(url);
+          },
+          onWebResourceError: (WebResourceError error) {
+            if (!_hasHandledCallback &&
+                (error.isForMainFrame ?? true) &&
+                mounted) {
+              final url = error.url ?? '';
+              if (url.startsWith(ApiConstants.malRedirectUri)) return;
+              setState(() => _errorMessage = error.description.isNotEmpty
+                  ? error.description
+                  : 'Failed to load MyAnimeList login page.');
+            }
           },
           onNavigationRequest: (NavigationRequest request) {
             if (_checkCallbackUrl(request.url)) {
@@ -93,26 +110,59 @@ class _MalOAuthWebViewScreenState extends State<MalOAuthWebViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Connect MyAnimeList'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => _controller.reload(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _controller.canGoBack()) {
+          await _controller.goBack();
+        } else if (mounted) {
+          nav.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(
+          title: const Text(
+            'Connect MyAnimeList',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-        bottom: _isLoading
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(2),
-                child: LinearProgressIndicator(
-                  backgroundColor: Colors.transparent,
-                  color: _malBlue,
-                ),
-              )
-            : null,
+          actions: [
+            IconButton(
+              tooltip: 'Reload',
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              onPressed: () {
+                setState(() => _errorMessage = null);
+                _controller.reload();
+              },
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_progress > 0 && _progress < 1)
+              LinearProgressIndicator(
+                value: _progress,
+                minHeight: 2.5,
+                color: context.appAccent,
+                backgroundColor: context.appSurface,
+              ),
+            Expanded(
+              child: _errorMessage != null
+                  ? ErrorView(
+                      message: _errorMessage!,
+                      onRetry: () {
+                        setState(() => _errorMessage = null);
+                        _controller.reload();
+                      },
+                    )
+                  : WebViewWidget(controller: _controller),
+            ),
+          ],
+        ),
       ),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }

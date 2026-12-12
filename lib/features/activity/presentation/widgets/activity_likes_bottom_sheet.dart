@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/feedback/empty_view.dart';
 import '../../../../shared/image/app_avatar.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
 import '../../../profile/presentation/profile_screen.dart';
 import '../../data/activity_repository.dart';
@@ -110,33 +111,13 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
             return name.contains(_searchQuery.trim().toLowerCase());
           }).toList();
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-      ),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
-      ),
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.78,
+      topBorderColor: accent.withValues(alpha: 0.3),
+      handleBottomSpacing: 10,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 12),
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.appBorder,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
           // Header
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),

@@ -6,6 +6,7 @@ import '../../../../core/utils/date_util.dart';
 import '../../../../shared/feedback/empty_view.dart';
 import '../../../../shared/image/app_avatar.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../auth/presentation/auth_controller.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
 import '../../../profile/presentation/profile_screen.dart';
@@ -220,31 +221,13 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
     final isAuthenticated = authState is Authenticated;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * (bottomInset > 0 ? 0.94 : 0.85),
-      ),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    return MankaiBottomSheet(
+      maxHeightFraction: bottomInset > 0 ? 0.94 : 0.85,
+      includeKeyboardInset: false,
+      safeAreaBottom: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Drag Handle
-          const SizedBox(height: 12),
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.appTextMuted.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
           // Header
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -416,8 +399,8 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
           // Comments List
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.brandBlue),
+                ? Center(
+                    child: CircularProgressIndicator(color: context.appAccent),
                   )
                 : _errorMessage != null
                     ? Center(

@@ -44,7 +44,7 @@ class ErrorView extends StatelessWidget {
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.darkTextSecondary,
+                    color: context.appTextSecondary,
                   ),
             ),
             if (onRetry != null) ...[
@@ -54,8 +54,8 @@ class ErrorView extends StatelessWidget {
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Try Again'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brandBlue,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.appAccent,
+                  foregroundColor: context.appOnAccent,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p20, vertical: AppSpacing.p10),
                   shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadius8),
                 ),

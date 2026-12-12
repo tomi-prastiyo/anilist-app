@@ -45,7 +45,7 @@ class AiringShelf extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
             scrollDirection: Axis.horizontal,
             itemCount: schedules.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 10),
+            separatorBuilder: (context, index) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
               final schedule = schedules[index];
               final media = schedule['media'] as Map<String, dynamic>?;
@@ -71,7 +71,7 @@ class AiringShelf extends ConsumerWidget {
                   width: 144,
                   decoration: BoxDecoration(
                     color: context.appSurface,
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: context.isYuYuYu
                           ? Color.lerp(context.appBorder, YuYuYuAssets.shinjuGold, 0.30)!

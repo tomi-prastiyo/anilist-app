@@ -11,6 +11,9 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/in_app_video_dialog.dart';
+import '../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../shared/widgets/mankai_load_more_button.dart';
+import '../../../shared/widgets/mankai_search_field.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/data/mal_api_client.dart';
 import '../../mal_addon/data/mal_models.dart';
@@ -93,11 +96,18 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   int _myListSearchSeq = 0;
 
   // Explore state
+  static const int _exploreSearchPageSize = 40;
   bool _isLoadingExplore = false;
+  bool _isLoadingMoreExplore = false;
   String? _exploreError;
   List<AnimeSongItem> _trendingExploreSongs = const [];
+  int _exploreTrendingPage = 1;
+  bool _exploreTrendingHasNextPage = false;
   List<AnimeSongItem> _exploreFilteredSongs = const [];
+  int _exploreFilteredPage = 1;
+  bool _exploreFilteredHasNextPage = false;
   List<AnimeSongItem> _exploreSearchResults = const [];
+  int _exploreSearchVisibleLimit = _exploreSearchPageSize;
   bool _isRankedTimeFallback = false;
   int _exploreRequestSeq = 0;
 
@@ -603,25 +613,44 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
-  Future<void> _loadExploreDefaultOrFiltered() async {
+  List<AnimeSongItem> _mergeUniqueSongs(
+    List<AnimeSongItem> existing,
+    List<AnimeSongItem> incoming,
+  ) {
+    final seen = <String>{for (final s in existing) s.trackId};
+    final merged = List<AnimeSongItem>.from(existing);
+    for (final s in incoming) {
+      if (seen.add(s.trackId)) merged.add(s);
+    }
+    return merged;
+  }
+
+  Future<void> _loadExploreDefaultOrFiltered({bool forceReload = false}) async {
     if (_seasonFilter != null || _yearFilter != null) {
       final reqId = ++_exploreRequestSeq;
       setState(() {
         _isLoadingExplore = true;
+        _isLoadingMoreExplore = false;
         _exploreError = null;
         _isRankedTimeFallback = false;
+        _exploreFilteredPage = 1;
+        _exploreFilteredHasNextPage = false;
+        _exploreFilteredSongs = const [];
       });
       try {
         final repo = ref.read(animeSongsRepositoryProvider);
         final titleLang = ref.read(titleLanguageProvider);
-        final songs = await repo.fetchExploreSongsByFilter(
+        final page = await repo.fetchExploreSongsByFilterPage(
           titleLanguage: titleLang,
           season: _seasonFilter,
           year: _yearFilter,
+          page: 1,
         );
         if (!mounted || reqId != _exploreRequestSeq) return;
         setState(() {
-          _exploreFilteredSongs = songs;
+          _exploreFilteredSongs = page.items;
+          _exploreFilteredPage = page.currentPage;
+          _exploreFilteredHasNextPage = page.hasNextPage;
           _isLoadingExplore = false;
         });
       } catch (e) {
@@ -634,20 +663,28 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       return;
     }
 
-    if (_trendingExploreSongs.isNotEmpty) return;
+    if (!forceReload && _trendingExploreSongs.isNotEmpty) return;
     final reqId = ++_exploreRequestSeq;
     setState(() {
       _isLoadingExplore = true;
+      _isLoadingMoreExplore = false;
       _exploreError = null;
       _isRankedTimeFallback = false;
+      _exploreTrendingPage = 1;
+      _exploreTrendingHasNextPage = false;
     });
     try {
       final repo = ref.read(animeSongsRepositoryProvider);
       final titleLang = ref.read(titleLanguageProvider);
-      final songs = await repo.fetchTrendingExploreSongs(titleLanguage: titleLang);
+      final page = await repo.fetchTrendingExploreSongsPage(
+        titleLanguage: titleLang,
+        page: 1,
+      );
       if (!mounted || reqId != _exploreRequestSeq) return;
       setState(() {
-        _trendingExploreSongs = songs;
+        _trendingExploreSongs = page.items;
+        _exploreTrendingPage = page.currentPage;
+        _exploreTrendingHasNextPage = page.hasNextPage;
         _isLoadingExplore = false;
       });
     } catch (e) {
@@ -659,11 +696,68 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
+  Future<void> _loadMoreExplore() async {
+    if (_isLoadingExplore || _isLoadingMoreExplore) return;
+    if (_searchQuery.trim().isNotEmpty) {
+      setState(() => _exploreSearchVisibleLimit += _exploreSearchPageSize);
+      return;
+    }
+
+    final isFiltered = _seasonFilter != null || _yearFilter != null;
+    final hasMore =
+        isFiltered ? _exploreFilteredHasNextPage : _exploreTrendingHasNextPage;
+    if (!hasMore) return;
+
+    final nextPage =
+        (isFiltered ? _exploreFilteredPage : _exploreTrendingPage) + 1;
+    final reqId = ++_exploreRequestSeq;
+    setState(() => _isLoadingMoreExplore = true);
+
+    try {
+      final repo = ref.read(animeSongsRepositoryProvider);
+      final titleLang = ref.read(titleLanguageProvider);
+      final page = isFiltered
+          ? await repo.fetchExploreSongsByFilterPage(
+              titleLanguage: titleLang,
+              season: _seasonFilter,
+              year: _yearFilter,
+              page: nextPage,
+            )
+          : await repo.fetchTrendingExploreSongsPage(
+              titleLanguage: titleLang,
+              page: nextPage,
+            );
+      if (!mounted || reqId != _exploreRequestSeq) return;
+      setState(() {
+        if (isFiltered) {
+          _exploreFilteredSongs =
+              _mergeUniqueSongs(_exploreFilteredSongs, page.items);
+          _exploreFilteredPage = page.currentPage;
+          _exploreFilteredHasNextPage = page.hasNextPage;
+        } else {
+          _trendingExploreSongs =
+              _mergeUniqueSongs(_trendingExploreSongs, page.items);
+          _exploreTrendingPage = page.currentPage;
+          _exploreTrendingHasNextPage = page.hasNextPage;
+        }
+        _isLoadingMoreExplore = false;
+      });
+    } catch (e) {
+      if (!mounted || reqId != _exploreRequestSeq) return;
+      setState(() => _isLoadingMoreExplore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_friendlyErrorMessage(e))),
+      );
+    }
+  }
+
   Future<void> _performExploreSearch(String query) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       setState(() {
         _exploreSearchResults = const [];
+        _exploreSearchVisibleLimit = _exploreSearchPageSize;
+        _isLoadingMoreExplore = false;
         _isRankedTimeFallback = false;
         _exploreError = null;
       });
@@ -674,6 +768,8 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     final reqId = ++_exploreRequestSeq;
     setState(() {
       _isLoadingExplore = true;
+      _isLoadingMoreExplore = false;
+      _exploreSearchVisibleLimit = _exploreSearchPageSize;
       _exploreError = null;
     });
 
@@ -1040,7 +1136,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Copied "${item.songName}" to clipboard'),
+        content: Text(
+          'Copied "${item.songName}" to clipboard',
+          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
+        ),
         duration: const Duration(seconds: 2),
         backgroundColor: context.appAccent,
         behavior: SnackBarBehavior.floating,
@@ -1137,15 +1236,12 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     AnimeSongSort tempSort = _sortBy;
     AniSongDbFilter tempFilter = _anisongFilter;
     final currentYear = DateTime.now().year + 1;
-    final yearsList = [for (int y = currentYear; y >= 1965; y--) y];
+    final yearsList = [for (int y = currentYear; y >= 1940; y--) y];
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: context.appSurface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
@@ -1244,17 +1340,14 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               (tempFilter.maxLengthSec ?? 300).toDouble(),
             );
 
-            return SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.86,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+            return MankaiBottomSheet(
+              maxHeightFraction: 0.86,
+              includeKeyboardInset: false,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                       Row(
                         children: [
                           Icon(Icons.tune_rounded, size: 19, color: context.appAccent),
@@ -1278,7 +1371,13 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                                 tempFilter = const AniSongDbFilter();
                               });
                             },
-                            child: const Text('Reset'),
+                            child: const Text(
+                              'Reset',
+                              style: TextStyle(
+                                color: AppColors.statusDropped,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1686,8 +1785,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       ),
                     ],
                   ),
-                ),
-              ),
             );
           },
         );
@@ -1871,64 +1968,34 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             child: Row(
               children: [
                 Expanded(
-                  child: Container(
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: context.appSurface,
-                      borderRadius: AppSpacing.borderRadius12,
-                      border: Border.all(color: context.appBorder),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _onSearchChanged,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (val) {
-                        _searchDebounce?.cancel();
-                        setState(() => _searchQuery = val);
-                        if (_selectedTab == 1) {
-                          _performExploreSearch(val);
-                        } else {
-                          _performMyListSearch(val);
-                        }
-                      },
-                      style: TextStyle(
-                        color: context.appTextPrimary,
-                        fontSize: 13.5,
-                        fontFamily: 'Overpass',
-                      ),
-                      decoration: InputDecoration(
-                        hintText: _selectedTab == 0
-                            ? (_isViewingOtherUser
-                                ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
-                                : 'Search anime, song, artist, or composer in My List...')
-                            : 'Search anime, song, artist, or composer globally...',
-                        hintStyle: TextStyle(
-                          color: context.appTextMuted,
-                          fontSize: 12.5,
-                          fontFamily: 'Overpass',
-                        ),
-                        prefixIcon:
-                            Icon(Icons.search_rounded, size: 18, color: activeAccent),
-                        suffixIcon: _searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(Icons.close_rounded,
-                                    size: 16, color: context.appTextSecondary),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _searchDebounce?.cancel();
-                                  setState(() => _searchQuery = '');
-                                  if (_selectedTab == 1) {
-                                    _performExploreSearch('');
-                                  } else {
-                                    _performMyListSearch('');
-                                  }
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
+                  child: MankaiSearchField(
+                    controller: _searchController,
+                    accentColor: activeAccent,
+                    hintText: _selectedTab == 0
+                        ? (_isViewingOtherUser
+                            ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
+                            : 'Search anime, song, artist, or composer in My List...')
+                        : 'Search anime, song, artist, or composer globally...',
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (val) {
+                      _searchDebounce?.cancel();
+                      setState(() => _searchQuery = val);
+                      if (_selectedTab == 1) {
+                        _performExploreSearch(val);
+                      } else {
+                        _performMyListSearch(val);
+                      }
+                    },
+                    onClear: () {
+                      _searchController.clear();
+                      _searchDebounce?.cancel();
+                      setState(() => _searchQuery = '');
+                      if (_selectedTab == 1) {
+                        _performExploreSearch('');
+                      } else {
+                        _performMyListSearch('');
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -2656,34 +2723,23 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               ],
             ),
           ),
-          footer: canLoadMore
-              ? Padding(
+          footer: _searchQuery.trim().isEmpty && _totalMyListAnimeCount > 0
+              ? MankaiLoadMoreButton(
+                  label:
+                      'Load More Anime ($_loadedMyListAnimeCount/$_totalMyListAnimeCount)',
+                  hasMore: canLoadMore,
+                  isLoading: _isLoadingMyList,
+                  endLabel: 'All $_totalMyListAnimeCount anime loaded ✨',
                   padding: const EdgeInsets.only(top: 6, bottom: 16),
-                  child: Center(
-                    child: OutlinedButton.icon(
-                      onPressed: _isLoadingMyList
-                          ? null
-                          : () {
-                              setState(() => _myListAnimeLimit += 30);
-                              if (_targetIsMal) {
-                                _loadForeignMalUserSongs();
-                                return;
-                              }
-                              final rawLists = _activeRawLists();
-                              if (rawLists != null) _loadMyListSongs(rawLists);
-                            },
-                      icon: _isLoadingMyList
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.expand_more_rounded, size: 18),
-                      label: Text(
-                        'Load more anime ($_loadedMyListAnimeCount/$_totalMyListAnimeCount)',
-                      ),
-                    ),
-                  ),
+                  onPressed: () {
+                    setState(() => _myListAnimeLimit += 30);
+                    if (_targetIsMal) {
+                      _loadForeignMalUserSongs();
+                      return;
+                    }
+                    final rawLists = _activeRawLists();
+                    if (rawLists != null) _loadMyListSongs(rawLists);
+                  },
                 )
               : null,
         ),
@@ -2729,39 +2785,83 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       );
     }
 
+    final isSearchingExplore = _searchQuery.trim().isNotEmpty;
+    final isFilteredExplore = _seasonFilter != null || _yearFilter != null;
+    final displayedSongs =
+        isSearchingExplore && visibleSongs.length > _exploreSearchVisibleLimit
+            ? visibleSongs.take(_exploreSearchVisibleLimit).toList()
+            : visibleSongs;
+
     final syHeader = _formatSeasonYearHeader();
-    final exploreHeaderTitle = _searchQuery.trim().isEmpty
+    final exploreHeaderTitle = !isSearchingExplore
         ? (syHeader.isNotEmpty
             ? 'Popular $syHeader Songs'
             : 'Trending Anime Songs')
         : '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'} found';
 
-    return _buildSongListView(
-      visibleSongs: visibleSongs,
-      header: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                exploreHeaderTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: context.appTextSecondary,
+    final bool exploreHasMore;
+    final String exploreLoadMoreLabel;
+    final String? exploreEndLabel;
+    if (isSearchingExplore) {
+      exploreHasMore = displayedSongs.length < visibleSongs.length;
+      exploreLoadMoreLabel =
+          'Load More Songs (${displayedSongs.length}/${visibleSongs.length})';
+      exploreEndLabel = visibleSongs.length > _exploreSearchPageSize
+          ? 'All ${visibleSongs.length} songs shown ✨'
+          : null;
+    } else if (isFilteredExplore) {
+      exploreHasMore = _exploreFilteredHasNextPage;
+      exploreLoadMoreLabel = 'Load More Songs';
+      exploreEndLabel = 'No more songs for this filter ✨';
+    } else {
+      exploreHasMore = _exploreTrendingHasNextPage;
+      exploreLoadMoreLabel = 'Load More Songs';
+      exploreEndLabel = 'No more trending songs ✨';
+    }
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (isSearchingExplore) {
+          await _performExploreSearch(_searchQuery);
+        } else {
+          await _loadExploreDefaultOrFiltered(forceReload: true);
+        }
+      },
+      child: _buildSongListView(
+        visibleSongs: displayedSongs,
+        header: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  exploreHeaderTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: context.appTextSecondary,
+                  ),
                 ),
               ),
-            ),
-            if (_isLoadingExplore)
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-          ],
+              if (_isLoadingExplore)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+        ),
+        footer: MankaiLoadMoreButton(
+          label: exploreLoadMoreLabel,
+          hasMore: exploreHasMore,
+          isLoading: _isLoadingMoreExplore,
+          endLabel: exploreEndLabel,
+          padding: const EdgeInsets.only(top: 6, bottom: 16),
+          onPressed: _loadMoreExplore,
         ),
       ),
     );
@@ -2778,6 +2878,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       valueListenable: ThemeAudioService.instance.state,
       builder: (context, audioState, _) {
         return ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(AppSpacing.p16, 8, AppSpacing.p16, 18),
           itemCount: visibleSongs.length + extraTop + extraBottom,
           separatorBuilder: (_, _) => const SizedBox(height: 8),

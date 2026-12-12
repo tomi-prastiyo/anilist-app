@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../shared/feedback/error_view.dart';
+import '../data/auth_callback_service.dart';
 
 class OAuthWebViewScreen extends StatefulWidget {
   final Function(String token) onTokenReceived;
@@ -17,7 +19,8 @@ class OAuthWebViewScreen extends StatefulWidget {
 
 class _OAuthWebViewScreenState extends State<OAuthWebViewScreen> {
   late final WebViewController _controller;
-  bool _isLoading = true;
+  double _progress = 0;
+  String? _errorMessage;
   bool _hasHandledToken = false;
 
   @override
@@ -27,13 +30,31 @@ class _OAuthWebViewScreenState extends State<OAuthWebViewScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onProgress: (int p) {
+            if (mounted) {
+              setState(() => _progress = (p / 100.0).clamp(0.0, 1.0));
+            }
+          },
           onPageStarted: (String url) {
-            setState(() => _isLoading = true);
+            if (mounted) {
+              setState(() => _errorMessage = null);
+            }
             _checkUrlForToken(url);
           },
           onPageFinished: (String url) {
-            setState(() => _isLoading = false);
+            if (mounted) {
+              setState(() => _progress = 1.0);
+            }
             _checkUrlForToken(url);
+          },
+          onWebResourceError: (WebResourceError error) {
+            if (!_hasHandledToken && (error.isForMainFrame ?? true) && mounted) {
+              final url = error.url ?? '';
+              if (url.startsWith(ApiConstants.anilistRedirectUri)) return;
+              setState(() => _errorMessage = error.description.isNotEmpty
+                  ? error.description
+                  : 'Failed to load AniList login page.');
+            }
           },
           onNavigationRequest: (NavigationRequest request) {
             if (_checkUrlForToken(request.url)) {
@@ -49,53 +70,74 @@ class _OAuthWebViewScreenState extends State<OAuthWebViewScreen> {
   bool _checkUrlForToken(String url) {
     if (_hasHandledToken) return true;
 
-    if (url.contains('access_token=')) {
-      final uri = Uri.parse(url);
-      String? token;
-
-      // Token can be in the fragment (#access_token=...) or query (?access_token=...)
-      if (uri.hasFragment && uri.fragment.contains('access_token=')) {
-        final params = Uri.splitQueryString(uri.fragment);
-        token = params['access_token'];
-      } else if (uri.queryParameters.containsKey('access_token')) {
-        token = uri.queryParameters['access_token'];
+    final parsed = AuthCallbackService.parseCallbackUri(url);
+    if (parsed.isSuccess) {
+      _hasHandledToken = true;
+      // Safely pop this screen before notifying callback to prevent Navigator assertion crash
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
       }
-
-      if (token != null && token.isNotEmpty) {
-        _hasHandledToken = true;
-        // Safely pop this screen before notifying callback to prevent Navigator assertion crash
-        if (mounted && Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-        widget.onTokenReceived(token);
-        return true;
-      }
+      widget.onTokenReceived(parsed.accessToken!);
+      return true;
     }
     return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Login to AniList'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => _controller.reload(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _controller.canGoBack()) {
+          await _controller.goBack();
+        } else if (mounted) {
+          nav.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(
+          title: const Text(
+            'Login to AniList',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-        bottom: _isLoading
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(2),
-                child: LinearProgressIndicator(
-                  backgroundColor: Colors.transparent,
-                  color: AppColors.brandBlue,
-                ),
-              )
-            : null,
+          actions: [
+            IconButton(
+              tooltip: 'Reload',
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              onPressed: () {
+                setState(() => _errorMessage = null);
+                _controller.reload();
+              },
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_progress > 0 && _progress < 1)
+              LinearProgressIndicator(
+                value: _progress,
+                minHeight: 2.5,
+                color: context.appAccent,
+                backgroundColor: context.appSurface,
+              ),
+            Expanded(
+              child: _errorMessage != null
+                  ? ErrorView(
+                      message: _errorMessage!,
+                      onRetry: () {
+                        setState(() => _errorMessage = null);
+                        _controller.reload();
+                      },
+                    )
+                  : WebViewWidget(controller: _controller),
+            ),
+          ],
+        ),
       ),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }

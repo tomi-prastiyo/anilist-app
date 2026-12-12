@@ -222,7 +222,10 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     Clipboard.setData(ClipboardData(text: '$type: $songName by $artist'));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Copied "$songName" to clipboard'),
+        content: Text(
+          'Copied "$songName" to clipboard',
+          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
+        ),
         duration: const Duration(seconds: 2),
         backgroundColor: context.appAccent,
         behavior: SnackBarBehavior.floating,

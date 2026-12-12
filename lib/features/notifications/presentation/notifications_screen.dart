@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -29,6 +30,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   List<Map<String, dynamic>> _notifications = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   String _selectedFilter = 'ALL'; // 'ALL', 'UNREAD', 'AIRING', 'ACTIVITY', 'FOLLOWS'
@@ -57,6 +59,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Future<void> _load() async {
     setState(() {
       _isLoading = true;
+      _error = null;
       _currentPage = 1;
       _hasNextPage = true;
     });
@@ -75,11 +78,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         setState(() {
           _notifications = list;
           _hasNextPage = hasNext;
+          _error = null;
           _isLoading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -126,9 +135,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     // 1. Airing or Related Media -> Open Media Detail
     if (mediaId != null && (type.contains('Airing') || type.contains('Media'))) {
       Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => MediaDetailScreen(mediaId: mediaId),
-        ),
+        AppPageRoute(page: MediaDetailScreen(mediaId: mediaId)),
       );
       return;
     }
@@ -136,9 +143,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     // 2. Following -> Open User Profile
     if (type.contains('Following') && userId != null) {
       Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => ProfileScreen(userId: userId),
-        ),
+        AppPageRoute(page: ProfileScreen(userId: userId)),
       );
       return;
     }
@@ -194,9 +199,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     // 5. Fallback: if user exists, open their profile
     if (userId != null) {
       Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => ProfileScreen(userId: userId),
-        ),
+        AppPageRoute(page: ProfileScreen(userId: userId)),
       );
     }
   }
@@ -310,14 +313,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           // Content
           Expanded(
             child: _isLoading
-                ? const ShimmerMediaGrid(count: 6)
-                : filteredList.isEmpty
+                ? const ShimmerListCard(count: 6)
+                : (_error != null && _notifications.isEmpty)
+                    ? ErrorView(
+                        message: _error!,
+                        onRetry: _load,
+                      )
+                    : filteredList.isEmpty
                     ? EmptyView(
                         title: _selectedFilter == 'UNREAD'
                             ? 'No Unread Notifications'
                             : (_selectedFilter == 'ALL'
                                 ? 'No Notifications Yet'
-                                : 'No $_selectedFilter Notifications'),
+                                : 'No ${_filterEmptyLabel(_selectedFilter)} Notifications'),
                         subtitle: 'You are all caught up with recent updates!',
                         icon: Icons.notifications_none_rounded,
                       )
@@ -386,8 +394,23 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
+  String _filterEmptyLabel(String key) {
+    switch (key) {
+      case 'AIRING':
+        return 'Airing';
+      case 'ACTIVITY':
+        return 'Activity';
+      case 'FOLLOWS':
+        return 'Follows';
+      default:
+        if (key.isEmpty) return '';
+        return '${key[0].toUpperCase()}${key.substring(1).toLowerCase()}';
+    }
+  }
+
   Widget _buildFilterChip(String label, String filterKey) {
     final isSelected = _selectedFilter == filterKey;
+    final accent = context.appAccent;
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -396,10 +419,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.brandBlue.withValues(alpha: 0.2) : context.appCard,
+          color: isSelected ? accent.withValues(alpha: 0.2) : context.appCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? AppColors.brandBlue : context.appBorder,
+            color: isSelected ? accent : context.appBorder,
           ),
         ),
         child: Text(
@@ -408,7 +431,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             fontFamily: 'Overpass',
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: isSelected ? AppColors.brandBlue : context.appTextSecondary,
+            color: isSelected ? accent : context.appTextSecondary,
           ),
         ),
       ),

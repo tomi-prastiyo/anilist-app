@@ -4,7 +4,9 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
+import '../../../shared/widgets/mankai_load_more_button.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../data/activity_repository.dart';
@@ -32,6 +34,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   List<Map<String, dynamic>> _activities = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   final Set<int> _togglingLikeIds = {};
@@ -58,6 +61,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     if (reset) {
       setState(() {
         _isLoading = true;
+        _error = null;
         _currentPage = 1;
       });
     } else {
@@ -88,13 +92,15 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           }
           _currentPage = page;
           _hasNextPage = pageInfo?['hasNextPage'] as bool? ?? false;
+          _error = null;
           _isLoading = false;
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
+          if (reset) _error = e.toString();
           _isLoading = false;
           _isLoadingMore = false;
         });
@@ -274,8 +280,13 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         ),
         Expanded(
           child: _isLoading
-              ? const ShimmerMediaGrid(count: 6)
-              : RefreshIndicator(
+              ? const ShimmerListCard(count: 5)
+              : (_error != null && _activities.isEmpty)
+                  ? ErrorView(
+                      message: _error!,
+                      onRetry: () => _load(page: 1),
+                    )
+                  : RefreshIndicator(
                   onRefresh: () => _load(page: 1),
                   color: accentColor,
                   backgroundColor: context.appSurface,
@@ -319,71 +330,15 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                           separatorBuilder: (context, index) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             if (index == _activities.length) {
-                              if (_hasNextPage) {
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  child: SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton(
-                                      onPressed: _isLoadingMore
-                                          ? null
-                                          : () => _load(page: _currentPage + 1, reset: false),
-                                      style: OutlinedButton.styleFrom(
-                                        backgroundColor: context.appSurface,
-                                        side: BorderSide(
-                                          color: accentColor.withValues(alpha: 0.3),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                      ),
-                                      child: _isLoadingMore
-                                          ? SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: accentColor,
-                                              ),
-                                            )
-                                          : Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.expand_more_rounded,
-                                                  size: 18,
-                                                  color: accentColor,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  'Load More Activities',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Overpass',
-                                                    fontSize: 12.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: accentColor,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                );
-                              }
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                  child: Text(
-                                    'No more activities ✨',
-                                    style: TextStyle(
-                                      fontFamily: 'Overpass',
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: context.appTextSecondary.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                ),
+                              return MankaiLoadMoreButton(
+                                label: 'Load More Activities',
+                                hasMore: _hasNextPage,
+                                isLoading: _isLoadingMore,
+                                endLabel: 'No more activities ✨',
+                                accentColor: accentColor,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                onPressed: () =>
+                                    _load(page: _currentPage + 1, reset: false),
                               );
                             }
 
@@ -425,7 +380,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                             ).animateEntrance(index: index);
                           },
                         ),
-                ),
+                      ),
         ),
       ],
     );
@@ -457,13 +412,13 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     decoration: BoxDecoration(
                       color: context.appInputSurface,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                      border: Border.all(color: context.appBorder),
                     ),
                     child: Row(
                       children: [
                         _buildAppBarSegment(
                           context,
-                          label: 'Friends Only',
+                          label: 'Following',
                           selected: _isFollowing,
                           onTap: () {
                             if (!_isFollowing) {
@@ -509,7 +464,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
+                      color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.08),
                       blurRadius: 4,
                       offset: const Offset(0, 1),
                     )
@@ -523,7 +478,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
               fontFamily: 'Overpass',
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : context.appTextSecondary,
+              color: selected ? context.appTextPrimary : context.appTextSecondary,
             ),
           ),
         ),

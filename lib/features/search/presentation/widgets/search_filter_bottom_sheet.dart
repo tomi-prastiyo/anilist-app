@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../../shared/widgets/mankai_search_field.dart';
 import '../../data/search_repository.dart';
 
 enum GenreFilterState { neutral, included, excluded }
@@ -336,27 +338,11 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.85,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.r24)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-          // Drag Handle
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: context.appBorder,
-              borderRadius: AppSpacing.borderRadiusFull,
-            ),
-          ),
-          const SizedBox(height: 16),
+    return MankaiBottomSheet(
+      heightFraction: 0.85,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Column(
+        children: [
           // Title Bar
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -498,34 +484,18 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: context.appCard,
-                    borderRadius: AppSpacing.borderRadius8,
-                    border: Border.all(color: context.appBorder),
-                  ),
-                  child: TextField(
-                    controller: _tagSearchController,
-                    onChanged: (v) => setState(() => _tagQuery = v),
-                    style: TextStyle(fontSize: 12.5, color: context.appTextPrimary),
-                    decoration: InputDecoration(
-                      hintText: 'Filter tags (e.g. Isekai, School, Yuri)...',
-                      hintStyle: TextStyle(fontSize: 12, color: context.appTextMuted),
-                      prefixIcon: Icon(Icons.tag_rounded, size: 16, color: context.appTextMuted),
-                      suffixIcon: _tagQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(Icons.close_rounded, size: 15, color: context.appTextMuted),
-                              onPressed: () {
-                                _tagSearchController.clear();
-                                setState(() => _tagQuery = '');
-                              },
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                    ),
-                  ),
+                MankaiSearchField(
+                  controller: _tagSearchController,
+                  hintText: 'Filter tags (e.g. Isekai, School, Yuri)...',
+                  compact: true,
+                  prefixIcon: Icons.tag_rounded,
+                  accentColor: context.appTextMuted,
+                  hasText: _tagQuery.isNotEmpty,
+                  onChanged: (v) => setState(() => _tagQuery = v),
+                  onClear: () {
+                    _tagSearchController.clear();
+                    setState(() => _tagQuery = '');
+                  },
                 ),
                 const SizedBox(height: 8),
                 Builder(
@@ -686,7 +656,6 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
           ),
         ],
       ),
-    ),
     );
   }
 }

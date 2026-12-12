@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../data/mal_api_client.dart';
 import '../../data/mal_models.dart';
-import '../../data/mal_sync_mapper.dart';
 
 class MalEntryEditorResult {
   final MalListEntry? savedEntry;
@@ -152,31 +153,14 @@ class _MalEntryEditorBottomSheetState
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMankaiConfirmDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: const Text('Remove from MyAnimeList?'),
-        content: Text(
-          'Remove "${widget.entry.title}" from your MyAnimeList list?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.statusDropped,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      title: 'Remove from MyAnimeList?',
+      message: 'Remove "${widget.entry.title}" from your MyAnimeList list?',
+      confirmLabel: 'Remove',
+      isDestructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _isSaving = true);
     try {
@@ -208,36 +192,19 @@ class _MalEntryEditorBottomSheetState
     final maxProg = e.maxProgress;
     final maxVols = e.totalVolumes;
     final accent = context.appAccent;
+    final onAccent = AppColors.foregroundOn(accent);
+    final malBadgeFg = context.isDark ? const Color(0xFF8DB2FF) : _malBlue;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border.all(color: context.appBorder),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        16,
-        12,
-        16,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
+    return MankaiBottomSheet(
+      maxHeightFraction: 0.88,
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Sticky Top Header (matching AniList MediaEditorBottomSheet)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
+            child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -245,12 +212,12 @@ class _MalEntryEditorBottomSheetState
                     color: _malBlue.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Text(
+                  child: Text(
                     'MAL',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF6B98FF),
+                      color: malBadgeFg,
                     ),
                   ),
                 ),
@@ -258,10 +225,10 @@ class _MalEntryEditorBottomSheetState
                 Expanded(
                   child: Text(
                     e.title,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.style(
-                      fontSize: 15.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
                     ),
@@ -274,229 +241,393 @@ class _MalEntryEditorBottomSheetState
                       color: AppColors.statusDropped,
                     ),
                     tooltip: 'Remove from MAL',
+                    visualDensity: VisualDensity.compact,
                     onPressed: _isSaving ? null : _delete,
                   ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'STATUS',
-              style: AppTypography.style(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: context.appTextMuted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _statusOptions.map((opt) {
-                final selected = _status == opt.key;
-                return ChoiceChip(
-                  label: Text(opt.label),
-                  selected: selected,
-                  selectedColor: accent.withValues(alpha: 0.22),
-                  labelStyle: AppTypography.style(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? accent : context.appTextSecondary,
-                  ),
-                  onSelected: (_) => setState(() {
-                    _status = opt.key;
-                    if (_status == 'completed' && maxProg != null && maxProg > 0) {
-                      _progress = maxProg;
-                    }
-                  }),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 10),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _isRepeating,
-              activeTrackColor: accent,
-              title: Text(
-                e.isManga ? 'Currently Rereading' : 'Currently Rewatching',
-                style: AppTypography.style(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: context.appTextPrimary,
-                ),
-              ),
-              onChanged: (v) => setState(() => _isRepeating = v),
-            ),
-            const SizedBox(height: 8),
-            _StepperRow(
-              label: e.isManga ? 'Chapters Read' : 'Episodes Watched',
-              valueText:
-                  maxProg != null && maxProg > 0 ? '$_progress / $maxProg' : '$_progress',
-              onDecrement: _progress > 0 ? () => setState(() => _progress--) : null,
-              onIncrement: (maxProg == null || maxProg == 0 || _progress < maxProg)
-                  ? () => setState(() => _progress++)
-                  : null,
-              onTapValue: () => _promptNumber(
-                title: e.isManga ? 'Chapters Read' : 'Episodes Watched',
-                currentValue: _progress,
-                maxValue: maxProg,
-                onConfirmed: (v) => setState(() => _progress = v),
-              ),
-            ),
-            if (e.isManga) ...[
-              const SizedBox(height: 10),
-              _StepperRow(
-                label: 'Volumes Read',
-                valueText: maxVols != null && maxVols > 0
-                    ? '$_progressVolumes / $maxVols'
-                    : '$_progressVolumes',
-                onDecrement: _progressVolumes > 0
-                    ? () => setState(() => _progressVolumes--)
-                    : null,
-                onIncrement: (maxVols == null || maxVols == 0 || _progressVolumes < maxVols)
-                    ? () => setState(() => _progressVolumes++)
-                    : null,
-                onTapValue: () => _promptNumber(
-                  title: 'Volumes Read',
-                  currentValue: _progressVolumes,
-                  maxValue: maxVols,
-                  onConfirmed: (v) => setState(() => _progressVolumes = v),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'SCORE (0–10)',
-                  style: AppTypography.style(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: context.appTextMuted,
-                  ),
-                ),
-                Text(
-                  _score == 0 ? 'Unscored' : '$_score / 10',
-                  style: AppTypography.style(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: _score == 0 ? context.appTextMuted : accent,
-                  ),
-                ),
-              ],
-            ),
-            Slider(
-              value: _score.toDouble(),
-              min: 0,
-              max: 10,
-              divisions: 10,
-              activeColor: accent,
-              label: _score == 0 ? 'Unscored' : '$_score',
-              onChanged: (v) => setState(() => _score = v.round()),
-            ),
-            _StepperRow(
-              label: e.isManga ? 'Times Reread' : 'Times Rewatched',
-              valueText: '$_repeat',
-              onDecrement: _repeat > 0 ? () => setState(() => _repeat--) : null,
-              onIncrement: () => setState(() => _repeat++),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _malBlue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        'Save to MyAnimeList (${MalSyncMapper.formatMalStatusLabel(_status, isManga: e.isManga, isRepeating: _isRepeating)})',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                const SizedBox(width: 4),
+                SizedBox(
+                  height: 36,
+                  child: ElevatedButton(
+                    onPressed: _isSaving ? null : _save,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: onAccent,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
+                    ),
+                    child: _isSaving
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: onAccent,
+                            ),
+                          )
+                        : const Text(
+                            'Save',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(color: context.appBorder, height: 1),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Status',
+                    style: AppTypography.style(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: context.appTextSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _statusOptions.map((opt) {
+                      final selected = _status == opt.key;
+                      return ChoiceChip(
+                        label: Text(opt.label),
+                        selected: selected,
+                        showCheckmark: false,
+                        selectedColor: accent,
+                        backgroundColor: context.appInputSurface,
+                        side: BorderSide(
+                          color: selected ? accent : context.appBorder,
+                        ),
+                        labelStyle: AppTypography.style(
+                          fontSize: 12,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected
+                              ? onAccent
+                              : context.appTextSecondary,
+                        ),
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _status = opt.key;
+                            if (_status == 'completed' &&
+                                maxProg != null &&
+                                maxProg > 0) {
+                              _progress = maxProg;
+                            }
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _isRepeating,
+                    activeTrackColor: accent,
+                    title: Text(
+                      e.isManga ? 'Currently Rereading' : 'Currently Rewatching',
+                      style: AppTypography.style(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: context.appTextPrimary,
+                      ),
+                    ),
+                    onChanged: (v) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isRepeating = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _StepperCard(
+                    label: e.isManga ? 'Chapters Read' : 'Episodes Watched',
+                    currentValue: _progress,
+                    maxValue: maxProg,
+                    onDecrement: _progress > 0
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _progress--);
+                          }
+                        : null,
+                    onIncrement: (maxProg == null ||
+                            maxProg == 0 ||
+                            _progress < maxProg)
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _progress++);
+                          }
+                        : null,
+                    onMaxTap: (maxProg != null &&
+                            maxProg > 0 &&
+                            _progress < maxProg)
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _progress = maxProg);
+                          }
+                        : null,
+                    onTapValue: () => _promptNumber(
+                      title: e.isManga ? 'Chapters Read' : 'Episodes Watched',
+                      currentValue: _progress,
+                      maxValue: maxProg,
+                      onConfirmed: (v) => setState(() => _progress = v),
+                    ),
+                  ),
+                  if (e.isManga) ...[
+                    const SizedBox(height: 10),
+                    _StepperCard(
+                      label: 'Volumes Read',
+                      currentValue: _progressVolumes,
+                      maxValue: maxVols,
+                      onDecrement: _progressVolumes > 0
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _progressVolumes--);
+                            }
+                          : null,
+                      onIncrement: (maxVols == null ||
+                              maxVols == 0 ||
+                              _progressVolumes < maxVols)
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _progressVolumes++);
+                            }
+                          : null,
+                      onMaxTap: (maxVols != null &&
+                              maxVols > 0 &&
+                              _progressVolumes < maxVols)
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _progressVolumes = maxVols);
+                            }
+                          : null,
+                      onTapValue: () => _promptNumber(
+                        title: 'Volumes Read',
+                        currentValue: _progressVolumes,
+                        maxValue: maxVols,
+                        onConfirmed: (v) =>
+                            setState(() => _progressVolumes = v),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Score (0–10)',
+                        style: AppTypography.style(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.appTextSecondary,
+                        ),
+                      ),
+                      Text(
+                        _score == 0 ? 'No Score' : '$_score / 10',
+                        style: AppTypography.style(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: _score == 0 ? context.appTextMuted : accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      IconButton.filledTonal(
+                        onPressed: _score > 0
+                            ? () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _score--);
+                              }
+                            : null,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 34, height: 34),
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(Icons.remove_rounded, size: 18),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: _score.toDouble(),
+                          min: 0,
+                          max: 10,
+                          divisions: 10,
+                          activeColor: accent,
+                          inactiveColor: context.appBorder,
+                          label: _score == 0 ? 'No Score' : '$_score',
+                          onChanged: (v) => setState(() => _score = v.round()),
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        onPressed: _score < 10
+                            ? () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _score++);
+                              }
+                            : null,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 34, height: 34),
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: accent.withValues(alpha: 0.16),
+                          foregroundColor: accent,
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _StepperCard(
+                    label: e.isManga ? 'Times Reread' : 'Times Rewatched',
+                    currentValue: _repeat,
+                    onDecrement: _repeat > 0
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _repeat--);
+                          }
+                        : null,
+                    onIncrement: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _repeat++);
+                    },
+                    onTapValue: () => _promptNumber(
+                      title: e.isManga ? 'Times Reread' : 'Times Rewatched',
+                      currentValue: _repeat,
+                      maxValue: null,
+                      onConfirmed: (v) => setState(() => _repeat = v),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _StepperRow extends StatelessWidget {
+class _StepperCard extends StatelessWidget {
   final String label;
-  final String valueText;
+  final int currentValue;
+  final int? maxValue;
   final VoidCallback? onDecrement;
   final VoidCallback? onIncrement;
-  final VoidCallback? onTapValue;
+  final VoidCallback? onMaxTap;
+  final VoidCallback onTapValue;
 
-  const _StepperRow({
+  const _StepperCard({
     required this.label,
-    required this.valueText,
+    required this.currentValue,
+    this.maxValue,
     this.onDecrement,
     this.onIncrement,
-    this.onTapValue,
+    this.onMaxTap,
+    required this.onTapValue,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTypography.style(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: context.appTextPrimary,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: onDecrement,
-          icon: const Icon(Icons.remove_circle_outline_rounded, size: 22),
-          color: context.appTextSecondary,
-          visualDensity: VisualDensity.compact,
-        ),
-        InkWell(
-          onTap: onTapValue,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: context.appInputSurface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.appBorder),
-            ),
-            child: Text(
-              valueText,
-              style: AppTypography.style(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: context.appTextPrimary,
+    final accent = context.appAccent;
+    final hasMax = maxValue != null && maxValue! > 0;
+    final valueText = hasMax ? '$currentValue / $maxValue' : '$currentValue';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.appInputSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.appBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTypography.style(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: context.appTextSecondary,
+                  ),
+                ),
               ),
-            ),
+              if (onMaxTap != null)
+                GestureDetector(
+                  onTap: onMaxTap,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: accent.withValues(alpha: 0.35)),
+                    ),
+                    child: Text(
+                      'Max',
+                      style: AppTypography.style(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ),
-        IconButton(
-          onPressed: onIncrement,
-          icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
-          color: context.appAccent,
-          visualDensity: VisualDensity.compact,
-        ),
-      ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton.filledTonal(
+                onPressed: onDecrement,
+                constraints:
+                    const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.remove_rounded, size: 18),
+              ),
+              Expanded(
+                child: GestureDetector(
+                  onTap: onTapValue,
+                  child: Center(
+                    child: Text(
+                      valueText,
+                      style: AppTypography.style(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: context.appTextPrimary,
+                        decoration: TextDecoration.underline,
+                        decorationColor: context.appBorder,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                onPressed: onIncrement,
+                constraints:
+                    const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(
+                  backgroundColor: accent.withValues(alpha: 0.16),
+                  foregroundColor: accent,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 18),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -546,9 +677,17 @@ class _MalNumericInputDialogState extends State<_MalNumericInputDialog> {
   Widget build(BuildContext context) {
     final maxVal = widget.maxValue;
     final hasPositiveMax = maxVal != null && maxVal > 0;
+    final accent = context.appAccent;
     return AlertDialog(
       backgroundColor: context.appSurface,
-      title: Text(widget.title),
+      title: Text(
+        widget.title,
+        style: AppTypography.style(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: context.appTextPrimary,
+        ),
+      ),
       content: TextField(
         controller: _textCtrl,
         autofocus: true,
@@ -563,11 +702,25 @@ class _MalNumericInputDialogState extends State<_MalNumericInputDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: context.appTextSecondary),
+          ),
         ),
         ElevatedButton(
           onPressed: _submit,
-          child: const Text('Apply'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: AppColors.foregroundOn(accent),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text(
+            'Apply',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
       ],
     );
