@@ -30,15 +30,18 @@ class MainActivity : FlutterActivity() {
         private const val THEME_AUDIO_CHANNEL = "com.tomiprastiyo.mankai/theme_audio"
         private const val PROFILE_MEDIA_CHANNEL = "com.tomiprastiyo.mankai/profile_media"
         private const val NOTIFICATIONS_CHANNEL = "com.tomiprastiyo.mankai/notifications"
+        private const val AUTH_CALLBACK_CHANNEL = "com.tomiprastiyo.mankai/auth_callback"
         private const val REQUEST_PICK_IMAGE = 4102
         private const val REQUEST_NOTIF_PERMISSION = 4103
     }
 
     private var audioChannel: MethodChannel? = null
     private var notificationsChannel: MethodChannel? = null
+    private var authCallbackChannel: MethodChannel? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingNotificationRoute: String? = null
+    private var pendingAuthCallbackUri: String? = null
     private var themePlayer: MediaPlayer? = null
     private var currentTrackId: String? = null
     private var pendingUrls: List<String> = emptyList()
@@ -295,6 +298,24 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        val initialAuthUri = extractAniListAuthCallbackUri(intent)
+        if (!initialAuthUri.isNullOrBlank()) {
+            pendingAuthCallbackUri = initialAuthUri
+            intent?.data = null
+        }
+        authCallbackChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUTH_CALLBACK_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialCallbackUri" -> {
+                        val uri = pendingAuthCallbackUri
+                        pendingAuthCallbackUri = null
+                        result.success(uri)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
@@ -436,9 +457,40 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun extractAniListAuthCallbackUri(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val data = intent.data ?: return null
+        val scheme = data.scheme ?: return null
+        if (!scheme.equals("mankai", ignoreCase = true) && !scheme.equals("anilistapp", ignoreCase = true)) {
+            return null
+        }
+        val host = data.host ?: ""
+        if (host.equals("mal-callback", ignoreCase = true)) {
+            return null
+        }
+        val raw = intent.dataString ?: return null
+        val isAniListHost = host.equals("auth", ignoreCase = true) ||
+            host.equals("anilist-callback", ignoreCase = true)
+        if (isAniListHost || raw.contains("access_token=") || raw.contains("error=")) {
+            return raw
+        }
+        return null
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val authUri = extractAniListAuthCallbackUri(intent)
+        if (!authUri.isNullOrBlank()) {
+            intent.data = null
+            val ch = authCallbackChannel
+            if (ch != null) {
+                pendingAuthCallbackUri = null
+                runOnUiThread { ch.invokeMethod("onAuthCallback", authUri) }
+            } else {
+                pendingAuthCallbackUri = authUri
+            }
+        }
         val route = intent.getStringExtra(MankaiNotificationManager.EXTRA_ROUTE)
         if (!route.isNullOrBlank()) {
             val ch = notificationsChannel

@@ -3,6 +3,7 @@ class ApiConstants {
 
   static const String anilistGraphqlUrl = 'https://graphql.anilist.co';
   static const int anilistClientId = 16101;
+  static const String anilistRedirectUri = 'mankai://auth';
   static const String anilistWebsiteUrl = 'https://anilist.co';
   static const String anilistAuthUrl =
       '$anilistWebsiteUrl/api/v2/oauth/authorize?client_id=$anilistClientId&response_type=token';
