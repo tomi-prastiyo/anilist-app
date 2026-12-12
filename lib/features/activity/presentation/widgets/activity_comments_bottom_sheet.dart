@@ -416,8 +416,8 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
           // Comments List
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.brandBlue),
+                ? Center(
+                    child: CircularProgressIndicator(color: context.appAccent),
                   )
                 : _errorMessage != null
                     ? Center(

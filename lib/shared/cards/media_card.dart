@@ -809,7 +809,7 @@ class MediaCard extends StatelessWidget {
                   children: [
                     if (format != null)
                       Flexible(
-                        child: FormatChip(format: format, fontSize: 8.5),
+                        child: FormatChip(format: format, fontSize: 8.5, overImage: true),
                       )
                     else
                       const SizedBox.shrink(),

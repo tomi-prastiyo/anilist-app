@@ -120,7 +120,7 @@ class AppTheme {
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -131,6 +131,16 @@ class AppTheme {
           side: const BorderSide(color: borderColor),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1E293B),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: const Color(0xFFF8FAFC),
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        elevation: 4,
+      ),
     );
   }
 
@@ -138,7 +148,7 @@ class AppTheme {
     const scaffoldBg = AppColors.darkBackground; // #0B1622
     const surfaceColor = AppColors.darkSurface;  // #151F2E
     const cardColor = AppColors.darkSurface;     // #151F2E
-    final borderColor = Colors.white.withValues(alpha: 0.06);
+    const borderColor = Color(0x14FFFFFF);
     const textPrimary = AppColors.darkTextPrimary;     // #EDF1F5
     const textSecondary = AppColors.darkTextSecondary; // #9FADBD
 
@@ -186,8 +196,8 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
-          side: BorderSide(color: borderColor, width: 1),
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: borderColor, width: 1),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -196,22 +206,22 @@ class AppTheme {
         hintStyle: const TextStyle(color: AppColors.darkTextMuted, fontSize: 13),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: BorderSide(color: borderColor),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: borderColor),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: BorderSide(color: borderColor),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: AppColors.brandBlue, width: 1.5),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surfaceColor,
-        side: BorderSide(color: borderColor),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        side: const BorderSide(color: borderColor),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         labelStyle: textTheme.labelSmall?.copyWith(color: textSecondary, fontWeight: FontWeight.w600),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -221,7 +231,7 @@ class AppTheme {
         type: BottomNavigationBarType.fixed,
         elevation: 0,
       ),
-      dividerTheme: DividerThemeData(
+      dividerTheme: const DividerThemeData(
         color: borderColor,
         thickness: 1,
         space: 1,
@@ -230,7 +240,7 @@ class AppTheme {
         backgroundColor: surfaceColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -238,8 +248,21 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: borderColor),
+          side: const BorderSide(color: borderColor),
         ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1E2C3E),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: borderColor),
+        ),
+        elevation: 4,
       ),
     );
   }
@@ -346,7 +369,7 @@ class AppTheme {
         backgroundColor: palette.surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -356,6 +379,19 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: terminalBorder),
         ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF2B1B42),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: palette.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: terminalBorder),
+        ),
+        elevation: 4,
       ),
     );
   }

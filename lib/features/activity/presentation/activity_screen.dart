@@ -457,7 +457,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     decoration: BoxDecoration(
                       color: context.appInputSurface,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                      border: Border.all(color: context.appBorder),
                     ),
                     child: Row(
                       children: [
@@ -509,7 +509,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
+                      color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.08),
                       blurRadius: 4,
                       offset: const Offset(0, 1),
                     )
@@ -523,7 +523,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
               fontFamily: 'Overpass',
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : context.appTextSecondary,
+              color: selected ? context.appTextPrimary : context.appTextSecondary,
             ),
           ),
         ),

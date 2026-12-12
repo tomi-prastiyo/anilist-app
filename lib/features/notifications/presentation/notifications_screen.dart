@@ -317,7 +317,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             ? 'No Unread Notifications'
                             : (_selectedFilter == 'ALL'
                                 ? 'No Notifications Yet'
-                                : 'No $_selectedFilter Notifications'),
+                                : 'No ${_filterEmptyLabel(_selectedFilter)} Notifications'),
                         subtitle: 'You are all caught up with recent updates!',
                         icon: Icons.notifications_none_rounded,
                       )
@@ -386,8 +386,23 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
+  String _filterEmptyLabel(String key) {
+    switch (key) {
+      case 'AIRING':
+        return 'Airing';
+      case 'ACTIVITY':
+        return 'Activity';
+      case 'FOLLOWS':
+        return 'Follows';
+      default:
+        if (key.isEmpty) return '';
+        return '${key[0].toUpperCase()}${key.substring(1).toLowerCase()}';
+    }
+  }
+
   Widget _buildFilterChip(String label, String filterKey) {
     final isSelected = _selectedFilter == filterKey;
+    final accent = context.appAccent;
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -396,10 +411,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.brandBlue.withValues(alpha: 0.2) : context.appCard,
+          color: isSelected ? accent.withValues(alpha: 0.2) : context.appCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? AppColors.brandBlue : context.appBorder,
+            color: isSelected ? accent : context.appBorder,
           ),
         ),
         child: Text(
@@ -408,7 +423,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             fontFamily: 'Overpass',
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: isSelected ? AppColors.brandBlue : context.appTextSecondary,
+            color: isSelected ? accent : context.appTextSecondary,
           ),
         ),
       ),

@@ -525,7 +525,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                               child: ClipOval(
                                 child: userAvatar != null
                                     ? AppNetworkImage(imageUrl: userAvatar, fit: BoxFit.cover)
-                                    : const Icon(Icons.person, size: 40, color: AppColors.darkTextSecondary),
+                                    : Icon(Icons.person, size: 40, color: context.appTextSecondary),
                               ),
                             ),
                             if (isOwn && isAuthenticated)
@@ -629,7 +629,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                                   ? Icons.check_rounded
                                                   : (_isFollower ? Icons.sync_alt_rounded : Icons.person_add_rounded),
                                               size: 13,
-                                              color: _isFollowing ? accentColor : Colors.white,
+                                              color: _isFollowing
+                                                  ? accentColor
+                                                  : AppColors.foregroundOn(accentColor),
                                             ),
                                             const SizedBox(width: 4),
                                             Text(
@@ -640,7 +642,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                                 fontFamily: 'Overpass',
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w800,
-                                                color: _isFollowing ? accentColor : Colors.white,
+                                                color: _isFollowing
+                                                    ? accentColor
+                                                    : AppColors.foregroundOn(accentColor),
                                               ),
                                             ),
                                           ],
@@ -688,22 +692,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                                         decoration: BoxDecoration(
-                                          color: AppColors.brandBlue.withValues(alpha: 0.18),
+                                          color: accentColor.withValues(alpha: 0.18),
                                           borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: AppColors.brandBlue.withValues(alpha: 0.6)),
+                                          border: Border.all(color: accentColor.withValues(alpha: 0.6)),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(Icons.south_west_rounded, size: 10, color: AppColors.brandBlue),
-                                            SizedBox(width: 4),
+                                            Icon(Icons.south_west_rounded, size: 10, color: accentColor),
+                                            const SizedBox(width: 4),
                                             Text(
                                               'Follows you',
                                               style: TextStyle(
                                                 fontFamily: 'Overpass',
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w800,
-                                                color: AppColors.brandBlue,
+                                                color: accentColor,
                                               ),
                                             ),
                                           ],

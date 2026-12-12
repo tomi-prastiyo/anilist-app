@@ -205,22 +205,18 @@ class AppColors {
   }
 
   // Dynamic Theme-Aware Helpers
-  static Color background(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkBackground : lightBackground;
-  static Color surface(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkSurface : lightSurface;
-  static Color card(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkCard : lightCard;
-  static Color border(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0x14FFFFFF) : lightBorder;
-  static Color textPrimary(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkTextPrimary : lightTextPrimary;
-  static Color textSecondary(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkTextSecondary : lightTextSecondary;
-  static Color textMuted(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkTextMuted : lightTextMuted;
-  static Color inputSurface(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkSurfaceInput : Colors.white;
+  static Color background(BuildContext context) => context.appBackground;
+  static Color surface(BuildContext context) => context.appSurface;
+  static Color card(BuildContext context) => context.appCard;
+  static Color border(BuildContext context) => context.appBorder;
+  static Color textPrimary(BuildContext context) => context.appTextPrimary;
+  static Color textSecondary(BuildContext context) => context.appTextSecondary;
+  static Color textMuted(BuildContext context) => context.appTextMuted;
+  static Color inputSurface(BuildContext context) => context.appInputSurface;
+
+  /// Returns [Colors.black] or [Colors.white] for crisp legibility over [background].
+  static Color foregroundOn(Color background) =>
+      background.computeLuminance() > 0.55 ? Colors.black : Colors.white;
 }
 
 /// Convenience extension on [BuildContext] for clean, responsive theming.
@@ -240,6 +236,7 @@ extension ThemeContext on BuildContext {
   Color get appTextMuted => appPalette.textMuted;
   Color get appInputSurface => appPalette.inputSurface;
   Color get appAccent => appPalette.accent;
+  Color get appOnAccent => AppColors.foregroundOn(appAccent);
   Color get appSecondaryAccent => appPalette.secondaryAccent;
   bool get isYuYuYu => appPalette.isYuYuYu;
 }

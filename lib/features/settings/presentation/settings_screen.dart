@@ -86,29 +86,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void _showLogoutDialog() {
     showDialog(
       context: context,
-      builder: (context) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
+      builder: (dialogCtx) {
         return AlertDialog(
-          backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          backgroundColor: dialogCtx.appSurface,
           title: const Text('Log Out', style: TextStyle(fontWeight: FontWeight.w800)),
           content: const Text(
             'Are you sure you want to log out of AniList? Your offline data and preferences will be preserved.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogCtx).pop(),
               child: Text(
                 'Cancel',
                 style: TextStyle(
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+                  color: dialogCtx.appTextSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.of(context).pop();
+                Navigator.of(dialogCtx).pop();
                 Navigator.of(context).pop(); // Back to main shell
                 ref.read(authControllerProvider.notifier).logout();
               },
@@ -551,13 +549,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9),
+                        color: context.appInputSurface,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: cardBorder),
                       ),
                       child: DropdownButton<String>(
                         value: titleLanguage,
-                        dropdownColor: isDark ? AppColors.darkSurface : Colors.white,
+                        dropdownColor: context.appSurface,
                         underline: const SizedBox.shrink(),
                         icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
                         items: const [
@@ -769,7 +767,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ElevatedButton.icon(
                   onPressed: _clearCache,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark ? AppColors.darkBackground : const Color(0xFFF1F5F9),
+                    backgroundColor: context.appInputSurface,
                     foregroundColor: context.appAccent,
                     elevation: 0,
                     side: BorderSide(color: cardBorder),
@@ -1391,9 +1389,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.darkBackground
-                                    : const Color(0xFFF1F5F9),
+                                color: context.appInputSurface,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: cardBorder),
                               ),
@@ -1402,8 +1398,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         .contains(notifSettings.airingLeadMinutes)
                                     ? notifSettings.airingLeadMinutes
                                     : 0,
-                                dropdownColor:
-                                    isDark ? AppColors.darkSurface : Colors.white,
+                                dropdownColor: context.appSurface,
                                 underline: const SizedBox.shrink(),
                                 icon: const Icon(
                                   Icons.keyboard_arrow_down_rounded,
@@ -1529,9 +1524,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.darkBackground
-                                    : const Color(0xFFF1F5F9),
+                                color: context.appInputSurface,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: cardBorder),
                               ),
@@ -1540,8 +1533,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         .contains(notifSettings.checkIntervalMinutes)
                                     ? notifSettings.checkIntervalMinutes
                                     : 30,
-                                dropdownColor:
-                                    isDark ? AppColors.darkSurface : Colors.white,
+                                dropdownColor: context.appSurface,
                                 underline: const SizedBox.shrink(),
                                 icon: const Icon(
                                   Icons.keyboard_arrow_down_rounded,

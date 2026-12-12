@@ -1040,7 +1040,10 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Copied "${item.songName}" to clipboard'),
+        content: Text(
+          'Copied "${item.songName}" to clipboard',
+          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
+        ),
         duration: const Duration(seconds: 2),
         backgroundColor: context.appAccent,
         behavior: SnackBarBehavior.floating,

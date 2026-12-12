@@ -224,16 +224,19 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                   onPressed: (_isSaving || !_hasChanges) ? null : _saveCurrent,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.accentColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.foregroundOn(widget.accentColor),
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   child: _isSaving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.foregroundOn(widget.accentColor),
+                          ),
                         )
                       : const Text(
                           'Save',
@@ -270,7 +273,9 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                       fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: selected ? Colors.white : context.appTextSecondary,
+                      color: selected
+                          ? AppColors.foregroundOn(widget.accentColor)
+                          : context.appTextSecondary,
                     ),
                     side: BorderSide(color: selected ? widget.accentColor : context.appBorder),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

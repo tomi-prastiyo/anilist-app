@@ -47,7 +47,10 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final repo = ref.read(characterStaffRepositoryProvider);
       final character = await repo.fetchCharacter(widget.characterId);
@@ -111,10 +114,18 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(body: Center(child: CircularProgressIndicator(color: context.appAccent)));
+      return Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(),
+        body: Center(child: CircularProgressIndicator(color: context.appAccent)),
+      );
     }
     if (_error != null) {
-      return Scaffold(appBar: AppBar(), body: ErrorView(message: _error!, onRetry: _load));
+      return Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(),
+        body: ErrorView(message: _error!, onRetry: _load),
+      );
     }
 
     final name = _data!['name']?['userPreferred'] ?? _data!['name']?['full'] ?? 'Character';
@@ -308,83 +319,85 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                   ),
                   const SizedBox(height: 24),
                 ],
-                Text(
-                  'Media Appearances',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.appTextPrimary),
-                ),
-                const SizedBox(height: 12),
-                ...mediaEdges.asMap().entries.map((entry) {
-                  final idx = entry.key;
-                  final edge = entry.value;
-                  final media = edge['node'] as Map<String, dynamic>?;
-                  final mediaId = media?['id'] as int?;
-                  final role = edge['characterRole'] as String? ?? '';
-                  final vaList = (edge['voiceActors'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-                  final va = vaList.isNotEmpty ? vaList.first : null;
+                if (mediaEdges.isNotEmpty) ...[
+                  Text(
+                    'Media Appearances',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.appTextPrimary),
+                  ),
+                  const SizedBox(height: 12),
+                  ...mediaEdges.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final edge = entry.value;
+                    final media = edge['node'] as Map<String, dynamic>?;
+                    final mediaId = media?['id'] as int?;
+                    final role = edge['characterRole'] as String? ?? '';
+                    final vaList = (edge['voiceActors'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+                    final va = vaList.isNotEmpty ? vaList.first : null;
 
-                  return TactileScale(
-                    onTap: mediaId == null
-                        ? null
-                        : () => Navigator.of(context).push(
-                              AppPageRoute(page: MediaDetailScreen(mediaId: mediaId)),
+                    return TactileScale(
+                      onTap: mediaId == null
+                          ? null
+                          : () => Navigator.of(context).push(
+                                AppPageRoute(page: MediaDetailScreen(mediaId: mediaId)),
+                              ),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: context.appCard,
+                          borderRadius: AppSpacing.borderRadius12,
+                          border: Border.all(color: context.appBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            AppNetworkImage(
+                              imageUrl: media?['coverImage']?['large'] as String? ??
+                                  media?['coverImage']?['medium'] as String?,
+                              width: 54,
+                              height: 78,
+                              borderRadius: AppSpacing.borderRadius8,
                             ),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: context.appCard,
-                        borderRadius: AppSpacing.borderRadius12,
-                        border: Border.all(color: context.appBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          AppNetworkImage(
-                            imageUrl: media?['coverImage']?['large'] as String? ??
-                                media?['coverImage']?['medium'] as String?,
-                            width: 54,
-                            height: 78,
-                            borderRadius: AppSpacing.borderRadius8,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  media?['title']?['userPreferred'] ?? '',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                    color: context.appTextPrimary,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    media?['title']?['userPreferred'] ?? '',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: context.appTextPrimary,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(role, style: TextStyle(color: context.appAccent, fontSize: 11, fontWeight: FontWeight.w700)),
-                              ],
+                                  const SizedBox(height: 3),
+                                  Text(role, style: TextStyle(color: context.appAccent, fontSize: 11, fontWeight: FontWeight.w700)),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (va != null) ...[
-                            const SizedBox(width: 8),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  va['name']?['userPreferred'] ?? '',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.appTextPrimary),
-                                ),
-                                Text('Japanese', style: TextStyle(fontSize: 10, color: context.appTextMuted)),
-                              ],
-                            ),
-                            const SizedBox(width: 8),
-                            AppAvatar(imageUrl: va['image']?['medium'] as String?, size: 38),
+                            if (va != null) ...[
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    va['name']?['userPreferred'] ?? '',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.appTextPrimary),
+                                  ),
+                                  Text('Japanese', style: TextStyle(fontSize: 10, color: context.appTextMuted)),
+                                ],
+                              ),
+                              const SizedBox(width: 8),
+                              AppAvatar(imageUrl: va['image']?['medium'] as String?, size: 38),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ).animateEntrance(index: idx);
-                }),
+                    ).animateEntrance(index: idx);
+                  }),
+                ],
               ],
             ),
           ),

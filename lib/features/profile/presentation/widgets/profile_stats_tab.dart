@@ -185,6 +185,7 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
     required Color accentColor,
     required VoidCallback onTap,
   }) {
+    final onAccent = AppColors.foregroundOn(accentColor);
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -212,7 +213,7 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
             Icon(
               icon,
               size: 14,
-              color: selected ? Colors.white : context.appTextSecondary,
+              color: selected ? onAccent : context.appTextSecondary,
             ),
             const SizedBox(width: 6),
             Text(
@@ -221,7 +222,7 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                 fontFamily: 'Overpass',
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : context.appTextSecondary,
+                color: selected ? onAccent : context.appTextSecondary,
               ),
             ),
           ],

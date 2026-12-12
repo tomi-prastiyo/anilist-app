@@ -114,6 +114,7 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
     final selectedDate = _days[_selectedDayIndex];
     final titleLang = ref.watch(titleLanguageProvider);
     final accent = context.appAccent;
+    final onAccent = AppColors.foregroundOn(accent);
     final isAuthenticated = ref.watch(authControllerProvider) is Authenticated;
     final filterByMyList = isAuthenticated && _onlyMyList;
     final animeLists = ref.watch(animeListControllerProvider).valueOrNull ?? const [];
@@ -224,7 +225,7 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                               fontFamily: 'Overpass',
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color: isSelected ? Colors.white : context.appTextPrimary,
+                              color: isSelected ? onAccent : context.appTextPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -235,7 +236,7 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                               color: isSelected
-                                  ? Colors.white.withValues(alpha: 0.85)
+                                  ? onAccent.withValues(alpha: 0.85)
                                   : context.appTextSecondary,
                             ),
                           ),

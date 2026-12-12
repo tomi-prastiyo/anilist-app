@@ -733,7 +733,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                       color: isSelected ? accentColor : context.appSurface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: isSelected ? accentColor : Colors.white.withValues(alpha: 0.08),
+                        color: isSelected ? accentColor : context.appBorder,
                       ),
                       boxShadow: isSelected
                           ? [
