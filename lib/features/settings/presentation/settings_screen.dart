@@ -750,7 +750,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 for (final entry in [
-                  ('App Version', '1.9.0 (Mankai)', textSecondary, FontWeight.w400, null),
+                  ('App Version', '1.10.0 (Mankai)', textSecondary, FontWeight.w400, null),
                   ('API Backend', 'AniList GraphQL v2', textSecondary, FontWeight.w400, null),
                   (
                     'Data Source',
