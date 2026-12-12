@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../shared/feedback/error_view.dart';
 
 class AniListProfileMediaWebViewScreen extends StatefulWidget {
   const AniListProfileMediaWebViewScreen({super.key});
@@ -21,6 +22,7 @@ class _AniListProfileMediaWebViewScreenState
 
   late final WebViewController _controller;
   double _progress = 0;
+  String? _errorMessage;
   bool _showTipBanner = true;
 
   @override
@@ -33,6 +35,16 @@ class _AniListProfileMediaWebViewScreenState
           onProgress: (p) {
             if (mounted) {
               setState(() => _progress = (p / 100.0).clamp(0.0, 1.0));
+            }
+          },
+          onPageStarted: (_) {
+            if (mounted) setState(() => _errorMessage = null);
+          },
+          onWebResourceError: (error) {
+            if ((error.isForMainFrame ?? true) && mounted) {
+              setState(() => _errorMessage = error.description.isNotEmpty
+                  ? error.description
+                  : 'Failed to load AniList settings.');
             }
           },
         ),
@@ -66,94 +78,117 @@ class _AniListProfileMediaWebViewScreenState
     final fgOnAccent =
         accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
 
-    return Scaffold(
-      backgroundColor: context.appBackground,
-      appBar: AppBar(
-        title: const Text(
-          'Edit Avatar & Banner',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Reload',
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            onPressed: () => _controller.reload(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _controller.canGoBack()) {
+          await _controller.goBack();
+        } else if (mounted) {
+          nav.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.appBackground,
+        appBar: AppBar(
+          title: const Text(
+            'Edit Avatar & Banner',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          IconButton(
-            tooltip: 'Open in Browser',
-            icon: const Icon(Icons.open_in_new_rounded, size: 19),
-            onPressed: _openInExternalBrowser,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: fgOnAccent,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text(
-                'Done & Sync',
-                style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+          actions: [
+            IconButton(
+              tooltip: 'Reload',
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              onPressed: () {
+                setState(() => _errorMessage = null);
+                _controller.reload();
+              },
+            ),
+            IconButton(
+              tooltip: 'Open in Browser',
+              icon: const Icon(Icons.open_in_new_rounded, size: 19),
+              onPressed: _openInExternalBrowser,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: fgOnAccent,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text(
+                  'Done & Sync',
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_progress > 0 && _progress < 1)
-            LinearProgressIndicator(
-              value: _progress,
-              minHeight: 2.5,
-              color: accent,
-              backgroundColor: context.appSurface,
-            ),
-          if (_showTipBanner)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-              color: accent.withValues(alpha: 0.12),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, size: 16, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Upload your new Avatar or Banner on AniList below, then tap Done & Sync.',
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: context.appTextPrimary,
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_progress > 0 && _progress < 1)
+              LinearProgressIndicator(
+                value: _progress,
+                minHeight: 2.5,
+                color: accent,
+                backgroundColor: context.appSurface,
+              ),
+            if (_showTipBanner)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                color: accent.withValues(alpha: 0.12),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 16, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Upload your new Avatar or Banner on AniList below, then tap Done & Sync.',
+                        style: TextStyle(
+                          fontFamily: 'Overpass',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: context.appTextPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: context.appTextSecondary,
+                    IconButton(
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: context.appTextSecondary,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                      onPressed: () => setState(() => _showTipBanner = false),
                     ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-                    onPressed: () => setState(() => _showTipBanner = false),
-                  ),
-                ],
+                  ],
+                ),
               ),
+            Expanded(
+              child: _errorMessage != null
+                  ? ErrorView(
+                      message: _errorMessage!,
+                      onRetry: () {
+                        setState(() => _errorMessage = null);
+                        _controller.reload();
+                      },
+                    )
+                  : WebViewWidget(controller: _controller),
             ),
-          Expanded(
-            child: WebViewWidget(controller: _controller),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

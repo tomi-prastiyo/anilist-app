@@ -6,6 +6,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../shared/cards/media_card.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../home/data/home_repository.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
@@ -26,11 +27,27 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
   List<Map<String, dynamic>> _mediaList = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
 
   final List<String> _seasons = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
   late final List<int> _years;
+
+  String _formatSeasonLabel(String season) {
+    switch (season.toUpperCase()) {
+      case 'WINTER':
+        return 'Winter';
+      case 'SPRING':
+        return 'Spring';
+      case 'SUMMER':
+        return 'Summer';
+      case 'FALL':
+        return 'Fall';
+      default:
+        return season;
+    }
+  }
 
   @override
   void initState() {
@@ -70,6 +87,7 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
         _hasNextPage = true;
         _isLoading = true;
         _isLoadingMore = false;
+        _error = null;
         _mediaList = [];
       });
     } else {
@@ -105,9 +123,10 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
+          if (reset) _error = e.toString();
           _isLoading = false;
           _isLoadingMore = false;
         });
@@ -174,7 +193,7 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
                           return DropdownMenuItem(
                             value: s,
                             child: Text(
-                              s,
+                              _formatSeasonLabel(s),
                               style: TextStyle(
                                 fontFamily: 'Overpass',
                                 fontSize: 13,
@@ -249,7 +268,12 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
       ),
       body: _isLoading
           ? const ShimmerMediaGrid(count: 9)
-          : _mediaList.isEmpty
+          : (_error != null && _mediaList.isEmpty)
+              ? ErrorView(
+                  message: _error!,
+                  onRetry: () => _loadSeasonalMedia(reset: true),
+                )
+              : _mediaList.isEmpty
               ? const EmptyView(
                   title: 'No Anime Found',
                   subtitle: 'No seasonal anime found for this season and year.',
@@ -266,11 +290,12 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
                       SliverPadding(
                         padding: const EdgeInsets.all(AppSpacing.p16),
                         sliver: SliverGrid(
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            childAspectRatio: 0.66,
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount:
+                                MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
+                            childAspectRatio: 0.67,
                             crossAxisSpacing: 12,
-                            mainAxisSpacing: 14,
+                            mainAxisSpacing: 12,
                           ),
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {

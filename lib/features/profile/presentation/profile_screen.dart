@@ -173,8 +173,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     if (profileId == null) return;
 
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => UserFollowsScreen(
+      AppPageRoute(
+        page: UserFollowsScreen(
           userId: profileId,
           userName: profileName,
           initialTab: tab,
@@ -188,8 +188,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final prevBanner = _userProfile?['bannerImage'] as String?;
 
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => const AniListProfileMediaWebViewScreen(),
+      AppPageRoute(
+        page: const AniListProfileMediaWebViewScreen(),
       ),
     );
     if (!mounted) return;
@@ -238,7 +238,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               tooltip: 'Settings',
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                  AppPageRoute(page: const SettingsScreen()),
                 );
               },
             ),
@@ -393,7 +393,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                       onPressed: () {
                         Navigator.of(context).push(
-                          MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                          AppPageRoute(page: const SettingsScreen()),
                         );
                       },
                     ),

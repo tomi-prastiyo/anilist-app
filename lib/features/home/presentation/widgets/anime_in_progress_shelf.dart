@@ -134,6 +134,7 @@ class AnimeInProgressShelf extends ConsumerWidget {
                 },
               ),
             ),
+            const SizedBox(height: 18),
           ],
         );
       },

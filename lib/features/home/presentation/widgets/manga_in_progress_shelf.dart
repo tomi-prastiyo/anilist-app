@@ -15,13 +15,12 @@ import '../../../media_list/presentation/media_list_screen.dart';
 class MangaInProgressShelf extends ConsumerWidget {
   const MangaInProgressShelf({super.key});
 
-  static const Color _mangaPurple = Color(0xFF7C57E8);
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mangaListState = ref.watch(mangaListControllerProvider);
     final titleLang = ref.watch(titleLanguageProvider);
-    final accent = context.isYuYuYu ? context.appSecondaryAccent : _mangaPurple;
+    final accent =
+        context.isYuYuYu ? context.appSecondaryAccent : AppColors.statusRepeating;
 
     return mangaListState.maybeWhen(
       data: (lists) {
@@ -139,6 +138,7 @@ class MangaInProgressShelf extends ConsumerWidget {
                 },
               ),
             ),
+            const SizedBox(height: 18),
           ],
         );
       },

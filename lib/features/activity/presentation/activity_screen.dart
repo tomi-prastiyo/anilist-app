@@ -4,6 +4,7 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../profile/presentation/profile_screen.dart';
@@ -32,6 +33,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   List<Map<String, dynamic>> _activities = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   final Set<int> _togglingLikeIds = {};
@@ -58,6 +60,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     if (reset) {
       setState(() {
         _isLoading = true;
+        _error = null;
         _currentPage = 1;
       });
     } else {
@@ -88,13 +91,15 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           }
           _currentPage = page;
           _hasNextPage = pageInfo?['hasNextPage'] as bool? ?? false;
+          _error = null;
           _isLoading = false;
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
+          if (reset) _error = e.toString();
           _isLoading = false;
           _isLoadingMore = false;
         });
@@ -275,7 +280,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         Expanded(
           child: _isLoading
               ? const ShimmerListCard(count: 5)
-              : RefreshIndicator(
+              : (_error != null && _activities.isEmpty)
+                  ? ErrorView(
+                      message: _error!,
+                      onRetry: () => _load(page: 1),
+                    )
+                  : RefreshIndicator(
                   onRefresh: () => _load(page: 1),
                   color: accentColor,
                   backgroundColor: context.appSurface,
@@ -425,7 +435,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                             ).animateEntrance(index: index);
                           },
                         ),
-                ),
+                      ),
         ),
       ],
     );
@@ -463,7 +473,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                       children: [
                         _buildAppBarSegment(
                           context,
-                          label: 'Friends Only',
+                          label: 'Following',
                           selected: _isFollowing,
                           onTap: () {
                             if (!_isFollowing) {

@@ -60,7 +60,7 @@ class ProgressShelfCard extends StatelessWidget {
     return TactileScale(
       onTap: onTap,
       child: Container(
-        width: onIncrementVolume != null ? 310 : 292,
+        width: 300,
         decoration: BoxDecoration(
           color: context.appSurface,
           borderRadius: BorderRadius.circular(14),

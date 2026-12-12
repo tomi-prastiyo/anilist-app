@@ -5,9 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../media_detail/data/media_detail_repository.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
@@ -52,11 +55,49 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
   bool _isSynopsisExpanded = false;
   bool _isQuickUpdating = false;
   bool _hasEditedEntry = false;
+  final ScrollController _scrollController = ScrollController();
+  bool _isAppBarCollapsed = false;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     Future.microtask(_loadDetail);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final collapsed = _scrollController.hasClients && _scrollController.offset > 170;
+    if (collapsed != _isAppBarCollapsed && mounted) {
+      setState(() => _isAppBarCollapsed = collapsed);
+    }
+  }
+
+  Color _statusButtonColor(BuildContext context, MalListEntry entry) {
+    if (!entry.isInList) return context.appAccent;
+    if (entry.isRepeating) return AppColors.statusRepeating;
+    switch (entry.listStatus) {
+      case 'watching':
+      case 'reading':
+        return AppColors.statusWatching;
+      case 'completed':
+        return AppColors.statusCompleted;
+      case 'on_hold':
+        return AppColors.statusPaused;
+      case 'dropped':
+        return AppColors.statusDropped;
+      case 'plan_to_watch':
+      case 'plan_to_read':
+        return AppColors.statusPlanning;
+      default:
+        return context.appAccent;
+    }
   }
 
   Future<void> _loadDetail() async {
@@ -142,6 +183,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
     final maxProg = entry.maxProgress;
     if (maxProg != null && maxProg > 0 && entry.progress >= maxProg) return;
 
+    HapticFeedback.lightImpact();
     setState(() => _isQuickUpdating = true);
     final nextProg = entry.progress + 1;
     final shouldComplete =
@@ -206,7 +248,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
       final aniId = (resolved[widget.malId]?['id'] as num?)?.toInt();
       if (aniId != null && aniId > 0) {
         Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => MediaDetailScreen(mediaId: aniId)),
+          AppPageRoute(page: MediaDetailScreen(mediaId: aniId)),
         );
       } else {
         ScaffoldMessenger.of(context)
@@ -275,7 +317,9 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
           backgroundColor: context.appBackground,
           title: Text(widget.previewEntry?.title ?? 'MyAnimeList Detail'),
         ),
-        body: const Center(child: CircularProgressIndicator(color: _malBlue)),
+        body: Center(
+          child: CircularProgressIndicator(color: context.appAccent),
+        ),
       );
     }
 
@@ -286,28 +330,9 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
           backgroundColor: context.appBackground,
           title: const Text('MyAnimeList Detail'),
         ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _errorMessage ?? 'Failed to load MAL entry details.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.style(
-                    fontSize: 13.5,
-                    color: context.appTextSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: _loadDetail,
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          ),
+        body: ErrorView(
+          message: _errorMessage ?? 'Failed to load MAL entry details.',
+          onRetry: _loadDetail,
         ),
       );
     }
@@ -385,11 +410,27 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
       child: Scaffold(
         backgroundColor: context.appBackground,
         body: CustomScrollView(
+          controller: _scrollController,
           slivers: [
             SliverAppBar(
-              expandedHeight: 270,
+              expandedHeight: 295,
               pinned: true,
               backgroundColor: context.appSurface,
+              title: AnimatedOpacity(
+                opacity: _isAppBarCollapsed ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: Text(
+                  detail.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Overpass',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: context.appTextPrimary,
+                  ),
+                ),
+              ),
               leading: IconButton(
                 icon: Container(
                   padding: const EdgeInsets.all(7),
@@ -412,13 +453,13 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   icon: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
+                      color: Colors.black.withValues(alpha: 0.6),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.manage_search_rounded,
                       color: Colors.white,
-                      size: 19,
+                      size: 20,
                     ),
                   ),
                 ),
@@ -428,13 +469,13 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   icon: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
+                      color: Colors.black.withValues(alpha: 0.6),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.open_in_new_rounded,
                       color: Colors.white,
-                      size: 18,
+                      size: 20,
                     ),
                   ),
                 ),
@@ -453,28 +494,53 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.28, 0.68, 1.0],
+                          stops: const [0.0, 0.25, 0.65, 1.0],
                           colors: [
                             Colors.black.withValues(alpha: 0.45),
                             Colors.transparent,
-                            context.appBackground.withValues(alpha: 0.84),
+                            context.appBackground.withValues(alpha: 0.78),
                             context.appBackground,
                           ],
                         ),
                       ),
                     ),
                     Positioned(
-                      bottom: 14,
+                      bottom: 16,
                       left: 16,
                       right: 16,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          AppNetworkImage(
-                            imageUrl: detail.pictureUrl,
-                            width: 92,
-                            height: 134,
-                            borderRadius: AppSpacing.borderRadius8,
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: AppSpacing.borderRadius8,
+                              border: context.isYuYuYu
+                                  ? Border.all(
+                                      color: YuYuYuAssets.shinjuGold
+                                          .withValues(alpha: 0.7),
+                                      width: 1.5,
+                                    )
+                                  : null,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.4),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 6),
+                                ),
+                                if (context.isYuYuYu)
+                                  BoxShadow(
+                                    color: context.appAccent
+                                        .withValues(alpha: 0.25),
+                                    blurRadius: 14,
+                                  ),
+                              ],
+                            ),
+                            child: AppNetworkImage(
+                              imageUrl: detail.pictureUrl,
+                              width: 96,
+                              height: 138,
+                              borderRadius: AppSpacing.borderRadius8,
+                            ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -546,69 +612,84 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: malState.isConnected ? _openEditor : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _malBlue,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppSpacing.borderRadius12,
-                          ),
-                        ),
-                        icon: Icon(
-                          entry.isInList
-                              ? Icons.edit_rounded
-                              : Icons.add_rounded,
-                          size: 18,
-                        ),
-                        label: Text(
-                          !malState.isConnected
-                              ? 'Connect MAL to Track'
-                              : (entry.isInList
-                                  ? '$statusLabel • $unit ${entry.progress}${maxProg != null && maxProg > 0 ? ' / $maxProg' : ''}'
-                                  : 'Add to MAL List'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                    if (canIncrement) ...[
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 46,
-                        child: FilledButton.tonal(
-                          onPressed: _isQuickUpdating ? null : _quickIncrement,
-                          style: FilledButton.styleFrom(
-                            backgroundColor:
-                                context.appAccent.withValues(alpha: 0.16),
-                            foregroundColor: context.appAccent,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppSpacing.borderRadius12,
+                child: Builder(
+                  builder: (context) {
+                    final btnColor = _statusButtonColor(context, entry);
+                    final btnFg = AppColors.foregroundOn(btnColor);
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: malState.isConnected ? _openEditor : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: btnColor,
+                              foregroundColor: btnFg,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppSpacing.borderRadius12,
+                              ),
+                            ),
+                            icon: Icon(
+                              entry.isInList
+                                  ? Icons.edit_rounded
+                                  : Icons.add_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              !malState.isConnected
+                                  ? 'Connect MAL to Track'
+                                  : (entry.isInList
+                                      ? '$statusLabel • $unit ${entry.progress}${maxProg != null && maxProg > 0 ? ' / $maxProg' : ''}'
+                                      : 'Add to MAL List'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
-                          child: _isQuickUpdating
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : Text(
-                                  '+1 $unit',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
                         ),
-                      ),
-                    ],
-                  ],
+                        if (canIncrement) ...[
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            height: 46,
+                            child: FilledButton.tonal(
+                              onPressed:
+                                  _isQuickUpdating ? null : _quickIncrement,
+                              style: FilledButton.styleFrom(
+                                backgroundColor:
+                                    context.appAccent.withValues(alpha: 0.16),
+                                foregroundColor: context.appAccent,
+                                side: BorderSide(
+                                  color:
+                                      context.appAccent.withValues(alpha: 0.4),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppSpacing.borderRadius12,
+                                ),
+                              ),
+                              child: _isQuickUpdating
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: context.appAccent,
+                                      ),
+                                    )
+                                  : Text(
+                                      '+1 $unit',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -705,10 +786,11 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   if (detail.background != null &&
                       detail.background!.isNotEmpty) ...[
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(12),
+                        color: context.appCard,
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: context.appBorder),
                       ),
                       child: Column(
@@ -717,12 +799,12 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                           Text(
                             'Background',
                             style: AppTypography.style(
-                              fontSize: 13,
+                              fontSize: 16,
                               fontWeight: FontWeight.w800,
                               color: context.appTextPrimary,
                             ),
                           ),
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 6),
                           Text(
                             detail.background!,
                             style: AppTypography.style(
@@ -748,42 +830,48 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   ),
                   const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: context.appSurface,
-                      borderRadius: BorderRadius.circular(12),
+                      color: context.appCard,
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: context.appBorder),
                     ),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      children: infoRows.map((row) {
-                        return SizedBox(
-                          width: (MediaQuery.sizeOf(context).width - 72) / 2,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                row.label,
-                                style: AppTypography.style(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.appTextMuted,
-                                ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final colWidth = (constraints.maxWidth - 12) / 2;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 10,
+                          children: infoRows.map((row) {
+                            return SizedBox(
+                              width: colWidth > 0 ? colWidth : null,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    row.label,
+                                    style: AppTypography.style(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.appTextMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    row.value,
+                                    style: AppTypography.style(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.appTextPrimary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                row.value,
-                                style: AppTypography.style(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.appTextPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
+                            );
+                          }).toList(),
                         );
-                      }).toList(),
+                      },
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -793,7 +881,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                     Text(
                       'Genres',
                       style: AppTypography.style(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
                       ),
@@ -809,7 +897,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: context.appSurface,
+                            color: context.appCard,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: context.appBorder),
                           ),
@@ -832,10 +920,11 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                       detail.jaTitle != null ||
                       detail.synonyms.isNotEmpty) ...[
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(12),
+                        color: context.appCard,
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: context.appBorder),
                       ),
                       child: Column(
@@ -844,7 +933,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                           Text(
                             'Alternative Titles',
                             style: AppTypography.style(
-                              fontSize: 14,
+                              fontSize: 16,
                               fontWeight: FontWeight.w800,
                               color: context.appTextPrimary,
                             ),
@@ -885,7 +974,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                     Text(
                       'Gallery',
                       style: AppTypography.style(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
                       ),
@@ -913,7 +1002,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                     Text(
                       'Related on MAL',
                       style: AppTypography.style(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
                       ),
@@ -932,8 +1021,8 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                             child: InkWell(
                               borderRadius: AppSpacing.borderRadius8,
                               onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => MalMediaDetailScreen(
+                                AppPageRoute(
+                                  page: MalMediaDetailScreen(
                                     malId: rel.malId,
                                     isManga: widget.isManga,
                                   ),
@@ -984,7 +1073,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                     Text(
                       'Recommendations',
                       style: AppTypography.style(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
                       ),
@@ -1003,8 +1092,8 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                             child: InkWell(
                               borderRadius: AppSpacing.borderRadius8,
                               onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => MalMediaDetailScreen(
+                                AppPageRoute(
+                                  page: MalMediaDetailScreen(
                                     malId: rec.malId,
                                     isManga: widget.isManga,
                                   ),

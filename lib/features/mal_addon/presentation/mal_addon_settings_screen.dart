@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
@@ -17,11 +19,35 @@ class MalAddonSettingsScreen extends ConsumerWidget {
 
   static const Color _malBlue = Color(0xFF2E51A2);
 
+  Widget _buildSectionHeader(BuildContext context, String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontFamily: 'Overpass',
+          fontSize: 11.5,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.9,
+          color: context.appAccent,
+        ),
+      ),
+    );
+  }
+
+  List<BoxShadow> _cardShadow(bool isDark) => [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ];
+
   Future<void> _connectAccount(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MalOAuthWebViewScreen(
+      AppPageRoute(
+        page: MalOAuthWebViewScreen(
           onError: (err) {
             messenger
               ..clearSnackBars()
@@ -93,7 +119,7 @@ class MalAddonSettingsScreen extends ConsumerWidget {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
         children: [
           // 1. Master Add-on Toggle Card
           Container(
@@ -102,6 +128,7 @@ class MalAddonSettingsScreen extends ConsumerWidget {
               color: cardBg,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: cardBorder),
+              boxShadow: _cardShadow(isDark),
             ),
             child: Row(
               children: [
@@ -119,7 +146,7 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                     style: AppTypography.style(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
-                      color: _malBlue,
+                      color: isDark ? const Color(0xFF93B4FF) : _malBlue,
                     ),
                   ),
                 ),
@@ -150,41 +177,36 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                 Switch.adaptive(
                   value: state.enabled,
                   activeTrackColor: accent,
-                  onChanged: (v) => controller.setEnabled(v),
+                  onChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    controller.setEnabled(v);
+                  },
                 ),
               ],
             ),
           ),
 
           if (state.enabled) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
 
             // 2. Account Connection Card
+            _buildSectionHeader(context, 'ACCOUNT'),
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: cardBg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: cardBorder),
+                boxShadow: _cardShadow(isDark),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'ACCOUNT',
-                    style: AppTypography.style(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: context.appTextMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
                   if (state.isAuthenticating)
-                    const Center(
+                    Center(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: CircularProgressIndicator(color: _malBlue),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: CircularProgressIndicator(color: accent),
                       ),
                     )
                   else if (!state.isConnected) ...[
@@ -201,11 +223,11 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                       child: ElevatedButton.icon(
                         onPressed: () => _connectAccount(context, ref),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _malBlue,
-                          foregroundColor: Colors.white,
+                          backgroundColor: accent,
+                          foregroundColor: context.appOnAccent,
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(11),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                         icon: const Icon(Icons.link_rounded, size: 18),
@@ -286,18 +308,30 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () => _confirmDisconnect(context, ref),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.statusDropped,
-                          ),
-                          child: const Text(
-                            'Disconnect',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _confirmDisconnect(context, ref),
+                        icon: const Icon(Icons.link_off_rounded, size: 17),
+                        label: const Text(
+                          'Disconnect',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.statusDropped,
+                          side: BorderSide(
+                            color:
+                                AppColors.statusDropped.withValues(alpha: 0.45),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -305,14 +339,16 @@ class MalAddonSettingsScreen extends ConsumerWidget {
             ),
 
             if (state.isConnected) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 22),
 
               // 3. Auto-Sync Options
+              _buildSectionHeader(context, 'AUTO-SYNC'),
               Container(
                 decoration: BoxDecoration(
                   color: cardBg,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: cardBorder),
+                  boxShadow: _cardShadow(isDark),
                 ),
                 child: Column(
                   children: [
@@ -334,7 +370,10 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                           color: context.appTextSecondary,
                         ),
                       ),
-                      onChanged: (v) => controller.setAutoSyncEnabled(v),
+                      onChanged: (v) {
+                        HapticFeedback.selectionClick();
+                        controller.setAutoSyncEnabled(v);
+                      },
                     ),
                     Divider(height: 1, color: cardBorder),
                     SwitchListTile.adaptive(
@@ -356,64 +395,62 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                         ),
                       ),
                       onChanged: state.autoSyncEnabled
-                          ? (v) => controller.setSyncScoresEnabled(v)
+                          ? (v) {
+                              HapticFeedback.selectionClick();
+                              controller.setSyncScoresEnabled(v);
+                            }
                           : null,
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 22),
 
               // 4. Sync Status & Pending Queue
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildSectionHeader(context, 'SYNC QUEUE'),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (state.pendingQueue.isEmpty
+                                ? AppColors.scoreHigh
+                                : AppColors.scoreMedium)
+                            .withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        '${state.pendingQueue.length} pending',
+                        style: AppTypography.style(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: state.pendingQueue.isEmpty
+                              ? AppColors.scoreHigh
+                              : AppColors.scoreMedium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: cardBg,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: cardBorder),
+                  boxShadow: _cardShadow(isDark),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'SYNC QUEUE',
-                          style: AppTypography.style(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: context.appTextMuted,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (state.pendingQueue.isEmpty
-                                    ? AppColors.scoreHigh
-                                    : AppColors.scoreMedium)
-                                .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            '${state.pendingQueue.length} pending',
-                            style: AppTypography.style(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: state.pendingQueue.isEmpty
-                                  ? AppColors.scoreHigh
-                                  : AppColors.scoreMedium,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     Text(
                       state.lastSyncSummary ?? 'No MAL sync activity yet.',
                       style: AppTypography.style(
@@ -469,16 +506,19 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                                         );
                                     },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: _malBlue,
-                                foregroundColor: Colors.white,
+                                backgroundColor: accent,
+                                foregroundColor: context.appOnAccent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
                               icon: state.isSyncingQueue
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 14,
                                       height: 14,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: Colors.white,
+                                        color: context.appOnAccent,
                                       ),
                                     )
                                   : const Icon(Icons.sync_rounded, size: 17),
@@ -503,36 +543,26 @@ class MalAddonSettingsScreen extends ConsumerWidget {
               ),
             ],
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
 
             // 5. MAL Tools (Sync Center & Library/Search)
+            _buildSectionHeader(context, 'MAL TOOLS'),
             Container(
               decoration: BoxDecoration(
                 color: cardBg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: cardBorder),
+                boxShadow: _cardShadow(isDark),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                    child: Text(
-                      'MAL TOOLS',
-                      style: AppTypography.style(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: context.appTextMuted,
-                      ),
-                    ),
-                  ),
                   if (state.isConnected) ...[
                     ListTile(
                       key: const ValueKey('mal_open_sync_center_tile'),
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.compare_arrows_rounded,
-                        color: _malBlue,
+                        color: accent,
                       ),
                       title: Text(
                         'Sync Center (Diff / Import / Export)',
@@ -554,8 +584,8 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                         color: context.appTextMuted,
                       ),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const MalSyncCenterScreen(),
+                        AppPageRoute(
+                          page: const MalSyncCenterScreen(),
                         ),
                       ),
                     ),
@@ -563,9 +593,9 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                   ],
                   ListTile(
                     key: const ValueKey('mal_open_catalog_tile'),
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.manage_search_rounded,
-                      color: _malBlue,
+                      color: accent,
                     ),
                     title: Text(
                       'MAL Library & Search',
@@ -587,8 +617,8 @@ class MalAddonSettingsScreen extends ConsumerWidget {
                       color: context.appTextMuted,
                     ),
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const MalCatalogScreen(),
+                      AppPageRoute(
+                        page: const MalCatalogScreen(),
                       ),
                     ),
                   ),

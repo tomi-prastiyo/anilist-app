@@ -239,11 +239,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
             // 2. Anime In Progress (Backdrop Cards + Hero Posters)
             const AnimeInProgressShelf(),
-            const SizedBox(height: 18),
 
             // 3. Manga In Progress (Backdrop Cards + Hero Posters)
             const MangaInProgressShelf(),
-            const SizedBox(height: 18),
 
             // 4. Community Activity Feed (stays mounted — never reloads twice!)
             HomeActivityFeed(key: _activityFeedKey),

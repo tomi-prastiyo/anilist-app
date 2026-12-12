@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -34,6 +35,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
   late int _selectedTab; // 0: Following, 1: Followers
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   List<Map<String, dynamic>> _users = [];
@@ -64,6 +66,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
     if (reset) {
       setState(() {
         _isLoading = true;
+        _error = null;
         _currentPage = 1;
       });
     } else {
@@ -92,13 +95,15 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
           }
           _currentPage = page;
           _hasNextPage = pageInfo?['hasNextPage'] as bool? ?? false;
+          _error = null;
           _isLoading = false;
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
+          if (reset) _error = e.toString();
           _isLoading = false;
           _isLoadingMore = false;
         });
@@ -254,7 +259,12 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
           Expanded(
             child: _isLoading
                 ? const ShimmerListCard(count: 6, cardHeight: 112)
-                : RefreshIndicator(
+                : (_error != null && _users.isEmpty)
+                    ? ErrorView(
+                        message: _error!,
+                        onRetry: () => _loadList(page: 1, reset: true),
+                      )
+                    : RefreshIndicator(
                     onRefresh: () => _loadList(page: 1, reset: true),
                     color: accentColor,
                     backgroundColor: context.appSurface,

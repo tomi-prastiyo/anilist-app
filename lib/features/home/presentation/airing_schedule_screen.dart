@@ -9,6 +9,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/airing_countdown.dart';
@@ -28,6 +29,7 @@ class AiringScheduleScreen extends ConsumerStatefulWidget {
 class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
   int _selectedDayIndex = 0;
   bool _isLoading = true;
+  String? _error;
   bool _onlyMyList = true;
   List<Map<String, dynamic>> _schedules = [];
 
@@ -60,6 +62,7 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
     setState(() {
       _selectedDayIndex = dayIndex;
       _isLoading = true;
+      _error = null;
     });
 
     final targetDate = _days[dayIndex];
@@ -90,12 +93,16 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
       if (mounted) {
         setState(() {
           _schedules = list;
+          _error = null;
           _isLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
       }
     }
   }
@@ -284,7 +291,12 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                     showAvatar: false,
                     cardHeight: 112,
                   )
-                : visibleSchedules.isEmpty
+                : (_error != null && _schedules.isEmpty)
+                    ? ErrorView(
+                        message: _error!,
+                        onRetry: () => _loadScheduleForDay(_selectedDayIndex),
+                      )
+                    : visibleSchedules.isEmpty
                     ? EmptyView(
                         title: _onlyMyList
                             ? 'None of your list anime air on this date'

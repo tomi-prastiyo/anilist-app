@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -68,7 +69,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     if (!mounted) return;
     if (route == 'notifications') {
       Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        AppPageRoute(page: const NotificationsScreen()),
       );
       return;
     }
@@ -76,7 +77,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       final id = int.tryParse(route.substring('media:'.length));
       if (id != null && id > 0) {
         Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => MediaDetailScreen(mediaId: id)),
+          AppPageRoute(page: MediaDetailScreen(mediaId: id)),
         );
       }
     }
