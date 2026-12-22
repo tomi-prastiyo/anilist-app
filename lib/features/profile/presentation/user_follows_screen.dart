@@ -168,7 +168,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
         title: Text(
           widget.userName,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w800,
             fontSize: 18,
             color: context.appTextPrimary,
@@ -211,7 +210,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                         child: Text(
                           'Following ($_followingTotal)',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             color: _selectedTab == 0 ? onAccent : context.appTextSecondary,
@@ -241,7 +239,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                         child: Text(
                           'Followers ($_followersTotal)',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             color: _selectedTab == 1 ? onAccent : context.appTextSecondary,
@@ -441,7 +438,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                               ? 'Following'
                                                               : (isFollower ? 'Follow Back' : 'Follow'),
                                                           style: TextStyle(
-                                                            fontFamily: 'Overpass',
                                                             fontWeight: FontWeight.w800,
                                                             fontSize: 11,
                                                             color: isFollowing ? accentColor : onAccent,
@@ -469,7 +465,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                       style: TextStyle(
-                                                        fontFamily: 'Overpass',
                                                         fontWeight: FontWeight.w800,
                                                         fontSize: 14.5,
                                                         color: context.appTextPrimary,
@@ -494,7 +489,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                           Text(
                                                             'Mutual',
                                                             style: TextStyle(
-                                                              fontFamily: 'Overpass',
                                                               fontSize: 10,
                                                               fontWeight: FontWeight.w800,
                                                               color: AppColors.scoreHigh,
@@ -519,7 +513,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                           Text(
                                                             'Follows you',
                                                             style: TextStyle(
-                                                              fontFamily: 'Overpass',
                                                               fontSize: 10,
                                                               fontWeight: FontWeight.w800,
                                                               color: accentColor,
@@ -537,7 +530,6 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
                                                   maxLines: 2,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                    fontFamily: 'Overpass',
                                                     fontSize: 12,
                                                     height: 1.35,
                                                     color: context.appTextSecondary,

@@ -58,14 +58,12 @@ class MankaiSearchField extends StatelessWidget {
         textInputAction: textInputAction,
         onSubmitted: onSubmitted,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: compact ? 12.5 : 13,
           color: context.appTextPrimary,
         ),
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: compact ? 12 : 13,
             color: context.appTextMuted,
           ),

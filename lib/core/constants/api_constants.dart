@@ -2,7 +2,10 @@ class ApiConstants {
   ApiConstants._();
 
   static const String anilistGraphqlUrl = 'https://graphql.anilist.co';
-  static const int anilistClientId = 16101;
+  static const int anilistClientId = int.fromEnvironment(
+    'ANILIST_CLIENT_ID',
+    defaultValue: 16101,
+  );
   static const String anilistRedirectUri = 'mankai://auth';
   static const String anilistWebsiteUrl = 'https://anilist.co';
   static const String anilistAuthUrl =
@@ -10,6 +13,13 @@ class ApiConstants {
   static const String anilistSignupUrl = '$anilistWebsiteUrl/signup';
   static const String anilistDeveloperUrl =
       '$anilistWebsiteUrl/settings/developer';
+  static const String githubRepoUrl =
+      'https://github.com/tomi-prastiyo/anilist-app';
+  static const String appVersionFallback = '1.10.0';
+  static const List<String> amqCdnBases = [
+    'https://eudist.animemusicquiz.com',
+    'https://naedist.animemusicquiz.com',
+  ];
 
   // MyAnimeList (MAL) Add-on OAuth2 PKCE & API v2 endpoints
   static const String malClientId = String.fromEnvironment(

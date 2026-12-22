@@ -8,6 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../../core/utils/score_util.dart';
 import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -91,11 +92,11 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     super.dispose();
   }
 
-  String _formatStatusLabel(String status) {
-    if (status == 'CURRENT') return widget.mediaType == 'ANIME' ? 'Watching' : 'Reading';
-    if (status == 'REPEATING') return widget.mediaType == 'ANIME' ? 'Rewatching' : 'Rereading';
-    return status[0] + status.substring(1).toLowerCase();
-  }
+  String _formatStatusLabel(String status) =>
+      MediaStatusUtil.formatListStatusLabel(
+        status,
+        isManga: widget.mediaType == 'MANGA',
+      );
 
   void _applyStatusTransition(String nextStatus) {
     final res = MediaProgressUtil.resolveStatusChange(
@@ -149,41 +150,6 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     } else if (_progressVolumes > 0 && _startedAt == null && !_clearStartedAt) {
       _startedAt = MediaProgressUtil.todayFuzzyDate();
     }
-  }
-
-  double _maxScoreForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-      case 'POINT_10':
-        return 10.0;
-      case 'POINT_5':
-        return 5.0;
-      case 'POINT_3':
-        return 3.0;
-      case 'POINT_100':
-      default:
-        return 100.0;
-    }
-  }
-
-  double _stepForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-        return 0.5;
-      case 'POINT_10':
-      case 'POINT_5':
-      case 'POINT_3':
-      case 'POINT_100':
-      default:
-        return 1.0;
-    }
-  }
-
-  double _normalizedScoreValue(String format, double raw) {
-    final max = _maxScoreForFormat(format);
-    if (raw <= max) return raw;
-    // If raw is stored in 0..100 scale, scale down to user's format cleanly
-    return ((raw / 100.0) * max).clamp(0.0, max);
   }
 
   Future<void> _pickFuzzyDate({required bool isStart}) async {
@@ -366,11 +332,11 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     final auth = ref.watch(authControllerProvider);
     final scoreFormat = auth is Authenticated ? auth.user.scoreFormat : 'POINT_100';
     final accent = context.appAccent;
-    final maxScore = _maxScoreForFormat(scoreFormat);
-    final step = _stepForFormat(scoreFormat);
-    final displayScore = _normalizedScoreValue(scoreFormat, _score);
+    final maxScore = ScoreUtil.maxScoreForFormat(scoreFormat);
+    final step = ScoreUtil.stepForFormat(scoreFormat);
+    final displayScore = ScoreUtil.normalizeScore(scoreFormat, _score);
 
-    final saveFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final saveFg = AppColors.foregroundOn(accent);
 
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
@@ -494,7 +460,7 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
                   backgroundColor: context.appInputSurface,
                   labelStyle: AppTypography.style(
                     color: isSelected
-                        ? (accent.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+                        ? (AppColors.foregroundOn(accent))
                         : context.appTextSecondary,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     fontSize: 12,
@@ -979,7 +945,7 @@ class _NumericProgressDialogState extends State<_NumericProgressDialog> {
     final maxVal = widget.maxValue;
     final hasPositiveMax = maxVal != null && maxVal > 0;
     final accent = context.appAccent;
-    final applyFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final applyFg = AppColors.foregroundOn(accent);
     return AlertDialog(
       backgroundColor: context.appSurface,
       title: Text(

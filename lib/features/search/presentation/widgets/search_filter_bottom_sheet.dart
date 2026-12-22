@@ -428,7 +428,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                       final label = entry.$2;
                       final isSelected = _season == code;
                       final accent = context.appAccent;
-                      final fg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+                      final fg = AppColors.foregroundOn(accent);
                       return ChoiceChip(
                         label: Text(label),
                         selected: isSelected,
@@ -565,7 +565,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                   children: _allFormats.map((format) {
                     final isSelected = _formats.contains(format);
                     final accent = context.appAccent;
-                    final fg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+                    final fg = AppColors.foregroundOn(accent);
                     return FilterChip(
                       label: Text(format.replaceAll('_', ' ')),
                       selected: isSelected,
@@ -598,7 +598,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
                   children: _allStatuses.map((status) {
                     final isSelected = _statuses.contains(status);
                     final accent = context.appAccent;
-                    final fg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+                    final fg = AppColors.foregroundOn(accent);
                     return FilterChip(
                       label: Text(status.replaceAll('_', ' ')),
                       selected: isSelected,
@@ -646,9 +646,7 @@ class _SearchFilterBottomSheetState extends State<SearchFilterBottomSheet> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: context.appAccent,
-                foregroundColor: context.appAccent.computeLuminance() > 0.55
-                    ? Colors.black
-                    : Colors.white,
+                foregroundColor: AppColors.foregroundOn(context.appAccent),
                 shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadius12),
               ),
               child: const Text('Apply Filters', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),

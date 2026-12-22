@@ -636,7 +636,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                   const Text(
                                     '22 YuYuYu Hero Themes',
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 16,
                                       fontWeight: FontWeight.w900,
                                       color: Colors.white,
@@ -645,7 +644,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                   Text(
                                     'Auto-Synced: ${YuYuYuAssets.byId(summary.matchedHeroId).name}',
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 12,
                                       color: YuYuYuAssets.blossomTextSecondary,
                                     ),
@@ -673,7 +671,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                 child: Text(
                                   '✨ Auto Sync',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
                                     color: _heroOverrideId == null
@@ -714,7 +711,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                 child: Text(
                                   ch,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                     color: active
@@ -775,7 +771,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
                                         color: selected ? h.accentColor : Colors.white,
@@ -786,7 +781,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 10,
                                         fontWeight: h.id == summary.matchedHeroId
                                             ? FontWeight.w800
@@ -852,7 +846,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       const Text(
                         'Crafting your Mankai Wrapped...',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -933,7 +926,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   'Crafting $targetLabel Wrapped...',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
@@ -944,7 +936,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   _activityLoadStatus ?? 'Syncing activity history...',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                     color: accent,
@@ -964,7 +955,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   'You can switch years or go back anytime.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     height: 1.35,
                     color: YuYuYuAssets.blossomTextSecondary,
@@ -978,7 +968,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     label: Text(
                       'Back to $backLabel',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1029,7 +1018,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         'Mankai Wrapped ${_selectedYear?.toString() ?? 'All-Time'}',
                         maxLines: 1,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
@@ -1043,7 +1031,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         '${summary.userName} • ${hero.shortName}',
                         maxLines: 1,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: hero.accentColor,
@@ -1071,7 +1058,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       const Text(
                         'Heroes',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
@@ -1106,7 +1092,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   child: Text(
                     _showBentoView ? 'Story' : 'Bento',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
                       color: _showBentoView ? const Color(0xFF160824) : Colors.white,
@@ -1158,7 +1143,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       Text(
                         y?.toString() ?? 'All-Time',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: isSelected
@@ -1271,7 +1255,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                     child: Text(
                                       track.shortBadge,
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 9,
                                         fontWeight: FontWeight.w900,
                                         color: badgeColor,
@@ -1291,7 +1274,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w800,
                                         color: Colors.white,
@@ -1305,7 +1287,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 9.8,
                                   fontWeight: FontWeight.w600,
                                   color: YuYuYuAssets.blossomTextSecondary,
@@ -1336,7 +1317,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                               Text(
                                 '${safeIdx + 1}/${_playlist.length}',
                                 style: const TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   color: Colors.white70,
@@ -1410,7 +1390,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           child: Text(
                             'Wrapped Soundtrack',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -1420,7 +1399,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         Text(
                           '${_playlist.length} tracks',
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: YuYuYuAssets.blossomTextSecondary,
@@ -1432,7 +1410,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         color: YuYuYuAssets.blossomTextSecondary,
                       ),
@@ -1509,7 +1486,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                               child: Text(
                                                 item.shortBadge,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 9,
                                                   fontWeight: FontWeight.w900,
                                                   color: badgeColor,
@@ -1529,7 +1505,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                               child: Text(
                                                 item.fromNewAnime ? 'NEW' : 'TOP',
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 8.5,
                                                   fontWeight: FontWeight.w900,
                                                   color: sourceColor,
@@ -1543,7 +1518,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 12.5,
                                                   fontWeight: FontWeight.w800,
                                                   color: Colors.white,
@@ -1558,7 +1532,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
                                             color: YuYuYuAssets.blossomTextSecondary,
@@ -1569,7 +1542,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             color: hero.accentColor,
@@ -2074,7 +2046,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       '${safeSlide + 1} / $count',
                       maxLines: 1,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: YuYuYuAssets.blossomTextSecondary,
@@ -2246,7 +2217,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                       color: YuYuYuAssets.blossomTextPrimary,
@@ -2273,7 +2243,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     return Text(
       label,
       style: TextStyle(
-        fontFamily: 'Overpass',
         fontSize: 11,
         fontWeight: FontWeight.w900,
         letterSpacing: 1.2,
@@ -2302,7 +2271,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             child: const Text(
               '🌸 PERSONAL ANILIST WRAPPED',
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11.5,
                 fontWeight: FontWeight.w900,
                 color: YuYuYuAssets.shinjuGold,
@@ -2325,7 +2293,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   maxLines: 1,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
@@ -2339,7 +2306,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: hero.accentColor,
@@ -2395,7 +2361,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               '💬 "${hero.cuteGreeting}"\n${hero.clubTenet}',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Colors.white,
@@ -2422,7 +2387,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Journey Totals',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 23,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -2439,7 +2403,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   value: summary.episodesWatched,
                   snap: snap,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 64,
                     height: 0.95,
                     fontWeight: FontWeight.w900,
@@ -2451,7 +2414,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               const Text(
                 'EPISODES WATCHED',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.5,
@@ -2467,7 +2429,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   child: Text(
                     '$deltaPrefix${summary.episodesDelta} vs ${summary.prevPeriodLabel}',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: accent,
@@ -2530,7 +2491,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               value,
               maxLines: 1,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 21,
                 fontWeight: FontWeight.w900,
                 color: color,
@@ -2544,7 +2504,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               label,
               maxLines: 1,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
@@ -2557,7 +2516,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               sub,
               maxLines: 1,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 9.5,
                 color: YuYuYuAssets.blossomTextSecondary,
               ),
@@ -2582,7 +2540,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Marathon in Hero Units',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -2608,7 +2565,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         suffix: ' Bowls',
                         snap: snap,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                           color: YuYuYuAssets.shinjuGold,
@@ -2618,7 +2574,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     const Text(
                       'Equivalent bowls of Sanshu Sanuki Udon cooked!',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         color: Colors.white,
                       ),
@@ -2671,7 +2626,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Active Footprint',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 23,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -2704,7 +2658,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           value: summary.daysActive,
                           snap: snap,
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 40,
                             fontWeight: FontWeight.w900,
                             color: Colors.white,
@@ -2713,7 +2666,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         Text(
                           '/ ${summary.totalDaysInPeriod} DAYS',
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: YuYuYuAssets.shinjuGoldSoft,
@@ -2766,7 +2718,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Community Aura',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 23,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -2780,7 +2731,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               const Text(
                 'TOP FAN & SUPPORTER',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10.5,
                   fontWeight: FontWeight.w900,
                   color: YuYuYuAssets.shinjuGold,
@@ -2794,7 +2744,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   maxLines: 1,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
@@ -2811,7 +2760,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 child: Text(
                   '${summary.biggestFanLikes}♥ Likes Given',
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
                     color: Color(0xFF160824),
@@ -2861,7 +2809,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'First & Last Completed',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -2907,7 +2854,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           Text(
             label,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10,
               fontWeight: FontWeight.w900,
               color: color,
@@ -2936,7 +2882,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
@@ -2968,7 +2913,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Boldest Hottest Take',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3006,7 +2950,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                             child: Text(
                               '🔥 $diffTxt',
                               style: const TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w900,
                                 color: Color(0xFF160824),
@@ -3019,7 +2962,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -3052,7 +2994,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
@@ -3076,7 +3017,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           child: Text(
             label,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -3098,7 +3038,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         Text(
           '$score%',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 12,
             fontWeight: FontWeight.w900,
             color: color,
@@ -3125,7 +3064,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             'Peak Month: ${summary.peakMonthLabel} (${summary.peakMonthCount})',
             maxLines: 1,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 22,
               fontWeight: FontWeight.w900,
               color: Colors.white,
@@ -3199,7 +3137,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Pace & Time Capsule',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3216,7 +3153,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
@@ -3228,7 +3164,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: YuYuYuAssets.shinjuGoldSoft,
@@ -3241,7 +3176,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     color: YuYuYuAssets.blossomTextSecondary,
                   ),
@@ -3254,7 +3188,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     color: YuYuYuAssets.blossomTextSecondary,
                   ),
@@ -3273,7 +3206,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 const Text(
                   'RELEASE DECADES',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
                     color: YuYuYuAssets.shinjuGold,
@@ -3290,7 +3222,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           child: Text(
                             e.key,
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -3312,7 +3243,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         Text(
                           '${e.value}',
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
@@ -3347,7 +3277,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Taste Constellation',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3390,7 +3319,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               child: Text(
                 '${p.axis} ${p.val.round()}%',
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
                   color: YuYuYuAssets.shinjuGold,
@@ -3416,7 +3344,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'What Defined Your Picks',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3463,7 +3390,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   child: Text(
                     '#${t.name}',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: t.tier == 3 ? 12.5 : 11,
                       fontWeight: FontWeight.w700,
                       color: t.tier == 3 ? YuYuYuAssets.shinjuGold : Colors.white,
@@ -3498,7 +3424,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 : 'Score Distribution',
             maxLines: 1,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 20,
               fontWeight: FontWeight.w900,
               color: Colors.white,
@@ -3535,7 +3460,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                 const Text(
                   'TOP STUDIOS & PUBLISHERS',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
                     color: YuYuYuAssets.blossomTextSecondary,
@@ -3556,7 +3480,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       child: Text(
                         st,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
@@ -3589,7 +3512,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         Text(
           title,
           style: const TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3609,7 +3531,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     child: Text(
                       i == 0 ? '★1' : '#${i + 1}',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
                         color: i == 0 ? YuYuYuAssets.shinjuGold : accent,
@@ -3636,7 +3557,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
@@ -3648,7 +3568,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11,
                               color: accent,
                             ),
@@ -3660,7 +3579,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   Text(
                     '${showcase[i].normalizedScore.round()}%',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
                       color: i == 0 ? YuYuYuAssets.shinjuGold : Colors.white,
@@ -3691,7 +3609,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         Text(
           title,
           style: const TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 22,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3731,7 +3648,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         child: const Text(
                           '👑 #1 CROWN',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF160824),
@@ -3744,7 +3660,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 16,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
@@ -3754,7 +3669,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       Text(
                         '${crown.normalizedScore.round()}% • ${crown.studios.firstOrNull ?? crown.format}',
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: YuYuYuAssets.shinjuGoldSoft,
@@ -3783,7 +3697,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       Text(
                         '#${i + 2}',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
                           color: accent,
@@ -3805,7 +3718,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -3832,7 +3744,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         const Text(
           'Your Manga Chapter',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 23,
             fontWeight: FontWeight.w900,
             color: Colors.white,
@@ -3849,7 +3760,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   value: summary.chaptersRead,
                   snap: snap,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 64,
                     height: 0.95,
                     fontWeight: FontWeight.w900,
@@ -3861,7 +3771,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               const Text(
                 'CHAPTERS READ',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.5,
@@ -3877,7 +3786,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                   child: Text(
                     '$chDeltaPrefix${summary.chaptersDelta} vs ${summary.prevPeriodLabel}',
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: gold,
@@ -3946,7 +3854,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
@@ -3965,7 +3872,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               child: Text(
                 summary.heroRank,
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFF160824),
@@ -4002,7 +3908,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     Text(
                       hero.name,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
                         color: YuYuYuAssets.shinjuGold,
@@ -4011,7 +3916,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     Text(
                       '${hero.chapterLabel} • ${hero.flowerMotif}',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: accent,
@@ -4021,7 +3925,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     Text(
                       summary.personaQuote,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         color: Colors.white,
                       ),
@@ -4368,7 +4271,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                       Text(
                         h.shortName,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: selected ? h.accentColor : Colors.white,
@@ -4439,7 +4341,6 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               label,
               maxLines: 1,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 color: selected ? const Color(0xFF160824) : Colors.white,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/local_storage_service.dart';
@@ -55,8 +56,33 @@ class AuthRepository {
     _localStorage.titleLanguage = user.titleLanguage;
     _localStorage.scoreFormat = user.scoreFormat;
     _localStorage.displayAdultContent = user.displayAdultContent;
+    await cacheViewer(user);
 
     return user;
+  }
+
+  Future<void> cacheViewer(UserModel user) async {
+    await _localStorage.setString(
+      LocalStorageService.keyCachedViewerProfile,
+      jsonEncode(user.toJson()),
+    );
+  }
+
+  UserModel? getCachedViewer() {
+    final raw = _localStorage.getString(LocalStorageService.keyCachedViewerProfile);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return UserModel.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return UserModel.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {
+      // Ignore corrupt cache payload
+    }
+    return null;
   }
 
   static const String updateAdultContentMutation = r'''
@@ -108,6 +134,7 @@ class AuthRepository {
 
   Future<void> clearAuth() async {
     await _secureStorage.clearAccessToken();
+    await _localStorage.remove(LocalStorageService.keyCachedViewerProfile);
     _localStorage.isGuest = false;
   }
 

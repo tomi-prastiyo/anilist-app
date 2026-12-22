@@ -169,7 +169,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                       ? 'Soulmate'
                       : 'Set as Soulmate',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: YuYuYuAssets.shinjuGold,
@@ -224,7 +223,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                                 Text(
                                   item.characterName,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12,
                                     fontWeight: selected
                                         ? FontWeight.w800
@@ -286,7 +284,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: context.appTextMuted,
@@ -309,10 +306,7 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: activeOath.ringStyle.primaryColor,
                           foregroundColor:
-                              activeOath.ringStyle.primaryColor.computeLuminance() >
-                                      0.55
-                                  ? Colors.black
-                                  : Colors.white,
+                              AppColors.foregroundOn(activeOath.ringStyle.primaryColor),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: AppSpacing.borderRadius12,
@@ -322,7 +316,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                         label: const Text(
                           'Save PNG',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -348,7 +341,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                         label: const Text(
                           'Share',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -391,7 +383,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -416,7 +407,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -436,7 +426,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -489,7 +478,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                 'No Mankai Oath Sealed Yet',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
                   color: context.appTextPrimary,
@@ -500,7 +488,6 @@ class _OathCertificateScreenState extends ConsumerState<OathCertificateScreen> {
                 'Open any character profile and tap "Mankai Oath" to customize a promise ring and create your Oath Certificate.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12.5,
                   height: 1.45,
                   color: context.appTextSecondary,

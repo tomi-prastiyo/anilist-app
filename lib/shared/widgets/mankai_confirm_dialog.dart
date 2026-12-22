@@ -27,7 +27,6 @@ Future<bool> showMankaiConfirmDialog({
         title: Text(
           title,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w800,
             color: dialogCtx.appTextPrimary,
           ),
@@ -35,7 +34,6 @@ Future<bool> showMankaiConfirmDialog({
         content: Text(
           message,
           style: TextStyle(
-            fontFamily: 'Overpass',
             color: dialogCtx.appTextSecondary,
           ),
         ),

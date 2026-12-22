@@ -109,7 +109,6 @@ class EmptyView extends ConsumerWidget {
                 '${heroine.clubTenet} — ${heroine.name.split(' ').first}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontStyle: FontStyle.italic,
                   color: context.appTextMuted,

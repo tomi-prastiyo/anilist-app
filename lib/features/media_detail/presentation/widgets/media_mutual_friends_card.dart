@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/utils/media_status_util.dart';
 import '../../../../shared/image/app_avatar.dart';
 import '../../../profile/presentation/profile_screen.dart';
 
@@ -15,42 +16,22 @@ class MediaMutualFriendsCard extends StatelessWidget {
     this.isAnime = true,
   });
 
-  Color _getStatusColor(String? status) {
-    switch (status?.toUpperCase()) {
-      case 'CURRENT':
-        return AppColors.statusWatching;
-      case 'COMPLETED':
-        return AppColors.statusCompleted;
-      case 'PLANNING':
-        return AppColors.statusPlanning;
-      case 'PAUSED':
-        return AppColors.statusPaused;
-      case 'DROPPED':
-        return AppColors.statusDropped;
-      default:
-        return AppColors.brandBlue;
-    }
-  }
-
   String _formatStatusLabel(Map<String, dynamic> item) {
     final status = (item['status'] as String? ?? '').toUpperCase();
     final progress = item['progress'] as int? ?? 0;
 
     switch (status) {
       case 'CURRENT':
-        if (isAnime) {
-          return progress > 0 ? 'Watching • Ep $progress' : 'Watching';
-        } else {
-          return progress > 0 ? 'Reading • Ch $progress' : 'Reading';
-        }
+        final base = MediaStatusUtil.formatListStatusLabel(status, isManga: !isAnime);
+        final unit = isAnime ? 'Ep' : 'Ch';
+        return progress > 0 ? '$base • $unit $progress' : base;
       case 'COMPLETED':
-        return 'Completed';
       case 'PLANNING':
-        return 'Planning';
+        return MediaStatusUtil.formatListStatusLabel(status, isManga: !isAnime);
       case 'PAUSED':
-        return progress > 0 ? 'Paused • $progress' : 'Paused';
       case 'DROPPED':
-        return progress > 0 ? 'Dropped • $progress' : 'Dropped';
+        final base = MediaStatusUtil.formatListStatusLabel(status, isManga: !isAnime);
+        return progress > 0 ? '$base • $progress' : base;
       default:
         return status.isNotEmpty ? status : 'Tracking';
     }
@@ -100,7 +81,6 @@ class MediaMutualFriendsCard extends StatelessWidget {
                   Text(
                     'Following Activity',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -118,7 +98,6 @@ class MediaMutualFriendsCard extends StatelessWidget {
                 child: Text(
                   '${friends.length} friends',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: context.appAccent,
@@ -142,7 +121,10 @@ class MediaMutualFriendsCard extends StatelessWidget {
                 final userId = user?['id'] as int?;
                 final userName = user?['name'] as String? ?? 'User';
                 final avatarUrl = user?['avatar']?['medium'] as String?;
-                final statusColor = _getStatusColor(friend['status'] as String?);
+                final statusColor = MediaStatusUtil.statusColor(
+      friend['status'] as String?,
+      fallback: AppColors.brandBlue,
+    );
                 final statusLabel = _formatStatusLabel(friend);
                 final score = (friend['score'] as num?)?.toDouble() ?? 0.0;
 
@@ -201,7 +183,6 @@ class MediaMutualFriendsCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   color: context.appTextPrimary,
@@ -219,7 +200,6 @@ class MediaMutualFriendsCard extends StatelessWidget {
                                     child: Text(
                                       statusLabel,
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                         color: statusColor,
@@ -245,7 +225,6 @@ class MediaMutualFriendsCard extends StatelessWidget {
                                           Text(
                                             score > 10 ? '${score.toInt()}%' : score.toStringAsFixed(1),
                                             style: const TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 10,
                                               fontWeight: FontWeight.w800,
                                               color: Color(0xFFF59E0B),

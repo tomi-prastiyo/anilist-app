@@ -7,6 +7,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/utils/text_util.dart';
+import '../../../core/utils/theme_song_util.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -1106,12 +1108,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
-  String? _formatDuration(int? sec) {
-    if (sec == null || sec <= 0) return null;
-    final mins = sec ~/ 60;
-    final rem = sec % 60;
-    return '$mins:${rem.toString().padLeft(2, '0')}';
-  }
+  String? _formatDuration(int? sec) => ThemeSongUtil.formatSongDuration(sec);
 
   Future<void> _openVideoInApp(AnimeSongItem item) async {
     if (item.videoUrls.isEmpty) return;
@@ -1127,40 +1124,15 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     );
   }
 
-  void _copySongInfo(AnimeSongItem item) {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(
-      ClipboardData(
-        text: '${item.shortBadge} — ${item.songName} by ${item.artist} (${item.animeTitle})',
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Copied "${item.songName}" to clipboard',
-          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: context.appAccent,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  void _copySongInfo(AnimeSongItem item) =>
+      ThemeSongUtil.copySongInfoToClipboard(
+        context,
+        copyText:
+            '${item.shortBadge} — ${item.songName} by ${item.artist} (${item.animeTitle})',
+        songName: item.songName,
+      );
 
-  String _formatSeasonLabel(String? season) {
-    switch (season?.toUpperCase()) {
-      case 'WINTER':
-        return 'Winter';
-      case 'SPRING':
-        return 'Spring';
-      case 'SUMMER':
-        return 'Summer';
-      case 'FALL':
-        return 'Fall';
-      default:
-        return '';
-    }
-  }
+  String _formatSeasonLabel(String? season) => TextUtil.formatSeasonLabel(season);
 
   String _formatSortShortLabel(AnimeSongSort sort) {
     switch (sort) {
@@ -1253,7 +1225,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     Text(
                       title,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
                         color: context.appTextSecondary,
@@ -1264,7 +1235,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       Text(
                         trailing,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: context.appAccent,
@@ -1285,7 +1255,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 label: Text(
                   label,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     color: selected ? context.appAccent : context.appTextSecondary,
@@ -1356,7 +1325,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                             child: Text(
                               'Filter & Sort Songs',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 16,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -1769,15 +1737,12 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           style: ElevatedButton.styleFrom(
                             backgroundColor: context.appAccent,
                             foregroundColor:
-                                context.appAccent.computeLuminance() > 0.55
-                                    ? Colors.black
-                                    : Colors.white,
+                                AppColors.foregroundOn(context.appAccent),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           child: const Text(
                             'Apply Filter & Sort',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1854,7 +1819,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               label: Text(
                 'Play All',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: activeAccent,
@@ -1917,7 +1881,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       child: const Text(
                         'MAL',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
@@ -1934,7 +1897,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: context.appTextPrimary,
@@ -1951,7 +1913,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     child: Text(
                       isAuthenticated ? 'Back to My List' : 'Reset',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: context.appAccent,
@@ -2308,7 +2269,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     label: Text(
                       seed,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: context.appTextPrimary,
@@ -2352,7 +2312,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           ? 'AMQ ranked time active — searching by anime title & cached tracks'
                           : 'AMQ ranked time active — searching by anime title',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.amberAccent,
@@ -2387,7 +2346,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }) {
     final isSelected = _selectedTab == index;
     final fg = isSelected
-        ? (color.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+        ? (AppColors.foregroundOn(color))
         : context.appTextSecondary;
     return GestureDetector(
       onTap: () => _switchTab(index),
@@ -2410,7 +2369,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12.5,
                   fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                   color: fg,
@@ -2442,7 +2400,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: color,
@@ -2479,7 +2436,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11.5,
             fontWeight: FontWeight.w800,
             color: selected ? color : context.appTextSecondary,
@@ -2525,7 +2481,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: selected ? color : context.appTextSecondary,
@@ -2551,7 +2506,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 const SizedBox(height: 12),
                 Text(
                   "Loading ${_targetUserName ?? 'User'}'s Anime List...",
-                  style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
+                  style: const TextStyle(fontSize: 12.5),
                 ),
               ],
             ),
@@ -2579,9 +2534,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   onPressed: () => ref.read(authControllerProvider.notifier).logout(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: context.appAccent,
-                    foregroundColor: context.appAccent.computeLuminance() > 0.55
-                        ? Colors.black
-                        : Colors.white,
+                    foregroundColor: AppColors.foregroundOn(context.appAccent),
                   ),
                   child: const Text('Sign In'),
                 ),
@@ -2615,7 +2568,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 _isSearchingMyList
                     ? 'Searching song titles & artists...'
                     : 'Loading anime songs...',
-                style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
+                style: const TextStyle(fontSize: 12.5),
               ),
             ],
           ),
@@ -2707,7 +2660,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 Text(
                   '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'}',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: context.appTextSecondary,
@@ -2839,7 +2791,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: context.appTextSecondary,
@@ -2949,7 +2900,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       child: Text(
                         item.shortBadge,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           color: badgeColor,
@@ -2963,7 +2913,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: isPlaying ? badgeColor : context.appTextPrimary,
@@ -2975,7 +2924,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       Text(
                         durationLabel,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: context.appTextMuted,
@@ -2990,7 +2938,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     color: context.appTextSecondary,
                   ),
@@ -3012,7 +2959,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: context.appAccent,
@@ -3033,7 +2979,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                       color: context.appTextMuted,
@@ -3216,7 +3161,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                             child: Text(
                               track.shortBadge,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 9,
                                 fontWeight: FontWeight.w900,
                                 color: badgeColor,
@@ -3230,7 +3174,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                                 color: context.appTextPrimary,
@@ -3241,7 +3184,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           Text(
                             '${safeIdx + 1}/${_activeQueue.length}',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               color: context.appTextMuted,
@@ -3254,7 +3196,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10.5,
                           color: context.appTextSecondary,
                         ),
@@ -3474,12 +3415,12 @@ class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final activeColor = _useMal ? _malBlue : context.appAccent;
-    final btnFg = activeColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final btnFg = AppColors.foregroundOn(activeColor);
     return AlertDialog(
       backgroundColor: context.appSurface,
       title: const Text(
         'Browse Another Account',
-        style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800),
+        style: TextStyle(fontWeight: FontWeight.w800),
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -3495,13 +3436,10 @@ class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
                       'AniList',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: !_useMal
-                            ? (context.appAccent.computeLuminance() > 0.55
-                                ? Colors.black
-                                : Colors.white)
+                            ? (AppColors.foregroundOn(context.appAccent))
                             : context.appTextSecondary,
                       ),
                     ),
@@ -3527,7 +3465,6 @@ class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
                       'MyAnimeList',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: _useMal ? Colors.white : context.appTextSecondary,
@@ -3554,7 +3491,6 @@ class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
                 ? 'Enter a MyAnimeList username to browse and play theme songs from their public Anime List.'
                 : 'Enter an AniList username to browse and play theme songs from their public Anime List.',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 12.5,
               color: context.appTextSecondary,
             ),

@@ -42,7 +42,6 @@ class WrappedDualLineChart extends StatelessWidget {
                     'Monthly Activity',
                     maxLines: 1,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
@@ -97,7 +96,6 @@ class _LegendDot extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
             color: Colors.white.withValues(alpha: 0.8),
@@ -155,7 +153,6 @@ class _DualLinePainter extends CustomPainter {
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.65),
             fontSize: 9.5,
-            fontFamily: 'Overpass',
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -255,7 +252,6 @@ class _DualLinePainter extends CustomPainter {
             color: Colors.white.withValues(alpha: 0.78),
             fontSize: 9.5,
             fontWeight: FontWeight.w700,
-            fontFamily: 'Overpass',
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -312,7 +308,6 @@ class WrappedGenreRadarChart extends StatelessWidget {
                     'Genre Stats Radar',
                     maxLines: 1,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
@@ -414,7 +409,6 @@ class _RadarPainter extends CustomPainter {
             color: Colors.white.withValues(alpha: 0.88),
             fontSize: 9.5,
             fontWeight: FontWeight.w700,
-            fontFamily: 'Overpass',
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -526,7 +520,6 @@ class WrappedScoreHistogram extends StatelessWidget {
                         '$count',
                         maxLines: 1,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
                           color: Colors.white.withValues(alpha: 0.75),
@@ -553,7 +546,6 @@ class WrappedScoreHistogram extends StatelessWidget {
                   Text(
                     '${i + 1}',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       color: Colors.white.withValues(alpha: 0.8),
@@ -629,7 +621,6 @@ class WrappedFormatDonutChart extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -639,7 +630,6 @@ class WrappedFormatDonutChart extends StatelessWidget {
                     Text(
                       '${s.percent.round()}%',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: colors[i % colors.length],

@@ -4,6 +4,7 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/utils/text_util.dart';
 import '../../../shared/cards/media_card.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
@@ -34,20 +35,8 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
   final List<String> _seasons = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
   late final List<int> _years;
 
-  String _formatSeasonLabel(String season) {
-    switch (season.toUpperCase()) {
-      case 'WINTER':
-        return 'Winter';
-      case 'SPRING':
-        return 'Spring';
-      case 'SUMMER':
-        return 'Summer';
-      case 'FALL':
-        return 'Fall';
-      default:
-        return season;
-    }
-  }
+  String _formatSeasonLabel(String season) =>
+      TextUtil.formatSeasonLabel(season, fallback: season);
 
   @override
   void initState() {
@@ -160,7 +149,6 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
         title: Text(
           'Seasonal Chart',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w900,
             fontSize: 18.5,
             color: context.appTextPrimary,
@@ -195,7 +183,6 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
                             child: Text(
                               _formatSeasonLabel(s),
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: context.appTextPrimary,
@@ -240,7 +227,6 @@ class _SeasonalScreenState extends ConsumerState<SeasonalScreen> {
                             child: Text(
                               '$y',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: context.appTextPrimary,

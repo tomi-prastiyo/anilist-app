@@ -43,7 +43,6 @@ class MediaRankingsStrip extends StatelessWidget {
               Text(
                 '#$rank $contextLabel${year != null ? ' $year' : ''}',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -76,7 +75,6 @@ class MediaTrailerCard extends StatelessWidget {
         Text(
           'Official Trailer',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 16,
             fontWeight: FontWeight.w800,
             color: context.appTextPrimary,
@@ -150,7 +148,6 @@ class MediaTrailerCard extends StatelessWidget {
                           Text(
                             'Watch Trailer',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
@@ -226,7 +223,6 @@ class MediaTitlesCard extends StatelessWidget {
               Text(
                 'Alternative Titles',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
@@ -243,7 +239,6 @@ class MediaTitlesCard extends StatelessWidget {
             Text(
               'Synonyms',
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: context.appTextSecondary,
@@ -265,7 +260,6 @@ class MediaTitlesCard extends StatelessWidget {
                       child: Text(
                         syn,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           color: context.appTextPrimary,
                         ),
@@ -291,7 +285,6 @@ class MediaTitlesCard extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: context.appTextSecondary,
@@ -302,7 +295,6 @@ class MediaTitlesCard extends StatelessWidget {
             child: Text(
               value,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: context.appTextPrimary,

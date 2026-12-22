@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../data/media_list_repository.dart';
@@ -182,25 +183,11 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
     }
   }
 
-  String _defaultGroupName(String statusUpper) {
-    final isManga = _type == 'MANGA';
-    switch (statusUpper) {
-      case 'CURRENT':
-        return isManga ? 'Reading' : 'Watching';
-      case 'REPEATING':
-        return isManga ? 'Rereading' : 'Rewatching';
-      case 'COMPLETED':
-        return 'Completed';
-      case 'PLANNING':
-        return 'Planning';
-      case 'PAUSED':
-        return 'Paused';
-      case 'DROPPED':
-        return 'Dropped';
-      default:
-        return statusUpper;
-    }
-  }
+  String _defaultGroupName(String statusUpper) =>
+      MediaStatusUtil.formatListStatusLabel(
+        statusUpper,
+        isManga: _type == 'MANGA',
+      );
 
   Map<String, dynamic>? _findEntryById(int entryId) {
     final lists = state.valueOrNull;

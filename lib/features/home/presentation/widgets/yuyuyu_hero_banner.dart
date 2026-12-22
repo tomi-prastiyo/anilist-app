@@ -157,7 +157,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 8.5,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: 0.6,
@@ -179,7 +178,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 15,
                                       fontWeight: FontWeight.w900,
                                       color: Colors.white,
@@ -196,7 +194,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w700,
                                         color: heroine.accentColor,
@@ -211,7 +208,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 10.5,
                                   fontStyle: FontStyle.italic,
                                   color: Colors.white.withValues(alpha: 0.84),
@@ -299,7 +295,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                               Text(
                                 '${YuYuYuAssets.heroines.length}',
                                 style: const TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 11,
                                   fontWeight: FontWeight.w900,
                                   color: YuYuYuAssets.shinjuGoldSoft,
@@ -313,7 +308,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                   Text(
                                     'Heroes',
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 8.5,
                                       fontWeight: FontWeight.w700,
                                       color: heroine.accentColor,
@@ -387,7 +381,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                         child: Text(
                           'YuYuYu Hero Franchise Roster (${YuYuYuAssets.heroines.length})',
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
                             color: YuYuYuAssets.blossomTextPrimary,
@@ -423,7 +416,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                   child: Text(
                                     chapter,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10,
                                       fontWeight: FontWeight.w900,
                                       color: YuYuYuAssets.shinjuGoldSoft,
@@ -435,7 +427,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                   child: Text(
                                     chapterTitle,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 13,
                                       fontWeight: FontWeight.w800,
                                       color: YuYuYuAssets.blossomTextPrimary,
@@ -445,7 +436,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                 Text(
                                   '${members.length}',
                                   style: const TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: YuYuYuAssets.blossomTextMuted,
@@ -503,7 +493,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 11,
                                             fontWeight: isChosen ? FontWeight.w900 : FontWeight.w700,
                                             color: isChosen
@@ -516,7 +505,6 @@ class YuYuYuHeroBanner extends ConsumerWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 8.5,
                                             color: YuYuYuAssets.blossomTextMuted,
                                           ),
@@ -609,7 +597,6 @@ class _HeroineQuickSwitchChip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 9,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   color: isSelected ? heroine.accentColor : YuYuYuAssets.blossomTextMuted,

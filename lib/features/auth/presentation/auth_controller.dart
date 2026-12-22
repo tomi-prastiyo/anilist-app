@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
 import '../data/auth_repository.dart';
 import '../domain/models/user_model.dart';
 
@@ -55,10 +57,23 @@ class AuthController extends StateNotifier<AuthState> {
       state = Authenticated(user);
     } catch (e) {
       if (opId != _authOpId) return;
-      // If fetching user profile fails due to expired token
-      await _repo.clearAuth();
-      if (opId != _authOpId) return;
-      state = Unauthenticated(e.toString());
+      final isUnauthorized = e is ApiException && e.isUnauthorized;
+      if (isUnauthorized) {
+        await _repo.clearAuth();
+        if (opId != _authOpId) return;
+        state = Unauthenticated('Session expired. Please sign in again.');
+        return;
+      }
+
+      // Preserve stored token on transient network/server failures.
+      final cachedUser = _repo.getCachedViewer();
+      if (cachedUser != null) {
+        state = Authenticated(cachedUser);
+        return;
+      }
+      state = Unauthenticated(
+        'Unable to reach AniList. Check your connection and try again.',
+      );
     }
   }
 
@@ -88,14 +103,22 @@ class AuthController extends StateNotifier<AuthState> {
   void updateLocalAdultContent(bool enabled) {
     final current = state;
     if (current is Authenticated) {
-      state = Authenticated(current.user.copyWith(displayAdultContent: enabled));
+      final updated = current.user.copyWith(displayAdultContent: enabled);
+      state = Authenticated(updated);
+      try {
+        unawaited(_repo.cacheViewer(updated));
+      } catch (_) {}
     }
   }
 
   void updateLocalTitleLanguage(String language) {
     final current = state;
     if (current is Authenticated) {
-      state = Authenticated(current.user.copyWith(titleLanguage: language));
+      final updated = current.user.copyWith(titleLanguage: language);
+      state = Authenticated(updated);
+      try {
+        unawaited(_repo.cacheViewer(updated));
+      } catch (_) {}
     }
   }
 

@@ -175,7 +175,6 @@ class _MankaiFloatingMascotState extends State<MankaiFloatingMascot>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,

@@ -255,7 +255,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 onPressed: () => ref.read(authControllerProvider.notifier).logout(),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: ctaColor,
-                  foregroundColor: ctaColor.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                  foregroundColor: AppColors.foregroundOn(ctaColor),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 child: const Text('Sign In with AniList'),
@@ -354,7 +354,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
                             color: context.appTextPrimary,
@@ -467,7 +466,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                 Text(
                                   'Edit Banner',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white,
@@ -560,9 +558,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                         child: Icon(
                                           Icons.camera_alt_rounded,
                                           size: 13,
-                                          color: accentColor.computeLuminance() > 0.55
-                                              ? Colors.black
-                                              : Colors.white,
+                                          color: AppColors.foregroundOn(accentColor),
                                         ),
                                       ),
                                     ),
@@ -587,7 +583,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 20,
                                         fontWeight: FontWeight.w900,
                                         color: Colors.white,
@@ -639,7 +634,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                                   ? 'Following'
                                                   : (_isFollower ? 'Follow Back' : 'Follow'),
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w800,
                                                 color: _isFollowing
@@ -679,7 +673,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                             Text(
                                               'Mutual',
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w800,
                                                 color: AppColors.scoreHigh,
@@ -704,7 +697,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                             Text(
                                               'Follows you',
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w800,
                                                 color: accentColor,
@@ -729,7 +721,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                             Text(
                                               'Following',
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w700,
                                                 color: Colors.white70,
@@ -761,7 +752,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                         const Text(
                                           'AniList Member',
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             color: Colors.white70,
@@ -795,7 +785,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                           Text(
                                             '$_followingCount',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w800,
                                               color: Colors.white,
@@ -805,7 +794,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                           Text(
                                             'Following',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w600,
                                               color: Colors.white70,
@@ -831,7 +819,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                           Text(
                                             '$_followersCount',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w800,
                                               color: Colors.white,
@@ -841,7 +828,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                           Text(
                                             'Followers',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w600,
                                               color: Colors.white70,
@@ -1174,7 +1160,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
@@ -1185,7 +1170,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         color: accent,
@@ -1271,7 +1255,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 13.5,
                         fontWeight: FontWeight.w900,
                         color: context.appTextPrimary,
@@ -1283,7 +1266,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: context.appTextSecondary,
@@ -1302,10 +1284,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 child: Text(
                   'Open →',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
-                    color: accent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                    color: AppColors.foregroundOn(accent),
                   ),
                 ),
               ),
@@ -1367,7 +1348,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: context.appTextPrimary,
@@ -1378,7 +1358,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           color: context.appTextSecondary,
                         ),
@@ -1463,7 +1442,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -1480,7 +1458,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: YuYuYuAssets.blossomTextSecondary,
@@ -1503,7 +1480,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 child: Text(
                   'Oath',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
                     color: ring.primaryColor,
@@ -1563,7 +1539,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
   Widget _buildPill(BuildContext context, int index, String title, IconData icon) {
     final isSelected = tabController.index == index;
     final fgOnAccent =
-        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accentColor);
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -1606,7 +1582,6 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: isSelected ? fgOnAccent : context.appTextSecondary,

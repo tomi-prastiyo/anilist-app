@@ -35,7 +35,6 @@ class MankaiLoadMoreButton extends StatelessWidget {
           child: Text(
             resolvedEnd,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: context.appTextSecondary.withValues(alpha: 0.6),
@@ -80,7 +79,6 @@ class MankaiLoadMoreButton extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                         color: resolvedAccent,

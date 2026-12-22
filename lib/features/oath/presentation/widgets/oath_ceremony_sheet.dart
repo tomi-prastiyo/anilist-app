@@ -273,7 +273,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                             Text(
                               isEditing ? 'EDIT MANKAI OATH' : 'MANKAI PROMISE CEREMONY',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 1.0,
@@ -286,7 +285,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
                                 color: context.appTextPrimary,
@@ -299,7 +297,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 12,
                                   color: context.appTextSecondary,
                                 ),
@@ -343,7 +340,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                 Text(
                                   'Promise Rings: $usedSlots / $unlockedSlots used',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                     color: context.appTextPrimary,
@@ -356,7 +352,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                           ? '${summary.uniqueCompleted} completed + ${summary.totalRepeats} repeats (${summary.effectiveTotal} total, +1 ring per 50).'
                                           : 'Based on ${summary.uniqueCompleted} completed AniList entries (+1 ring per 50).'),
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 10.5,
                                     color: context.appTextSecondary,
                                   ),
@@ -376,7 +371,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                         child: Text(
                           'Certificate Style & Role',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: context.appTextPrimary,
@@ -401,7 +395,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                           child: Text(
                             'AniList: ${widget.characterGender!.trim()}',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: context.appTextSecondary,
@@ -470,7 +463,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w800,
                                       color: context.appTextPrimary,
@@ -482,7 +474,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w600,
                                       color: context.appTextMuted,
@@ -501,7 +492,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                   Text(
                     'Select Promise Ring',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -559,7 +549,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                       color: selected
@@ -580,7 +569,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                   Text(
                     'Your Name on Certificate',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -591,7 +579,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                     controller: _nameController,
                     maxLength: 32,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13.5,
                       color: context.appTextPrimary,
                     ),
@@ -620,7 +607,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                   Text(
                     'Vow / Promise',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -634,13 +620,11 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                     maxLength: CharacterOath.maxVowLength,
                     maxLengthEnforcement: MaxLengthEnforcement.enforced,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13,
                       color: context.appTextPrimary,
                     ),
                     decoration: InputDecoration(
                       counterStyle: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         color: context.appTextMuted,
@@ -692,7 +676,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                           child: Text(
                             preset,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                               color: context.appTextSecondary,
@@ -713,7 +696,7 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                         backgroundColor: ringColor,
                         disabledBackgroundColor: context.appCard,
                         foregroundColor:
-                            ringColor.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                            AppColors.foregroundOn(ringColor),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -731,7 +714,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                             ? 'Need More Completed Entries'
                             : (isEditing ? 'Save Changes' : 'Seal Oath'),
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
                         ),
@@ -806,7 +788,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                 Text(
                   'Oath Sealed!',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: context.appTextPrimary,
@@ -817,7 +798,6 @@ class _OathCeremonySheetState extends ConsumerState<OathCeremonySheet>
                   'You & ${widget.characterName} are now united under Mankai.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12.5,
                     color: context.appTextSecondary,
                   ),

@@ -44,6 +44,7 @@ class LocalStorageService {
   static const String keyMalLastSyncAt = 'key_mal_last_sync_at';
   static const String keyMalLastSyncSummary = 'key_mal_last_sync_summary';
   static const String keyMalPendingQueue = 'key_mal_pending_queue_v1';
+  static const String keyCachedViewerProfile = 'key_cached_viewer_profile_v1';
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) => _prefs.setString(key, value);

@@ -240,7 +240,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                 label,
                 maxLines: 1,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   color: isSelected ? activeColor : context.appTextMuted,

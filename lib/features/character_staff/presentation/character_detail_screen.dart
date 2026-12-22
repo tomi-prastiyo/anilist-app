@@ -468,7 +468,6 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 13.5,
                             fontWeight: FontWeight.w900,
                             color: activeOath != null
@@ -491,7 +490,6 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                           child: Text(
                             isAnniversary ? 'Anniversary!' : 'Birthday!',
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
                               color: YuYuYuAssets.shinjuGoldSoft,
@@ -509,7 +507,6 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       color: activeOath != null
                           ? YuYuYuAssets.blossomTextSecondary

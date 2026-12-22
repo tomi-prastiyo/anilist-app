@@ -180,7 +180,6 @@ class _WrappedPostToAniListSheetState
         title: const Text(
           'Add Wrapped to Profile Bio',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w900,
             color: YuYuYuAssets.blossomTextPrimary,
           ),
@@ -188,7 +187,6 @@ class _WrappedPostToAniListSheetState
         content: const Text(
           'Append this Wrapped card below your current AniList bio, or replace your bio entirely?',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 13,
             color: YuYuYuAssets.blossomTextSecondary,
           ),
@@ -313,7 +311,6 @@ class _WrappedPostToAniListSheetState
                 Text(
                   label,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: selected ? Colors.white : YuYuYuAssets.blossomTextSecondary,
@@ -355,7 +352,6 @@ class _WrappedPostToAniListSheetState
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 12,
               fontWeight: FontWeight.w900,
               color: selected
@@ -417,7 +413,6 @@ class _WrappedPostToAniListSheetState
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 14,
                                 fontWeight: FontWeight.w900,
                                 color: Colors.white,
@@ -428,7 +423,6 @@ class _WrappedPostToAniListSheetState
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: accent,
@@ -450,7 +444,6 @@ class _WrappedPostToAniListSheetState
                               ? '${(_controller.text.length / 1000).toStringAsFixed(1)}k'
                               : '${_controller.text.length} ch',
                           style: const TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
                             color: YuYuYuAssets.blossomTextSecondary,
@@ -596,7 +589,6 @@ class _WrappedPostToAniListSheetState
                                 visualDensity: VisualDensity.compact,
                                 textStyle: WidgetStateProperty.all(
                                   const TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                   ),

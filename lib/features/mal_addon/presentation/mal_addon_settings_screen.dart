@@ -25,7 +25,6 @@ class MalAddonSettingsScreen extends ConsumerWidget {
       child: Text(
         title,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 11.5,
           fontWeight: FontWeight.w900,
           letterSpacing: 0.9,

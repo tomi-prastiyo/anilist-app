@@ -156,7 +156,6 @@ class ProgressShelfCard extends StatelessWidget {
                                   child: Text(
                                     badgeText,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w800,
                                       color: badgeColor,
@@ -233,7 +232,6 @@ class ProgressShelfCard extends StatelessWidget {
                                     Text(
                                       'Latest',
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w800,
                                         color: context.appTextSecondary,

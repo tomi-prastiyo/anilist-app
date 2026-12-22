@@ -142,7 +142,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                     Text(
                       'Liked by (${_likes.length})',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
@@ -203,7 +202,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                                 child: Text(
                                   _media!['type'] ?? 'MEDIA',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
                                     color: accent,
@@ -218,7 +216,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.scoreHigh,
@@ -237,7 +234,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: context.appTextPrimary,
@@ -278,7 +274,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                     Text(
                       'Status by $_authorName',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                         color: accent,
@@ -290,7 +285,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12,
                       color: context.appTextSecondary,
                     ),
@@ -407,7 +401,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
                                             color: context.appTextPrimary,
@@ -450,7 +443,6 @@ class _ActivityLikesBottomSheetState extends ConsumerState<ActivityLikesBottomSh
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 10,
           fontWeight: FontWeight.w800,
           color: color,

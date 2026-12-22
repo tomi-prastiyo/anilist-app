@@ -35,6 +35,33 @@ class ScoreUtil {
     }
   }
 
+  /// Maximum numerical score allowed for the given AniList [format].
+  static double maxScoreForFormat(String format) {
+    switch (format) {
+      case 'POINT_10_DECIMAL':
+      case 'POINT_10':
+        return 10.0;
+      case 'POINT_5':
+        return 5.0;
+      case 'POINT_3':
+        return 3.0;
+      case 'POINT_100':
+      default:
+        return 100.0;
+    }
+  }
+
+  /// Slider/picker increment step for the given AniList [format].
+  static double stepForFormat(String format) =>
+      format == 'POINT_10_DECIMAL' ? 0.5 : 1.0;
+
+  /// Scales [raw] score into the valid range for the given AniList [format].
+  static double normalizeScore(String format, double raw) {
+    final max = maxScoreForFormat(format);
+    if (raw <= max) return raw;
+    return ((raw / 100.0) * max).clamp(0.0, max);
+  }
+
   /// Returns appropriate badge color based on score
   static Color getScoreColor(double? score) {
     if (score == null || score == 0) return AppColors.darkTextMuted;

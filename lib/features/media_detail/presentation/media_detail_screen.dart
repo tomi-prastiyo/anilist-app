@@ -11,6 +11,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/badges/format_chip.dart';
 import '../../../shared/badges/score_badge.dart';
@@ -387,22 +388,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
   }
 
   Color _statusButtonColor(BuildContext context, String? status) {
-    switch (status?.toUpperCase()) {
-      case 'CURRENT':
-        return context.isYuYuYu ? context.appAccent : AppColors.statusWatching;
-      case 'REPEATING':
-        return AppColors.statusRepeating;
-      case 'COMPLETED':
-        return AppColors.statusCompleted;
-      case 'PAUSED':
-        return AppColors.statusPaused;
-      case 'DROPPED':
-        return AppColors.statusDropped;
-      case 'PLANNING':
-        return AppColors.statusPlanning;
-      default:
-        return context.appAccent;
+    if (status?.toUpperCase() == 'CURRENT' && context.isYuYuYu) {
+      return context.appAccent;
     }
+    return MediaStatusUtil.statusColor(status, fallback: context.appAccent);
   }
 
   @override
@@ -455,7 +444,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontWeight: FontWeight.w800,
                   fontSize: 16,
                   color: context.appTextPrimary,
@@ -554,7 +542,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 18,
                                   fontWeight: FontWeight.w800,
                                   color: context.appTextPrimary,
@@ -569,7 +556,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: context.appTextSecondary,
@@ -627,13 +613,11 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                             backgroundColor: entry != null
                                 ? _statusButtonColor(context, entry['status'] as String?)
                                 : context.appAccent,
-                            foregroundColor: (entry != null
-                                        ? _statusButtonColor(context, entry['status'] as String?)
-                                        : context.appAccent)
-                                    .computeLuminance() >
-                                0.55
-                                ? Colors.black
-                                : Colors.white,
+                            foregroundColor: AppColors.foregroundOn(
+                              entry != null
+                                  ? _statusButtonColor(context, entry['status'] as String?)
+                                  : context.appAccent,
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: AppSpacing.borderRadius12,
@@ -684,7 +668,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                 : Text(
                                     isAnime ? '+1 Ep' : '+1 Ch',
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13,
                                     ),
@@ -730,8 +713,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 labelColor: context.appAccent,
                 unselectedLabelColor: context.appTextSecondary,
                 labelPadding: EdgeInsets.zero,
-                labelStyle: const TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w600, fontSize: 13),
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 tabs: const [
                   Tab(text: 'Overview'),
                   Tab(text: 'Characters'),
@@ -805,7 +788,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
               Text(
                 'Synopsis',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
@@ -817,7 +799,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                   child: Text(
                     _isSynopsisExpanded ? 'Show Less' : 'Read More',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: context.appAccent,
@@ -831,7 +812,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
             data: displayDescription,
             styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
               p: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 13.5,
                 color: context.appTextSecondary,
                 height: 1.5,
@@ -845,7 +825,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         Text(
           'Information',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 16,
             fontWeight: FontWeight.w800,
             color: context.appTextPrimary,
@@ -900,7 +879,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           Text(
             'Tags',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: context.appTextPrimary,
@@ -934,7 +912,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                     Text(
                       name,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: isSpoiler ? AppColors.statusDropped : context.appTextPrimary,
@@ -944,7 +921,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                     Text(
                       '$rank%',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: context.appAccent,
@@ -995,7 +971,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 Text(
                   'External Links',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: context.appTextPrimary,
@@ -1030,7 +1005,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           Text(
             'Community Recommendations',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: context.appTextPrimary,
@@ -1088,7 +1062,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   child: Text(
                                     '${recScore.toInt()}%',
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFFFFB703),
@@ -1104,7 +1077,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: context.appTextPrimary,

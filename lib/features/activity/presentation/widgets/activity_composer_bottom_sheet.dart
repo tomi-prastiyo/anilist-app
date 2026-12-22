@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/markdown_input_util.dart';
 import '../../../../core/widgets/anilist_bio_widget.dart';
 import '../../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../data/activity_repository.dart';
@@ -47,23 +48,13 @@ class _ActivityComposerBottomSheetState
     super.dispose();
   }
 
-  void _wrapSelection(String prefix, String suffix, {String placeholder = 'text'}) {
-    HapticFeedback.selectionClick();
-    final value = _controller.value;
-    final text = value.text;
-    final sel = value.selection;
-    final start = sel.isValid ? sel.start : text.length;
-    final end = sel.isValid ? sel.end : text.length;
-    final selected = start < end ? text.substring(start, end) : placeholder;
-    final replacement = '$prefix$selected$suffix';
-    final nextText = text.replaceRange(start, end, replacement);
-    _controller.value = TextEditingValue(
-      text: nextText,
-      selection: TextSelection.collapsed(
-        offset: start + prefix.length + selected.length + suffix.length,
-      ),
-    );
-  }
+  void _wrapSelection(String prefix, String suffix, {String placeholder = 'text'}) =>
+      MarkdownInputUtil.wrapSelection(
+        _controller,
+        prefix,
+        suffix,
+        placeholder: placeholder,
+      );
 
   Future<void> _submit() async {
     final trimmed = _controller.text.trim();
@@ -330,7 +321,6 @@ class _ActivityComposerBottomSheetState
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: selected ? accent : context.appTextSecondary,

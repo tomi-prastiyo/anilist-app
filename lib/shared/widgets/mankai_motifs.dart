@@ -143,7 +143,6 @@ class MankaiSectionHeader extends StatelessWidget {
           Text(
             title.toUpperCase(),
             style: TextStyle(
-              fontFamily: 'Overpass',
               color: context.appTextPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w800,
@@ -178,7 +177,6 @@ class MankaiSectionHeader extends StatelessWidget {
                 child: Text(
                   actionLabel!,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     color: resolvedActionColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,

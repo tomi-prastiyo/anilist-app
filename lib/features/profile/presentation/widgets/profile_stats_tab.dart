@@ -219,7 +219,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
                 color: selected ? onAccent : context.appTextSecondary,
@@ -303,7 +302,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
               Text(
                 'Status Distribution',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
@@ -313,7 +311,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
               Text(
                 '$total entries',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextSecondary,
@@ -362,7 +359,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                   Text(
                     '$label ($cnt • $pct%)',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: context.appTextSecondary,
@@ -423,7 +419,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                   Text(
                     'Score Distribution',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -441,7 +436,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                 child: Text(
                   meanScore > 0 ? 'Avg: ${meanScore.toStringAsFixed(1)}%' : '10 – 100',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: accentColor,
@@ -490,7 +484,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                             child: Text(
                               '${sortedScores[idx]['score']}',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                                 color: context.appTextSecondary,
@@ -591,7 +584,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
               Text(
                 'Format Breakdown',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
@@ -629,7 +621,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                       Text(
                         '$totalCount',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                           color: context.appTextPrimary,
@@ -638,7 +629,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                       Text(
                         'TITLES',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
                           color: context.appTextSecondary,
@@ -673,7 +663,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                   Text(
                     '$format ($cnt • $pct%)',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: context.appTextSecondary,
@@ -720,7 +709,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
               Text(
                 'Top Genres',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
@@ -745,7 +733,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                       Text(
                         genre,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: context.appTextPrimary,
@@ -833,7 +820,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
                   return Text(
                     '$formatted$suffix',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
                       color: context.appTextPrimary,
@@ -845,7 +831,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
               Text(
                 value,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
                   color: context.appTextPrimary,
@@ -855,7 +840,6 @@ class _ProfileStatsTabState extends State<ProfileStatsTab> {
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: context.appTextSecondary,

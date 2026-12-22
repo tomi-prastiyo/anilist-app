@@ -279,7 +279,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                     Text(
                       'Favorites Showcase',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                         color: context.appTextPrimary,
@@ -288,7 +287,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                     Text(
                       '$allCount curated picks across your hall of fame',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.2,
                         fontWeight: FontWeight.w600,
                         color: context.appTextSecondary,
@@ -319,7 +317,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                         Text(
                           'Reorder',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: accentColor,
@@ -362,7 +359,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
           Text(
             '$count',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11,
               fontWeight: FontWeight.w900,
               color: accentColor,
@@ -372,7 +368,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
           Text(
             label,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
               color: context.appTextSecondary,
@@ -391,7 +386,7 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
   ) {
     final isSelected = _favFilter == key;
     final fgOnAccent =
-        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accentColor);
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -426,7 +421,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 color: isSelected ? fgOnAccent : context.appTextSecondary,
@@ -464,7 +458,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 15.5,
               fontWeight: FontWeight.w800,
               color: context.appTextPrimary,
@@ -484,7 +477,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
               child: Text(
                 'View All ($count) →',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   color: accentColor,
@@ -546,7 +538,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
           Text(
             '#$rank',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10,
               fontWeight: FontWeight.w900,
               color: fgColor,
@@ -660,7 +651,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                       Text(
                         '$avgScore%',
                         style: const TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
@@ -688,12 +678,9 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                       child: Text(
                         format.replaceAll('_', ' '),
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 8.5,
                           fontWeight: FontWeight.w900,
-                          color: accentColor.computeLuminance() > 0.55
-                              ? Colors.black
-                              : Colors.white,
+                          color: AppColors.foregroundOn(accentColor),
                         ),
                       ),
                     ),
@@ -704,7 +691,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       height: 1.16,
                       fontWeight: FontWeight.w800,
@@ -839,7 +825,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12,
                       height: 1.15,
                       fontWeight: FontWeight.w800,
@@ -856,7 +841,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         color: Colors.white.withValues(alpha: 0.8),
@@ -918,7 +902,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                 child: Text(
                   '#${idx + 1}',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 9.5,
                     fontWeight: FontWeight.w900,
                     color: idx == 0 ? Colors.black : accentColor,
@@ -929,7 +912,6 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
               Text(
                 s['name'] as String? ?? 'Studio',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: compactPadding ? 12 : 12.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -1040,7 +1022,7 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
         child: Center(
           child: Text(
             emptyMessage,
-            style: TextStyle(fontFamily: 'Overpass', color: context.appTextSecondary),
+            style: TextStyle(color: context.appTextSecondary),
           ),
         ),
       );
@@ -1078,7 +1060,7 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
         child: Center(
           child: Text(
             emptyMessage,
-            style: TextStyle(fontFamily: 'Overpass', color: context.appTextSecondary),
+            style: TextStyle(color: context.appTextSecondary),
           ),
         ),
       );

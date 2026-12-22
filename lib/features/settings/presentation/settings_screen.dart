@@ -7,6 +7,7 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../core/services/app_info_service.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -106,6 +107,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final includeAdult = ref.watch(adultContentProvider);
     final titleLanguage = ref.watch(titleLanguageProvider);
     final notifSettings = ref.watch(notificationSettingsProvider);
+    final appVersion = ref.watch(appVersionProvider).valueOrNull ??
+        ApiConstants.appVersionFallback;
     final isAuthenticated = auth is Authenticated;
     final user = isAuthenticated ? auth.user : null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -118,7 +121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(
         title: const Text(
           'Settings',
-          style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800, fontSize: 19),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
       ),
       body: ListView(
@@ -162,7 +165,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Text(
                             user?.name ?? 'Guest User',
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontWeight: FontWeight.w800,
                               fontSize: 16.5,
                             ),
@@ -263,7 +265,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const Text(
                   'Theme Mode',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
                   ),
@@ -332,7 +333,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w800,
                                           color: context.appTextPrimary,
@@ -352,7 +352,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       child: Text(
                                         '${YuYuYuAssets.heroines.length} Heroes',
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 10,
                                           fontWeight: FontWeight.w800,
                                           color: context.appAccent,
@@ -376,13 +375,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         label: Text(
                                           chapter == 'All' ? 'All ($count)' : chapter,
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             color: isSelected
-                                                ? (context.appAccent.computeLuminance() > 0.55
-                                                    ? Colors.black
-                                                    : Colors.white)
+                                                ? (AppColors.foregroundOn(context.appAccent))
                                                 : context.appTextSecondary,
                                           ),
                                         ),
@@ -464,7 +460,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 10.5,
                                                   fontWeight: isChosen
                                                       ? FontWeight.w900
@@ -481,7 +476,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 8.5,
                                                   color: context.appTextMuted,
                                                 ),
@@ -587,7 +581,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: const Text(
                                   '18+',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w900,
                                     color: AppColors.statusDropped,
@@ -750,7 +743,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 for (final entry in [
-                  ('App Version', '1.10.0 (Mankai)', textSecondary, FontWeight.w400, null),
+                  ('App Version', '$appVersion (Mankai)', textSecondary, FontWeight.w400, null),
                   ('API Backend', 'AniList GraphQL v2', textSecondary, FontWeight.w400, null),
                   (
                     'Data Source',
@@ -764,7 +757,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     'GitHub (tomi-prastiyo/anilist-app) ↗',
                     context.appAccent,
                     FontWeight.w600,
-                    'https://github.com/tomi-prastiyo/anilist-app',
+                    ApiConstants.githubRepoUrl,
                   ),
                   ('License', 'GNU GPL v3.0', textSecondary, FontWeight.w400, null),
                   ('Reference', 'AL-chan (GPL-3.0)', textSecondary, FontWeight.w400, null),
@@ -852,7 +845,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Text(
         title,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 11.5,
           fontWeight: FontWeight.w900,
           color: context.appAccent,
@@ -947,7 +939,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontWeight: FontWeight.w900,
                                   fontSize: 13.5,
                                   color: selected ? accent : Colors.white,
@@ -964,7 +955,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 10.5,
                             color: Colors.white.withValues(alpha: 0.82),
                           ),
@@ -990,7 +980,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Text(
                       selected ? 'Active' : 'Apply',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
@@ -1046,7 +1035,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 title,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   fontSize: 12.5,
                   color: selected ? activeAccent : context.appTextPrimary,
@@ -1121,7 +1109,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Text(
                   'MAL',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
                     color: malBlue,
@@ -1165,7 +1152,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: Text(
                   badgeText,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     color: badgeColor,
@@ -1193,7 +1179,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final notifier = ref.read(notificationSettingsProvider.notifier);
     final accent = context.appAccent;
     final buttonFg =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accent);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1618,7 +1604,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       label: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 11.5,
           fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
           color: selected ? accent : context.appTextSecondary,

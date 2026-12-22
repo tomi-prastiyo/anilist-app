@@ -186,7 +186,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                       Text(
                         'Reorder Favorites',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: context.appTextPrimary,
@@ -195,7 +194,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                       Text(
                         'Drag handle or tap ↑ to move to top',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11,
                           color: context.appTextSecondary,
                         ),
@@ -231,7 +229,7 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                         )
                       : const Text(
                           'Save',
-                          style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800, fontSize: 12.5),
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
                         ),
                 ),
               ],
@@ -261,7 +259,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                     selectedColor: widget.accentColor,
                     backgroundColor: context.appInputSurface,
                     labelStyle: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: selected
@@ -306,7 +303,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                         child: Text(
                           '#${index + 1}',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
                             color: index < 3 ? widget.accentColor : context.appTextMuted,
@@ -334,7 +330,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: context.appTextPrimary,
@@ -347,7 +342,6 @@ class _ReorderFavoritesSheetState extends State<ReorderFavoritesSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 10.5,
                                   color: context.appTextSecondary,
                                 ),

@@ -137,7 +137,6 @@ class WrappedBentoPoster extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
                                   color: Colors.white,
@@ -152,7 +151,6 @@ class WrappedBentoPoster extends StatelessWidget {
                                 child: Text(
                                   summary.personaTitle,
                                   style: const TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
                                     color: Color(0xFF160824),
@@ -171,7 +169,6 @@ class WrappedBentoPoster extends StatelessWidget {
                                 'Mankai Wrapped ${summary.periodLabel}  •  ${hero.shortName}',
                                 maxLines: 1,
                                 style: const TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: YuYuYuAssets.shinjuGoldSoft,
@@ -225,7 +222,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: YuYuYuAssets.blossomTextPrimary,
@@ -670,7 +666,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     kv.$1,
                     maxLines: 1,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                       color: YuYuYuAssets.blossomTextSecondary,
@@ -687,7 +682,6 @@ class WrappedBentoPoster extends StatelessWidget {
                           kv.$2,
                           maxLines: 1,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w900,
                             color: accent,
@@ -744,7 +738,6 @@ class WrappedBentoPoster extends StatelessWidget {
               k,
               maxLines: 1,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 9.5,
                 fontWeight: FontWeight.w600,
                 color: YuYuYuAssets.blossomTextSecondary,
@@ -761,7 +754,6 @@ class WrappedBentoPoster extends StatelessWidget {
                 v,
                 maxLines: 1,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.0,
                   fontWeight: FontWeight.w900,
                   color: accent,
@@ -822,7 +814,6 @@ class WrappedBentoPoster extends StatelessWidget {
               label,
               maxLines: 1,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 color: YuYuYuAssets.blossomTextSecondary,
@@ -835,7 +826,6 @@ class WrappedBentoPoster extends StatelessWidget {
               big,
               maxLines: 1,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 19,
                 fontWeight: FontWeight.w900,
                 color: YuYuYuAssets.shinjuGold,
@@ -848,7 +838,6 @@ class WrappedBentoPoster extends StatelessWidget {
               sub,
               maxLines: 1,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 color: accent,
@@ -945,7 +934,6 @@ class WrappedBentoPoster extends StatelessWidget {
           Text(
             heading,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -955,7 +943,6 @@ class WrappedBentoPoster extends StatelessWidget {
           Text(
             statA.$1,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
               color: YuYuYuAssets.blossomTextSecondary,
@@ -966,7 +953,6 @@ class WrappedBentoPoster extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
               color: accent,
@@ -976,7 +962,6 @@ class WrappedBentoPoster extends StatelessWidget {
           Text(
             statB.$1,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
               color: YuYuYuAssets.blossomTextSecondary,
@@ -987,7 +972,6 @@ class WrappedBentoPoster extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
               color: YuYuYuAssets.blossomTextPrimary,
@@ -1009,7 +993,6 @@ class WrappedBentoPoster extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1033,7 +1016,6 @@ class WrappedBentoPoster extends StatelessWidget {
           const Text(
             'Top Studios & Pace',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1055,7 +1037,6 @@ class WrappedBentoPoster extends StatelessWidget {
                   child: Text(
                     studio,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       color: accent,
@@ -1071,7 +1052,6 @@ class WrappedBentoPoster extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10,
               fontWeight: FontWeight.w700,
               color: Colors.white,
@@ -1083,7 +1063,6 @@ class WrappedBentoPoster extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10,
               fontWeight: FontWeight.w600,
               color: YuYuYuAssets.blossomTextSecondary,
@@ -1096,7 +1075,6 @@ class WrappedBentoPoster extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 9.5,
                 fontWeight: FontWeight.w600,
                 color: YuYuYuAssets.blossomTextSecondary,
@@ -1124,7 +1102,6 @@ class WrappedBentoPoster extends StatelessWidget {
             maxLines: 1,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
               color: YuYuYuAssets.shinjuGoldSoft.withValues(alpha: 0.9),
@@ -1160,7 +1137,6 @@ class WrappedBentoPoster extends StatelessWidget {
                       title,
                       maxLines: 1,
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
@@ -1173,7 +1149,6 @@ class WrappedBentoPoster extends StatelessWidget {
               Text(
                 shown.isEmpty ? 'No entries' : 'Top ${shown.length}',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: accent,
@@ -1189,7 +1164,6 @@ class WrappedBentoPoster extends StatelessWidget {
                 child: Text(
                   'No titles recorded for this period',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     color: YuYuYuAssets.blossomTextSecondary,
                   ),
@@ -1218,7 +1192,6 @@ class WrappedBentoPoster extends StatelessWidget {
                         Text(
                           isFirst ? '★ #1' : '${i + 1}',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
                             color: isFirst ? YuYuYuAssets.shinjuGold : accent,
@@ -1304,7 +1277,6 @@ class WrappedBentoPoster extends StatelessWidget {
             child: Text(
               title,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 10.5,
                 fontWeight: FontWeight.w900,
                 color: accent,
@@ -1324,7 +1296,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     '$subCount $subLabel',
                     maxLines: 1,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13.5,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
@@ -1338,7 +1309,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     _fmtShortDelta(subDelta),
                     maxLines: 1,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       color: accent,
@@ -1361,7 +1331,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     '$primaryCount $primaryLabel',
                     maxLines: 1,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 13.5,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
@@ -1375,7 +1344,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     _fmtShortDelta(primaryDelta),
                     maxLines: 1,
                     style: const TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       color: YuYuYuAssets.blossomTextSecondary,
@@ -1395,7 +1363,6 @@ class WrappedBentoPoster extends StatelessWidget {
                   meanScore > 0 ? '${meanScore.toStringAsFixed(1)}% Mean' : '- Mean',
                   maxLines: 1,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
                     color: YuYuYuAssets.shinjuGold,
@@ -1405,7 +1372,6 @@ class WrappedBentoPoster extends StatelessWidget {
               Text(
                 '${dropped}D · ${paused}P',
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 9.5,
                   fontWeight: FontWeight.w700,
                   color: YuYuYuAssets.blossomTextSecondary,
@@ -1445,7 +1411,6 @@ class WrappedBentoPoster extends StatelessWidget {
             _fmtShortDelta(d),
             maxLines: 1,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
               color: accent,
@@ -1468,7 +1433,6 @@ class WrappedBentoPoster extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: YuYuYuAssets.blossomTextSecondary,
@@ -1480,7 +1444,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     Text(
                       '$subCount',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
                         height: 1.0,
@@ -1495,7 +1458,6 @@ class WrappedBentoPoster extends StatelessWidget {
                   subLabel,
                   maxLines: 1,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: YuYuYuAssets.blossomTextSecondary,
@@ -1507,7 +1469,6 @@ class WrappedBentoPoster extends StatelessWidget {
                     Text(
                       '$primaryCount',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                         height: 1.0,
@@ -1522,7 +1483,6 @@ class WrappedBentoPoster extends StatelessWidget {
                   primaryLabel,
                   maxLines: 1,
                   style: const TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: YuYuYuAssets.blossomTextSecondary,
@@ -1539,7 +1499,6 @@ class WrappedBentoPoster extends StatelessWidget {
               Text(
                 '$dropped Dropped',
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   color: YuYuYuAssets.blossomTextSecondary,
@@ -1548,7 +1507,6 @@ class WrappedBentoPoster extends StatelessWidget {
               Text(
                 '$paused Paused',
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   color: YuYuYuAssets.blossomTextSecondary,
@@ -1558,7 +1516,6 @@ class WrappedBentoPoster extends StatelessWidget {
               Text(
                 meanScore > 0 ? '${meanScore.toStringAsFixed(1)}%' : '-',
                 style: const TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
                   color: YuYuYuAssets.shinjuGold,
@@ -1567,7 +1524,6 @@ class WrappedBentoPoster extends StatelessWidget {
               const Text(
                 'Mean Score',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   color: YuYuYuAssets.blossomTextSecondary,
@@ -1591,7 +1547,6 @@ class WrappedBentoPoster extends StatelessWidget {
           const Text(
             'Top Tags Cloud',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1602,7 +1557,6 @@ class WrappedBentoPoster extends StatelessWidget {
             const Text(
               'No dominant tags for this period.',
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11,
                 color: YuYuYuAssets.blossomTextSecondary,
               ),
@@ -1628,7 +1582,6 @@ class WrappedBentoPoster extends StatelessWidget {
                   child: Text(
                     tag.name,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: tag.tier == 3 ? 11.5 : (tag.tier == 2 ? 10.5 : 9.5),
                       fontWeight: tag.tier >= 2 ? FontWeight.w800 : FontWeight.w600,
                       color: color,
@@ -1652,7 +1605,6 @@ class WrappedBentoPoster extends StatelessWidget {
           const Text(
             'First & Last',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1692,7 +1644,6 @@ class WrappedBentoPoster extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 10,
             fontWeight: FontWeight.w800,
             color: accent,
@@ -1714,7 +1665,6 @@ class WrappedBentoPoster extends StatelessWidget {
           const Text(
             'Hottest Take',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1763,7 +1713,6 @@ class WrappedBentoPoster extends StatelessWidget {
                           Text(
                             '$sign${ht.scoreDiff}',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: compact ? 16 : 22,
                               fontWeight: FontWeight.w900,
                               color: accent,
@@ -1776,7 +1725,6 @@ class WrappedBentoPoster extends StatelessWidget {
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: compact ? 9.2 : 11.0,
                               fontWeight: FontWeight.w700,
                               height: 1.15,
@@ -1791,7 +1739,6 @@ class WrappedBentoPoster extends StatelessWidget {
                               '${ht.entry.normalizedScore.round()}% vs ${ht.entry.globalAverageScore}% avg',
                               maxLines: 1,
                               style: const TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w600,
                                 color: YuYuYuAssets.blossomTextSecondary,

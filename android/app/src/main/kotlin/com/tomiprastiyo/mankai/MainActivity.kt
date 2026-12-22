@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
         private const val PROFILE_MEDIA_CHANNEL = "com.tomiprastiyo.mankai/profile_media"
         private const val NOTIFICATIONS_CHANNEL = "com.tomiprastiyo.mankai/notifications"
         private const val AUTH_CALLBACK_CHANNEL = "com.tomiprastiyo.mankai/auth_callback"
+        private const val APP_INFO_CHANNEL = "com.tomiprastiyo.mankai/app_info"
         private const val REQUEST_PICK_IMAGE = 4102
         private const val REQUEST_NOTIF_PERMISSION = 4103
     }
@@ -316,6 +317,30 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_INFO_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppVersion" -> {
+                        val version = try {
+                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            pkgInfo.versionName ?: ""
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        result.success(version)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {

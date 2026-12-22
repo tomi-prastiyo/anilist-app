@@ -10,6 +10,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../media_detail/data/media_detail_repository.dart';
@@ -82,22 +83,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
   Color _statusButtonColor(BuildContext context, MalListEntry entry) {
     if (!entry.isInList) return context.appAccent;
     if (entry.isRepeating) return AppColors.statusRepeating;
-    switch (entry.listStatus) {
-      case 'watching':
-      case 'reading':
-        return AppColors.statusWatching;
-      case 'completed':
-        return AppColors.statusCompleted;
-      case 'on_hold':
-        return AppColors.statusPaused;
-      case 'dropped':
-        return AppColors.statusDropped;
-      case 'plan_to_watch':
-      case 'plan_to_read':
-        return AppColors.statusPlanning;
-      default:
-        return context.appAccent;
-    }
+    return MediaStatusUtil.statusColor(entry.listStatus, fallback: context.appAccent);
   }
 
   Future<void> _loadDetail() async {
@@ -424,7 +410,6 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                     color: context.appTextPrimary,

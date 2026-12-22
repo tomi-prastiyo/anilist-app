@@ -149,7 +149,6 @@ class MediaInfoGrid extends StatelessWidget {
                     child: Text(
                       '#${topRanking['rank']} ${topRanking['context']} ${topRanking['year'] ?? ''}',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFFFFB703),
@@ -179,7 +178,6 @@ class MediaInfoGrid extends StatelessWidget {
                           Text(
                             item['label']!,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11,
                               color: context.appTextMuted,
                               fontWeight: FontWeight.w600,
@@ -191,7 +189,6 @@ class MediaInfoGrid extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: context.appTextPrimary,

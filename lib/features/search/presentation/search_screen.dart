@@ -397,7 +397,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         title: Text(
           'Search',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w900,
             fontSize: 19,
             color: context.appTextPrimary,
@@ -435,7 +434,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         '$filterCount',
                         style: TextStyle(
                           fontSize: 8,
-                          color: activeAccent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                          color: AppColors.foregroundOn(activeAccent),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -595,11 +594,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     child: Text(
                       tabName,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                         color: isSelected
-                            ? (tabColor.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+                            ? (AppColors.foregroundOn(tabColor))
                             : context.appTextSecondary,
                       ),
                     ),
@@ -701,7 +699,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   Text(
                     'Recent Searches',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: context.appTextSecondary,
@@ -719,7 +716,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       child: Text(
                         'Clear',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: context.appTextMuted,
@@ -805,7 +801,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: context.appTextPrimary,
@@ -868,7 +863,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -1002,7 +996,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         child: const Text(
           'Reset',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w800,
             color: AppColors.statusDropped,
@@ -1032,7 +1025,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         label: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: color,
@@ -1223,7 +1215,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   name,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontWeight: FontWeight.w800,
                                     fontSize: 14,
                                     color: context.appTextPrimary,
@@ -1236,7 +1227,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       color: context.appTextSecondary,
                                       fontSize: 11.5,
                                     ),
@@ -1301,7 +1291,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               Text(
                                 name,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13.5,
                                   color: context.appTextPrimary,
@@ -1312,7 +1301,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   nativeName,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     color: context.appTextMuted,
                                     fontSize: 11,
                                   ),
@@ -1323,7 +1311,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   occupations,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     color: context.appTextSecondary,
                                     fontSize: 11,
                                   ),

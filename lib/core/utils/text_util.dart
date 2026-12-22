@@ -83,6 +83,22 @@ class TextUtil {
     }
   }
 
+  /// Formats an AniList season enum (`WINTER`, `SPRING`, `SUMMER`, `FALL`).
+  static String formatSeasonLabel(String? season, {String fallback = ''}) {
+    switch (season?.toUpperCase()) {
+      case 'WINTER':
+        return 'Winter';
+      case 'SPRING':
+        return 'Spring';
+      case 'SUMMER':
+        return 'Summer';
+      case 'FALL':
+        return 'Fall';
+      default:
+        return fallback;
+    }
+  }
+
   /// Converts SNAKE_CASE or UPPERCASE strings into clean Title Case
   static String toTitleCase(String? raw) {
     if (raw == null || raw.isEmpty) return '';

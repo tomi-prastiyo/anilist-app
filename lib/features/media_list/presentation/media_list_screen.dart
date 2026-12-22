@@ -228,7 +228,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                 child: Text(
                   'Sort Collection By',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                     color: context.appTextPrimary,
@@ -256,7 +255,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         title: Text(
                           opt.label,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                             color: isSelected ? accentColor : context.appTextPrimary,
                             fontSize: 14,
@@ -289,38 +287,14 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
     }
   }
 
-  double _maxScoreForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-      case 'POINT_10':
-        return 10.0;
-      case 'POINT_5':
-        return 5.0;
-      case 'POINT_3':
-        return 3.0;
-      case 'POINT_100':
-      default:
-        return 100.0;
-    }
-  }
-
-  double _stepForFormat(String format) =>
-      format == 'POINT_10_DECIMAL' ? 0.5 : 1.0;
-
-  double _normalizedScoreValue(String format, double raw) {
-    final max = _maxScoreForFormat(format);
-    if (raw <= max) return raw;
-    return ((raw / 100.0) * max).clamp(0.0, max);
-  }
-
   void _showScoreDialog(BuildContext context, Map<String, dynamic> entry, String scoreFormat) {
     final media = entry['media'] as Map<String, dynamic>;
     final titleLang = ref.read(titleLanguageProvider);
     final title = TextUtil.getPreferredTitle(media['title'], preference: titleLang);
     final accentColor = _resolveAccentColor(context);
-    final maxScore = _maxScoreForFormat(scoreFormat);
-    final step = _stepForFormat(scoreFormat);
-    double tempScore = _normalizedScoreValue(
+    final maxScore = ScoreUtil.maxScoreForFormat(scoreFormat);
+    final step = ScoreUtil.stepForFormat(scoreFormat);
+    double tempScore = ScoreUtil.normalizeScore(
       scoreFormat,
       (entry['score'] as num?)?.toDouble() ?? 0.0,
     );
@@ -335,7 +309,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontWeight: FontWeight.w800,
               fontSize: 15,
               color: context.appTextPrimary,
@@ -363,7 +336,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         ? ScoreUtil.formatScore(tempScore, format: scoreFormat)
                         : 'Unrated',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontWeight: FontWeight.w900,
                       fontSize: 22,
                       color: context.appTextPrimary,
@@ -421,7 +393,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: accentColor,
-                foregroundColor: accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                foregroundColor: AppColors.foregroundOn(accentColor),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               child: const Text('Save Score', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -441,7 +413,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
 
     final isAnime = widget.type == 'ANIME';
     final accentColor = _resolveAccentColor(context);
-    final accentForeground = accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final accentForeground = AppColors.foregroundOn(accentColor);
     final listTitle = isForeignList && widget.userName != null && widget.userName!.trim().isNotEmpty
         ? "${widget.userName!.trim()}'s ${isAnime ? 'Anime' : 'Manga'}"
         : (isAnime ? 'Anime List' : 'Manga List');
@@ -525,7 +497,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontWeight: FontWeight.w900,
                   fontSize: canPop ? 16 : 17.5,
                   color: context.appTextPrimary,
@@ -543,7 +514,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               child: Text(
                 '$totalCount',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: accentColor,
@@ -731,13 +701,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         Text(
                           _getStatusLabel(status),
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12,
                             fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                             color: isSelected
-                                ? (accentColor.computeLuminance() > 0.55
-                                    ? Colors.black
-                                    : Colors.white)
+                                ? (AppColors.foregroundOn(accentColor))
                                 : context.appTextSecondary,
                           ),
                         ),
@@ -746,22 +713,21 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? (accentColor.computeLuminance() > 0.55
-                                    ? Colors.black.withValues(alpha: 0.16)
-                                    : Colors.white.withValues(alpha: 0.25))
+                                ? AppColors.foregroundOn(accentColor).withValues(
+                                    alpha: AppColors.foregroundOn(accentColor) == Colors.black
+                                        ? 0.16
+                                        : 0.25,
+                                  )
                                 : (context.isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             '$count',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               color: isSelected
-                                  ? (accentColor.computeLuminance() > 0.55
-                                      ? Colors.black
-                                      : Colors.white)
+                                  ? (AppColors.foregroundOn(accentColor))
                                   : context.appTextSecondary,
                             ),
                           ),
@@ -829,7 +795,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: accentColor,
@@ -1057,7 +1022,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
