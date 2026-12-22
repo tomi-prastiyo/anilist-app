@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/local_storage_service.dart';
 import '../../media_list/presentation/media_list_controller.dart';
+import '../../settings/data/local_backup_service.dart';
 import '../domain/oath_model.dart';
 
 final oathControllerProvider = StateNotifierProvider<OathController, OathState>((ref) {
@@ -154,5 +155,27 @@ class OathController extends StateNotifier<OathState> {
         primaryCharacterId: nextPrimary,
       ),
     );
+  }
+
+  /// Restores Oaths from a local backup in either Merge or Replace mode.
+  Future<({int totalCount, int addedCount})> restoreOaths({
+    required List<CharacterOath> oaths,
+    int? primaryCharacterId,
+    required bool replaceExisting,
+  }) async {
+    final result = LocalBackupService.mergeOaths(
+      existing: state.oaths,
+      existingPrimaryId: state.primaryCharacterId,
+      incoming: oaths,
+      incomingPrimaryId: primaryCharacterId,
+      replaceExisting: replaceExisting,
+    );
+    await _persist(
+      OathState(
+        oaths: result.oaths,
+        primaryCharacterId: result.primaryCharacterId,
+      ),
+    );
+    return (totalCount: result.oaths.length, addedCount: result.addedCount);
   }
 }

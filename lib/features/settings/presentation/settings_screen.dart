@@ -20,6 +20,8 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../../mal_addon/presentation/mal_addon_settings_screen.dart';
 import '../../notifications/presentation/notification_settings_provider.dart';
+import 'widgets/backup_restore_card.dart';
+import 'widgets/update_checker_section.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -722,6 +724,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          const BackupRestoreCard(),
           const SizedBox(height: 22),
 
           // 5. SESSION & ABOUT
@@ -796,6 +800,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ],
+                const UpdateCheckerSection(),
                 const SizedBox(height: 12),
                 Text(
                   'Unofficial third-party AniList client, not affiliated with AniList or Studio Gokumi.',

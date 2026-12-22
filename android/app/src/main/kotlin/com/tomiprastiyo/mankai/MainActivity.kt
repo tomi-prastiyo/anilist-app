@@ -22,6 +22,7 @@ import com.tomiprastiyo.mankai.notifications.MankaiNotificationManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -32,8 +33,12 @@ class MainActivity : FlutterActivity() {
         private const val NOTIFICATIONS_CHANNEL = "com.tomiprastiyo.mankai/notifications"
         private const val AUTH_CALLBACK_CHANNEL = "com.tomiprastiyo.mankai/auth_callback"
         private const val APP_INFO_CHANNEL = "com.tomiprastiyo.mankai/app_info"
+        private const val BACKUP_CHANNEL = "com.tomiprastiyo.mankai/backup"
         private const val REQUEST_PICK_IMAGE = 4102
         private const val REQUEST_NOTIF_PERMISSION = 4103
+        private const val REQUEST_CREATE_BACKUP = 4104
+        private const val REQUEST_OPEN_BACKUP = 4105
+        private const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
     }
 
     private var audioChannel: MethodChannel? = null
@@ -41,6 +46,9 @@ class MainActivity : FlutterActivity() {
     private var authCallbackChannel: MethodChannel? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingBackupSaveResult: MethodChannel.Result? = null
+    private var pendingBackupSaveJson: String? = null
+    private var pendingBackupOpenResult: MethodChannel.Result? = null
     private var pendingNotificationRoute: String? = null
     private var pendingAuthCallbackUri: String? = null
     private var themePlayer: MediaPlayer? = null
@@ -341,6 +349,54 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BACKUP_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveBackupFile" -> {
+                        val fileName = call.argument<String>("fileName") ?: "mankai-backup.json"
+                        val jsonContent = call.argument<String>("jsonContent")
+                        if (jsonContent.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Backup JSON content is empty.", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingBackupSaveResult?.success(false)
+                        pendingBackupSaveResult = result
+                        pendingBackupSaveJson = jsonContent
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        try {
+                            startActivityForResult(intent, REQUEST_CREATE_BACKUP)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingBackupSaveResult = null
+                            pendingBackupSaveJson = null
+                            result.error("NO_FILE_PICKER", "No document creator available on this device.", null)
+                        }
+                    }
+                    "pickBackupFile" -> {
+                        pendingBackupOpenResult?.success(null)
+                        pendingBackupOpenResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("application/json", "text/plain", "application/octet-stream")
+                            )
+                        }
+                        try {
+                            startActivityForResult(intent, REQUEST_OPEN_BACKUP)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingBackupOpenResult = null
+                            result.error("NO_FILE_PICKER", "No file picker available on this device.", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
@@ -548,6 +604,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         pendingImagePickResult = null
         pendingPermissionResult = null
+        pendingBackupSaveResult = null
+        pendingBackupSaveJson = null
+        pendingBackupOpenResult = null
         releaseThemePlayer()
         super.onDestroy()
     }
@@ -577,6 +636,72 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { cb.success(fileUri) }
                 } catch (_: Exception) {
                     runOnUiThread { cb.success(null) }
+                }
+            }.start()
+        } else if (requestCode == REQUEST_CREATE_BACKUP) {
+            val cb = pendingBackupSaveResult
+            val json = pendingBackupSaveJson
+            pendingBackupSaveResult = null
+            pendingBackupSaveJson = null
+            val targetUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (cb == null) return
+            if (targetUri == null || json == null) {
+                cb.success(false)
+                return
+            }
+            Thread {
+                try {
+                    contentResolver.openOutputStream(targetUri)?.use { output ->
+                        output.write(json.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                    } ?: throw IllegalStateException("Unable to open backup destination stream.")
+                    runOnUiThread { cb.success(true) }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        cb.error("SAVE_FAILED", e.message ?: "Failed to save backup file.", null)
+                    }
+                }
+            }.start()
+        } else if (requestCode == REQUEST_OPEN_BACKUP) {
+            val cb = pendingBackupOpenResult
+            pendingBackupOpenResult = null
+            val sourceUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (cb == null) return
+            if (sourceUri == null) {
+                cb.success(null)
+                return
+            }
+            Thread {
+                try {
+                    val out = ByteArrayOutputStream()
+                    var totalBytes = 0
+                    val buffer = ByteArray(8192)
+                    var exceeded = false
+                    contentResolver.openInputStream(sourceUri)?.use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            totalBytes += read
+                            if (totalBytes > MAX_BACKUP_BYTES) {
+                                exceeded = true
+                                break
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    } ?: throw IllegalStateException("Unable to open selected backup file.")
+
+                    if (exceeded) {
+                        runOnUiThread {
+                            cb.error("FILE_TOO_LARGE", "Backup file exceeds 2 MB limit.", null)
+                        }
+                        return@Thread
+                    }
+                    val content = out.toString(Charsets.UTF_8.name())
+                    runOnUiThread { cb.success(content) }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        cb.error("READ_FAILED", e.message ?: "Failed to read backup file.", null)
+                    }
                 }
             }.start()
         }

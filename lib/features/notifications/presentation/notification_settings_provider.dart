@@ -224,6 +224,40 @@ class NotificationSettingsNotifier extends StateNotifier<NotificationSettings> {
     await syncNative();
   }
 
+  /// Restores notification sub-preferences without force-enabling master alerts
+  /// or bypassing Android notification permission prompts.
+  Future<void> applyBackupPreferences({
+    required bool airingReminders,
+    required int airingLeadMinutes,
+    required bool anilistInbox,
+    required bool inboxReplies,
+    required bool inboxSocial,
+    required bool inboxAiring,
+    required int checkIntervalMinutes,
+  }) async {
+    final safeLead = airingLeadMinutes.clamp(0, 180);
+    final safeInterval = checkIntervalMinutes < 15 ? 15 : checkIntervalMinutes;
+    state = state.copyWith(
+      airingReminders: airingReminders,
+      airingLeadMinutes: safeLead,
+      anilistInbox: anilistInbox,
+      inboxReplies: inboxReplies,
+      inboxSocial: inboxSocial,
+      inboxAiring: inboxAiring,
+      checkIntervalMinutes: safeInterval,
+    );
+    await _storage.setBool(LocalStorageService.keyNotifAiringReminders, airingReminders);
+    await _storage.setInt(LocalStorageService.keyNotifAiringLeadMinutes, safeLead);
+    await _storage.setBool(LocalStorageService.keyNotifAnilistInbox, anilistInbox);
+    await _storage.setBool(LocalStorageService.keyNotifInboxReplies, inboxReplies);
+    await _storage.setBool(LocalStorageService.keyNotifInboxSocial, inboxSocial);
+    await _storage.setBool(LocalStorageService.keyNotifInboxAiring, inboxAiring);
+    await _storage.setInt(LocalStorageService.keyNotifCheckIntervalMinutes, safeInterval);
+    if (state.enabled) {
+      await syncNative();
+    }
+  }
+
   Future<void> syncNative({List<Map<String, dynamic>>? rawAnimeLists}) async {
     if (!state.enabled) {
       await _service.cancelAll();
