@@ -19,6 +19,7 @@ import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
 import '../../mal_addon/presentation/mal_addon_settings_screen.dart';
+import '../../media_list/data/media_list_cache_service.dart';
 import '../../notifications/presentation/notification_settings_provider.dart';
 import 'widgets/backup_restore_card.dart';
 import 'widgets/update_checker_section.dart';
@@ -52,6 +53,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
       }
     } catch (_) {}
+    totalBytes += await ref.read(mediaListCacheServiceProvider).getCacheSizeBytes();
 
     if (mounted) {
       final mb = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
@@ -69,6 +71,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         await cacheDir.delete(recursive: true);
       }
     } catch (_) {}
+    await ref.read(mediaListCacheServiceProvider).clearAll();
     await _calculateCacheSize();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -77,7 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
             SizedBox(width: 8),
-            Text('Image cache successfully cleared!'),
+            Text('Image and offline list cache cleared!'),
           ],
         ),
         backgroundColor: AppColors.scoreHigh,

@@ -16,6 +16,7 @@ import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../shared/widgets/mankai_search_field.dart';
+import '../../../shared/widgets/offline_cache_banner.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -468,6 +469,9 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
         authState is Authenticated ? authState.user.scoreFormat : 'POINT_100';
     final provider = isAnime ? animeListControllerProvider : mangaListControllerProvider;
     final listState = isForeignList ? _foreignListState : ref.watch(provider);
+    final cacheMeta = isForeignList
+        ? const MediaListCacheMeta()
+        : ref.watch(mediaListCacheMetaProvider(widget.type));
 
     // Compute entry count per status tab and total
     int totalCount = 0;
@@ -812,6 +816,12 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               ),
             ),
           ),
+
+          if (!isForeignList && cacheMeta.isOfflineStale)
+            OfflineCacheBanner(
+              cachedAtEpochSec: cacheMeta.cachedAtEpochSec,
+              onRetry: () => ref.read(provider.notifier).loadLists(),
+            ),
 
           // Main List View
           Expanded(
