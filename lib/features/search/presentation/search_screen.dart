@@ -11,6 +11,7 @@ import '../../../core/storage/local_storage_service.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/cards/media_card.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -561,7 +562,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             ),
         ],
       ),
-      body: Column(
+      body: MankaiAmbientScaffoldBody(
+        child: Column(
         children: [
           // 1. Recessed Search Input (Home & MediaList Design Language)
           Padding(
@@ -657,6 +659,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -6,7 +6,7 @@ import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../shared/image/app_network_image.dart';
-import '../../../../shared/widgets/mankai_cute_companion.dart';
+import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../../shared/widgets/tactile_scale.dart';
 
 /// Showcase card enabling the YuYuYu Mankai anime theme with the active heroine.
@@ -23,6 +23,7 @@ class YuYuYuThemeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = heroine.accentColor;
+    final backdrop = YuYuYuAssets.backdropFor(heroine);
     return TactileScale(
       onTap: () {
         HapticFeedback.lightImpact();
@@ -51,10 +52,10 @@ class YuYuYuThemeCard extends ConsumerWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const AppNetworkImage(
-              imageUrl: YuYuYuAssets.bannerUrl,
-              fit: BoxFit.cover,
-              borderRadius: BorderRadius.zero,
+            MankaiBackdropImage(
+              assetPath: backdrop.assetPath,
+              alignment: backdrop.alignment,
+              cacheWidth: 640,
             ),
             Container(
               decoration: BoxDecoration(
@@ -95,53 +96,33 @@ class YuYuYuThemeCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'YuYuYu • Mankai',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13.5,
-                                  color: selected ? accent : Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Icon(
-                              Icons.local_florist_rounded,
-                              size: 13.5,
-                              color: accent,
-                            ),
-                          ],
+                        Text(
+                          'YuYuYu Mankai',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13.5,
+                            color: selected ? accent : Colors.white,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${heroine.name} • ${heroine.chapterGroup}',
+                          '${heroine.name} • ${heroine.flowerMotif}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 10.5,
-                            color: Colors.white.withValues(alpha: 0.82),
+                            color: Colors.white.withValues(alpha: 0.85),
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  MankaiFloatingMascot(
-                    assetPath: heroine.fairyAsset,
-                    accentColor: accent,
-                    size: 34,
-                    interactive: false,
-                    showGlow: false,
-                  ),
-                  const SizedBox(width: 6),
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
                     decoration: BoxDecoration(
                       color:
                           selected ? accent : Colors.white.withValues(alpha: 0.14),
@@ -149,10 +130,12 @@ class YuYuYuThemeCard extends ConsumerWidget {
                     ),
                     child: Text(
                       selected ? 'Active' : 'Apply',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: selected
+                            ? AppColors.foregroundOn(accent)
+                            : Colors.white,
                       ),
                     ),
                   ),
@@ -233,6 +216,86 @@ class ModernThemeCard extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Minimalist controls for subtle YuYuYu visual layers (Hero Form only).
+class YuYuYuVisualSettingsPanel extends ConsumerWidget {
+  const YuYuYuVisualSettingsPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(yuyuyuVisualSettingsProvider);
+    final notifier = ref.read(yuyuyuVisualSettingsProvider.notifier);
+    final accent = context.appAccent;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.appInputSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.appBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Visual Style',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: context.appTextPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SwitchListTile.adaptive(
+            key: const ValueKey('yuyuyu_toggle_petals'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: accent,
+            title: const Text(
+              'Subtle Petals',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              'Slow heroine-specific floral petals',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: context.appTextSecondary),
+            ),
+            value: settings.subtlePetals,
+            onChanged: (val) {
+              HapticFeedback.selectionClick();
+              notifier.setSubtlePetals(val);
+            },
+          ),
+          SwitchListTile.adaptive(
+            key: const ValueKey('yuyuyu_toggle_wallpaper'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: accent,
+            title: const Text(
+              'Soft Ambient Wallpaper',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              'Centered official art behind cards',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: context.appTextSecondary),
+            ),
+            value: settings.ambientWallpaper,
+            onChanged: (val) {
+              HapticFeedback.selectionClick();
+              notifier.setAmbientWallpaper(val);
+            },
+          ),
+        ],
       ),
     );
   }

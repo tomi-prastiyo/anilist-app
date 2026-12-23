@@ -554,7 +554,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Episode 7 airing in'), findsOneWidget);
+      expect(find.text('Ep 7 Airing'), findsOneWidget);
       expect(find.textContaining('1h 01m'), findsOneWidget);
       expect(find.text('TODAY'), findsOneWidget);
       expect(find.text('Schedule'), findsOneWidget);

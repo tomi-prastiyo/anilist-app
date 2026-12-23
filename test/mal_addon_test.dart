@@ -270,7 +270,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump();
-      expect(find.text('MyAnimeList (MAL)'), findsOneWidget);
+      expect(find.text('MyAnimeList'), findsOneWidget);
       expect(find.text('Off'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('settings_mal_addon_tile')));

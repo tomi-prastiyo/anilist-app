@@ -1391,9 +1391,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     accentColor: activeAccent,
                     hintText: _selectedTab == 0
                         ? (_isViewingOtherUser
-                            ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
-                            : 'Search anime, song, artist, or composer in My List...')
-                        : 'Search anime, song, artist, or composer globally...',
+                            ? "Search ${_targetUserName ?? 'User'}'s songs..."
+                            : 'Search anime, song, artist...')
+                        : 'Search songs globally...',
                     onChanged: _onSearchChanged,
                     onSubmitted: (val) {
                       _searchDebounce?.cancel();

@@ -355,8 +355,8 @@ class AiringCountdownBanner extends StatelessWidget {
                         Flexible(
                           child: Text(
                             isAired
-                                ? 'Episode $episode has aired!'
-                                : 'Episode $episode airing in',
+                                ? 'Ep $episode Aired!'
+                                : 'Ep $episode Airing',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.style(

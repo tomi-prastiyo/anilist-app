@@ -11,6 +11,7 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../activity/presentation/activity_screen.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
@@ -330,7 +331,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
     return Scaffold(
       backgroundColor: context.appBackground,
-      body: NestedScrollView(
+      body: MankaiAmbientScaffoldBody(
+        child: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           SliverAppBar(
             expandedHeight: 245,
@@ -405,18 +407,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Banner Image
+                  // Banner Image (falls back to official YuYuYu artwork when user has no custom banner)
                   if (userBanner != null)
                     AppNetworkImage(imageUrl: userBanner, borderRadius: BorderRadius.zero)
+                  else if (context.isYuYuYu)
+                    Builder(
+                      builder: (context) {
+                        final backdrop = YuYuYuAssets.backdropFor(activeHeroine);
+                        return MankaiBackdropImage(
+                          assetPath: backdrop.assetPath,
+                          alignment: backdrop.alignment,
+                        );
+                      },
+                    )
                   else
                     Container(
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: context.isYuYuYu
-                              ? const [YuYuYuAssets.twilightCard, YuYuYuAssets.jukaiGlow]
-                              : const [Color(0xFF0E2238), Color(0xFF162A44)],
+                          colors: [Color(0xFF0E2238), Color(0xFF162A44)],
                         ),
                       ),
                     ),
@@ -1088,6 +1098,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 ),
               ),
       ),
+      ),
     );
   }
 
@@ -1480,9 +1491,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     const SizedBox(height: 2),
                     Text(
                       'Day ${primaryOath.daysTogether()} • ${ring.displayName}'
-                      '${extraCount > 0 ? ' (+$extraCount more)' : ''}'
+                      '${extraCount > 0 ? ' • +$extraCount' : ''}'
                       '${hasAnniversary ? ' • Anniversary!' : (hasBirthday ? ' • Birthday!' : '')}',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11,
@@ -1555,7 +1566,7 @@ class _ProfilePillTabsDelegate extends SliverPersistentHeaderDelegate {
               const SizedBox(width: 8),
               _buildPill(context, 1, 'Favorites', Icons.favorite_rounded),
               const SizedBox(width: 8),
-              _buildPill(context, 2, isOwnProfile ? 'My Activity' : 'Activity', Icons.history_rounded),
+              _buildPill(context, 2, 'Activity', Icons.history_rounded),
             ],
           );
         },

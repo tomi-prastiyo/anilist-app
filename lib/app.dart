@@ -71,6 +71,7 @@ class _AniListAppState extends ConsumerState<AniListApp> {
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final heroine = ref.watch(yuyuyuHeroineProvider);
+    final visualSettings = ref.watch(yuyuyuVisualSettingsProvider);
     final authState = ref.watch(authControllerProvider);
 
     final isYuYuYu = themeMode == AppThemeMode.yuyuyu;
@@ -95,9 +96,13 @@ class _AniListAppState extends ConsumerState<AniListApp> {
             Positioned.fill(
               child: MankaiJukaiBackdrop(accentColor: heroine.accentColor),
             ),
-            Positioned.fill(
-              child: SakuraPetalsOverlay(petalColor: heroine.accentColor),
-            ),
+            if (visualSettings.subtlePetals)
+              Positioned.fill(
+                child: SakuraPetalsOverlay(
+                  petalColor: heroine.accentColor,
+                  particleStyle: heroine.particleStyle,
+                ),
+              ),
           ],
         );
       },

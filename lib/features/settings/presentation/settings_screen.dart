@@ -13,6 +13,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/widgets/mankai_confirm_dialog.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_list/data/media_list_cache_service.dart';
@@ -128,7 +129,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
       ),
-      body: ListView(
+      body: MankaiAmbientScaffoldBody(
+        child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         children: [
           // 1. ACCOUNT SECTION
@@ -336,7 +338,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Hero Club Companion & Accent',
+                                        'Heroine & Accent',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -477,9 +479,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                _selectedHeroChapter == 'All'
-                                                    ? '${h.chapterGroup} • ${h.flowerMotif}'
-                                                    : h.flowerMotif,
+                                                h.flowerMotif,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
@@ -494,6 +494,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     },
                                   ),
                                 ),
+                                const YuYuYuVisualSettingsPanel(),
                               ],
                             );
                           },
@@ -761,7 +762,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   (
                     'Source Code',
-                    'GitHub (tomi-prastiyo/anilist-app) ↗',
+                    'GitHub Repository ↗',
                     context.appAccent,
                     FontWeight.w600,
                     ApiConstants.githubRepoUrl,
@@ -843,6 +844,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 36),
         ],
+      ),
       ),
     );
   }

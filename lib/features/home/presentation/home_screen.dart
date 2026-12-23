@@ -131,7 +131,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               )
             : null,
       ),
-      body: RefreshIndicator(
+      body: MankaiAmbientScaffoldBody(
+        child: RefreshIndicator(
         onRefresh: () async {
           await Future.wait([
             ref.read(homeDataProvider.notifier).refresh(),
@@ -244,6 +245,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // 4. Community Activity Feed (stays mounted — never reloads twice!)
             HomeActivityFeed(key: _activityFeedKey),
           ],
+        ),
         ),
       ),
     );

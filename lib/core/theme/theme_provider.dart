@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/yuyuyu_assets.dart';
 import '../storage/local_storage_service.dart';
@@ -14,6 +16,43 @@ final yuyuyuHeroineProvider =
   final storage = ref.watch(localStorageServiceProvider);
   return YuYuYuHeroineNotifier(storage);
 });
+
+final yuyuyuVisualSettingsProvider =
+    StateNotifierProvider<YuYuYuVisualSettingsNotifier, YuYuYuVisualSettings>((ref) {
+  final storage = ref.watch(localStorageServiceProvider);
+  return YuYuYuVisualSettingsNotifier(storage);
+});
+
+final yuyuyuInlineStatusProvider =
+    StateNotifierProvider<YuYuYuInlineStatusNotifier, String?>((ref) {
+  return YuYuYuInlineStatusNotifier();
+});
+
+class YuYuYuVisualSettings extends Equatable {
+  final bool ambientWallpaper;
+  final bool subtlePetals;
+
+  const YuYuYuVisualSettings({
+    this.ambientWallpaper = false,
+    this.subtlePetals = true,
+  });
+
+  YuYuYuVisualSettings copyWith({
+    bool? ambientWallpaper,
+    bool? subtlePetals,
+  }) {
+    return YuYuYuVisualSettings(
+      ambientWallpaper: ambientWallpaper ?? this.ambientWallpaper,
+      subtlePetals: subtlePetals ?? this.subtlePetals,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        ambientWallpaper,
+        subtlePetals,
+      ];
+}
 
 class ThemeModeNotifier extends StateNotifier<AppThemeMode> {
   final LocalStorageService _storage;
@@ -43,5 +82,78 @@ class YuYuYuHeroineNotifier extends StateNotifier<YuYuYuHeroine> {
   void setHeroine(YuYuYuHeroine heroine) {
     state = heroine;
     _storage.setString(LocalStorageService.keyYuyuyuHeroine, heroine.id);
+  }
+}
+
+class YuYuYuVisualSettingsNotifier extends StateNotifier<YuYuYuVisualSettings> {
+  final LocalStorageService _storage;
+
+  YuYuYuVisualSettingsNotifier(this._storage)
+      : super(
+          YuYuYuVisualSettings(
+            ambientWallpaper: _storage.getBool(
+              LocalStorageService.keyYuyuyuAmbientWallpaper,
+              defaultValue: false,
+            ),
+            subtlePetals: _storage.getBool(
+              LocalStorageService.keyYuyuyuSubtlePetals,
+              defaultValue: true,
+            ),
+          ),
+        );
+
+  void setAmbientWallpaper(bool enabled) {
+    state = state.copyWith(ambientWallpaper: enabled);
+    _storage.setBool(LocalStorageService.keyYuyuyuAmbientWallpaper, enabled);
+  }
+
+  void setSubtlePetals(bool enabled) {
+    state = state.copyWith(subtlePetals: enabled);
+    _storage.setBool(LocalStorageService.keyYuyuyuSubtlePetals, enabled);
+  }
+
+  void applySettings(YuYuYuVisualSettings settings) {
+    state = settings;
+    _storage.setBool(
+      LocalStorageService.keyYuyuyuAmbientWallpaper,
+      settings.ambientWallpaper,
+    );
+    _storage.setBool(
+      LocalStorageService.keyYuyuyuSubtlePetals,
+      settings.subtlePetals,
+    );
+  }
+}
+
+/// Non-intrusive inline status line for the Hero Terminal (auto-clears after 3s).
+class YuYuYuInlineStatusNotifier extends StateNotifier<String?> {
+  Timer? _clearTimer;
+
+  YuYuYuInlineStatusNotifier() : super(null);
+
+  void showProgressSaved({
+    required bool isManga,
+    required int newProgress,
+  }) {
+    showMessage('✓ ${isManga ? 'Ch' : 'Ep'} $newProgress saved inline');
+  }
+
+  void showMessage(String message) {
+    _clearTimer?.cancel();
+    state = message;
+    _clearTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) state = null;
+    });
+  }
+
+  void clear() {
+    _clearTimer?.cancel();
+    if (mounted) state = null;
+  }
+
+  @override
+  void dispose() {
+    _clearTimer?.cancel();
+    super.dispose();
   }
 }

@@ -746,7 +746,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(find.text('HERO TERMINAL • SANSHU HERO CLUB'), findsOneWidget);
+      expect(find.text('SANSHU HERO CLUB'), findsOneWidget);
       expect(find.text('Yuuna Yuuki'), findsOneWidget);
       expect(find.text('Sakura • Gyuki'), findsOneWidget);
 

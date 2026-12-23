@@ -82,7 +82,9 @@ class MalAddonSettingsCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'MyAnimeList (MAL)',
+                      'MyAnimeList',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -95,7 +97,7 @@ class MalAddonSettingsCard extends ConsumerWidget {
                               ? 'Mirroring AniList updates to MAL'
                               : 'Enabled — tap to connect MAL account')
                           : 'Optional add-on • mirror updates to MAL',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11.5, color: textSecondary),
                     ),

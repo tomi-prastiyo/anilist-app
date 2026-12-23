@@ -173,6 +173,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('MediaKeyStatsStrip hides duplicate Mean when equal to averageScore',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: MediaKeyStatsStrip(
+                media: {
+                  'averageScore': 71,
+                  'meanScore': 71,
+                  'popularity': 28200,
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('71%'), findsOneWidget);
+      expect(find.text('Score'), findsOneWidget);
+      expect(find.text('Mean'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('MediaGenresTagsSection hides spoilers, expands tags, and opens Tag sheet on 360dp',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 800));

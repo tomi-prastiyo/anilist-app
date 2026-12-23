@@ -15,6 +15,7 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/mankai_search_field.dart';
 import '../../../shared/widgets/offline_cache_banner.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
@@ -712,33 +713,10 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               );
             },
           ),
-          IconButton(
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(36, 40),
-              padding: EdgeInsets.zero,
-            ),
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.sort_rounded, size: 20),
-            tooltip: 'Sort by',
-            onPressed: () => _showSortMenu(context),
-          ),
-          IconButton(
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(36, 40),
-              padding: EdgeInsets.zero,
-            ),
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-            padding: EdgeInsets.zero,
-            icon: Icon(_getLayoutIcon(), size: 20),
-            tooltip: 'Switch layout',
-            onPressed: _cycleLayoutMode,
-          ),
         ],
       ),
-      body: Column(
+      body: MankaiAmbientScaffoldBody(
+        child: Column(
         children: [
           // Smooth Search Reveal
           AnimatedSize(
@@ -1120,6 +1098,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }

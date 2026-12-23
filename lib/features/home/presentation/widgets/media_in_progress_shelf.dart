@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/models/media_models.dart';
 import '../../../../core/settings/content_settings_provider.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/utils/media_progress_util.dart';
 import '../../../../shared/widgets/airing_countdown.dart';
 import '../../../../shared/widgets/mankai_motifs.dart';
@@ -176,6 +177,14 @@ class MediaInProgressShelf extends ConsumerWidget {
                                   currentStatus: entryStatus,
                                   currentRepeat: repeatCount,
                                 );
+                            if (context.isYuYuYu) {
+                              ref
+                                  .read(yuyuyuInlineStatusProvider.notifier)
+                                  .showProgressSaved(
+                                    isManga: isManga,
+                                    newProgress: progress + 1,
+                                  );
+                            }
                           }
                         : null,
                     onIncrementVolume: canIncrementVol
@@ -188,6 +197,11 @@ class MediaInProgressShelf extends ConsumerWidget {
                                   currentVolumes: progressVolumes,
                                   maxVolumes: totalVolumes,
                                 );
+                            if (context.isYuYuYu) {
+                              ref
+                                  .read(yuyuyuInlineStatusProvider.notifier)
+                                  .showMessage('✓ Vol ${progressVolumes + 1} saved inline');
+                            }
                           }
                         : null,
                   ).animateEntrance(index: index, horizontal: true);

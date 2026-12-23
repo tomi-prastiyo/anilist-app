@@ -28,6 +28,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
     final oathState = ref.read(oathControllerProvider);
     final themeMode = ref.read(themeModeProvider);
     final heroine = ref.read(yuyuyuHeroineProvider);
+    final visualSettings = ref.read(yuyuyuVisualSettingsProvider);
     final titleLanguage = ref.read(titleLanguageProvider);
     final displayAdult = ref.read(adultContentProvider);
     final notif = ref.read(notificationSettingsProvider);
@@ -42,6 +43,8 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
       preferences: MankaiBackupPreferences(
         themeMode: themeMode.name,
         yuyuyuHeroineId: heroine.id,
+        yuyuyuAmbientWallpaper: visualSettings.ambientWallpaper,
+        yuyuyuSubtlePetals: visualSettings.subtlePetals,
         titleLanguage: titleLanguage,
         displayAdultContent: displayAdult,
         notifAiringReminders: notif.airingReminders,
@@ -136,6 +139,12 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
         ref
             .read(yuyuyuHeroineProvider.notifier)
             .setHeroine(YuYuYuAssets.byId(prefs.yuyuyuHeroineId));
+        ref.read(yuyuyuVisualSettingsProvider.notifier).applySettings(
+              YuYuYuVisualSettings(
+                ambientWallpaper: prefs.yuyuyuAmbientWallpaper,
+                subtlePetals: prefs.yuyuyuSubtlePetals,
+              ),
+            );
 
         await ref
             .read(notificationSettingsProvider.notifier)

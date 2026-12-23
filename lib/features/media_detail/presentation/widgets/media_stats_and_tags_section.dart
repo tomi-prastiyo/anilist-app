@@ -39,7 +39,7 @@ class MediaKeyStatsStrip extends StatelessWidget {
           value: '$averageScore%',
           color: AppColors.scoreHigh,
         ),
-      if (meanScore != null && meanScore > 0)
+      if (meanScore != null && meanScore > 0 && meanScore != averageScore)
         (
           label: 'Mean',
           value: '$meanScore%',

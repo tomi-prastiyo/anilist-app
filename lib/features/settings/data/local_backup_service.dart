@@ -18,6 +18,8 @@ class LocalBackupException implements Exception {
 class MankaiBackupPreferences extends Equatable {
   final String themeMode;
   final String yuyuyuHeroineId;
+  final bool yuyuyuAmbientWallpaper;
+  final bool yuyuyuSubtlePetals;
   final String titleLanguage;
   final bool displayAdultContent;
   final bool notifAiringReminders;
@@ -31,6 +33,8 @@ class MankaiBackupPreferences extends Equatable {
   const MankaiBackupPreferences({
     this.themeMode = 'yuyuyu',
     this.yuyuyuHeroineId = 'yuuna',
+    this.yuyuyuAmbientWallpaper = false,
+    this.yuyuyuSubtlePetals = true,
     this.titleLanguage = 'ROMAJI',
     this.displayAdultContent = false,
     this.notifAiringReminders = true,
@@ -45,6 +49,8 @@ class MankaiBackupPreferences extends Equatable {
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode,
         'yuyuyuHeroineId': yuyuyuHeroineId,
+        'yuyuyuAmbientWallpaper': yuyuyuAmbientWallpaper,
+        'yuyuyuSubtlePetals': yuyuyuSubtlePetals,
         'titleLanguage': titleLanguage,
         'displayAdultContent': displayAdultContent,
         'notifAiringReminders': notifAiringReminders,
@@ -76,6 +82,10 @@ class MankaiBackupPreferences extends Equatable {
     return MankaiBackupPreferences(
       themeMode: themeMode,
       yuyuyuHeroineId: heroineId,
+      yuyuyuAmbientWallpaper: json['yuyuyuAmbientWallpaper'] == true,
+      yuyuyuSubtlePetals: json['yuyuyuSubtlePetals'] is bool
+          ? json['yuyuyuSubtlePetals'] as bool
+          : true,
       titleLanguage: titleLanguage,
       displayAdultContent: json['displayAdultContent'] == true,
       notifAiringReminders: json['notifAiringReminders'] is bool
@@ -102,6 +112,8 @@ class MankaiBackupPreferences extends Equatable {
   List<Object?> get props => [
         themeMode,
         yuyuyuHeroineId,
+        yuyuyuAmbientWallpaper,
+        yuyuyuSubtlePetals,
         titleLanguage,
         displayAdultContent,
         notifAiringReminders,
