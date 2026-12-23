@@ -6,6 +6,7 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/clipboard_util.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -579,16 +580,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                               Row(
                                 children: [
                                   Expanded(
-                                    child: Text(
-                                      userName ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.white,
-                                        shadows: [
-                                          Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 1)),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: (userName == null || userName.isEmpty)
+                                          ? null
+                                          : () => ClipboardUtil.copy(
+                                                context,
+                                                userName,
+                                                label: 'username',
+                                              ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              userName ?? '',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w900,
+                                                color: Colors.white,
+                                                shadows: [
+                                                  Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(0, 1)),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          if (userName != null && userName.isNotEmpty) ...[
+                                            const SizedBox(width: 5),
+                                            Icon(
+                                              Icons.copy_rounded,
+                                              size: 13.5,
+                                              color: Colors.white.withValues(alpha: 0.72),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),

@@ -310,20 +310,22 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
         blocks.any((b) => b is BioBlockquoteBlock || b is BioVideoBlock || b is BioMediaRowBlock);
     final isLong = !widget.alwaysExpanded && (rawLen > 210 || hasRichBlocks);
 
-    final contentColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < blocks.length; i++) ...[
-          _buildBlock(
-            context,
-            blocks[i],
-            blockKeyPrefix: 'b_$i',
-            isCollapsedPreview: !(_isExpanded || !isLong || widget.alwaysExpanded),
-          ),
-          if (i < blocks.length - 1) const SizedBox(height: 10),
+    final contentColumn = SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < blocks.length; i++) ...[
+            _buildBlock(
+              context,
+              blocks[i],
+              blockKeyPrefix: 'b_$i',
+              isCollapsedPreview: !(_isExpanded || !isLong || widget.alwaysExpanded),
+            ),
+            if (i < blocks.length - 1) const SizedBox(height: 10),
+          ],
         ],
-      ],
+      ),
     );
 
     if (widget.alwaysExpanded) {

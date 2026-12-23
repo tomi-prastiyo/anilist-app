@@ -30,7 +30,16 @@ import '../data/search_repository.dart';
 import 'widgets/search_filter_bottom_sheet.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  final int initialTabIndex;
+  final List<String>? initialGenres;
+  final List<String>? initialTags;
+
+  const SearchScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.initialGenres,
+    this.initialTags,
+  });
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -71,7 +80,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   void initState() {
     super.initState();
     _recentSearches = ref.read(localStorageServiceProvider).getRecentSearches();
-    _tabController = TabController(length: _tabs.length, vsync: this);
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, _tabs.length - 1);
+    if ((widget.initialGenres != null && widget.initialGenres!.isNotEmpty) ||
+        (widget.initialTags != null && widget.initialTags!.isNotEmpty)) {
+      _filterData = SearchFilterData(
+        genres: {
+          for (final g in widget.initialGenres ?? const <String>[])
+            if (g.trim().isNotEmpty) g.trim(): GenreFilterState.included,
+        },
+        tags: {
+          for (final t in widget.initialTags ?? const <String>[])
+            if (t.trim().isNotEmpty) t.trim(): GenreFilterState.included,
+        },
+      );
+    }
+    _tabController = TabController(
+      length: _tabs.length,
+      initialIndex: _selectedTabIndex,
+      vsync: this,
+    );
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging && _selectedTabIndex != _tabController.index) {
         setState(() => _selectedTabIndex = _tabController.index);
@@ -392,7 +419,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     return Scaffold(
       backgroundColor: context.appBackground,
       appBar: AppBar(
-        titleSpacing: AppSpacing.p16,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).pop(),
+              )
+            : null,
+        titleSpacing: Navigator.of(context).canPop() ? 4 : AppSpacing.p16,
         actionsPadding: const EdgeInsets.only(right: 6),
         title: Text(
           'Search',

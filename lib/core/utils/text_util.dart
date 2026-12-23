@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 class TextUtil {
   TextUtil._();
 
@@ -126,5 +128,27 @@ class TextUtil {
     text = text.replaceAll(RegExp(r'[*_]{1,3}'), '');
     text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     return text.isNotEmpty ? text : null;
+  }
+
+  /// Truncates [text] safely on grapheme/word boundaries without splitting
+  /// words or multi-code-unit characters (such as emojis or kanji pairs).
+  static String truncateWords(String text, {int maxChars = 260}) {
+    final trimmed = text.trim();
+    if (trimmed.characters.length <= maxChars) return trimmed;
+
+    final slice = trimmed.characters.take(maxChars).toString();
+    final lastSpace = slice.lastIndexOf(RegExp(r'\s'));
+    final cut = (lastSpace >= maxChars * 0.65)
+        ? slice.substring(0, lastSpace).trimRight()
+        : slice.trimRight();
+    return '$cut…';
+  }
+
+  /// Formats counts compactly (`142500` -> `142.5K`, `1200000` -> `1.2M`).
+  static String formatCompactCount(int? count) {
+    if (count == null || count <= 0) return '-';
+    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
+    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
+    return '$count';
   }
 }

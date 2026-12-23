@@ -7,11 +7,13 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../core/utils/clipboard_util.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_avatar.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
+import '../../../shared/widgets/copyable_text_row.dart';
 import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../../shared/widgets/tactile_scale.dart';
@@ -201,8 +203,9 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 36),
+      body: SelectionArea(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 36),
         children: [
           // Immersive Full-Bleed Blurred Portrait Hero Header
           SizedBox(
@@ -257,23 +260,48 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                     const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: context.appTextPrimary,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => ClipboardUtil.copy(
+                          context,
+                          name,
+                          label: 'character name',
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: context.appTextPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Icon(Icons.copy_rounded, size: 14, color: context.appTextMuted),
+                          ],
                         ),
                       ),
                     ),
                     if (nativeName != null) ...[
                       const SizedBox(height: 3),
-                      Text(
-                        nativeName,
-                        style: TextStyle(fontSize: 13.5, color: context.appTextSecondary),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => ClipboardUtil.copy(
+                          context,
+                          nativeName,
+                          label: 'native name',
+                        ),
+                        child: Text(
+                          nativeName,
+                          style: TextStyle(fontSize: 13.5, color: context.appTextSecondary),
+                        ),
                       ),
                     ],
                   ],
@@ -306,13 +334,24 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                   const SizedBox(height: 16),
                 ],
                 if (description.isNotEmpty) ...[
-                  Text(
-                    'About',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.appTextPrimary),
+                  Row(
+                    children: [
+                      Text(
+                        'About',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.appTextPrimary),
+                      ),
+                      const SizedBox(width: 2),
+                      CopyIconButton(
+                        text: description,
+                        label: 'character bio',
+                        size: 15,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   MarkdownBody(
                     data: description,
+                    selectable: true,
                     styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
                       p: TextStyle(fontSize: 13.5, color: context.appTextSecondary, height: 1.5),
                     ),
@@ -402,6 +441,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

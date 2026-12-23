@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
+import '../../../../core/utils/clipboard_util.dart';
 import '../../../../core/utils/date_util.dart';
 import '../../../../core/utils/text_util.dart';
 import '../../../../core/widgets/anilist_bio_widget.dart';
@@ -251,6 +252,13 @@ class ActivityCard extends StatelessWidget {
                       case 'edit':
                         onEditTap?.call();
                         break;
+                      case 'copy_text':
+                        ClipboardUtil.copy(
+                          context,
+                          TextUtil.stripHtml(rawText),
+                          label: 'post text',
+                        );
+                        break;
                       case 'copy':
                         onCopyLinkTap?.call();
                         break;
@@ -313,6 +321,20 @@ class ActivityCard extends StatelessWidget {
                             const SizedBox(width: 8),
                             const Text(
                               'Edit status',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isText && rawText.trim().isNotEmpty)
+                      PopupMenuItem(
+                        value: 'copy_text',
+                        child: Row(
+                          children: [
+                            Icon(Icons.notes_rounded, size: 16, color: context.appTextSecondary),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Copy text',
                               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                             ),
                           ],

@@ -91,16 +91,6 @@ class MediaInfoGrid extends StatelessWidget {
       }
     }
 
-    // Community Rankings (top ranking if available)
-    final rankings = (media['rankings'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    Map<String, dynamic>? topRanking;
-    if (rankings.isNotEmpty) {
-      topRanking = rankings.firstWhere(
-        (r) => r['type'] == 'RATED',
-        orElse: () => rankings.first,
-      );
-    }
-
     final items = <({String label, String value, List<({int? id, String name})>? studios})>[
       (label: 'Format', value: format.isNotEmpty ? format : '?', studios: null),
       if (episodes != null) (label: 'Episodes', value: '$episodes eps', studios: null),
@@ -142,36 +132,6 @@ class MediaInfoGrid extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ranking Pill Banner (if exists)
-          if (topRanking != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFB703).withValues(alpha: 0.12),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                border: Border(
-                  bottom: BorderSide(color: const Color(0xFFFFB703).withValues(alpha: 0.2)),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.emoji_events_rounded, size: 16, color: Color(0xFFFFB703)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '#${topRanking['rank']} ${topRanking['context']} ${topRanking['year'] ?? ''}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFFFB703),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
           // Grid rows (exact 2-column layout using actual available width)
           Padding(
             padding: const EdgeInsets.all(14),

@@ -6,6 +6,7 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/utils/clipboard_util.dart';
 import '../../../core/utils/media_status_util.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/empty_view.dart';
@@ -205,8 +206,9 @@ class _StudioDetailScreenState extends ConsumerState<StudioDetailScreen> {
                   message: _error!,
                   onRetry: () => _loadStudio(reset: true),
                 )
-              : RefreshIndicator(
-                  onRefresh: () => _loadStudio(reset: true),
+              : SelectionArea(
+                  child: RefreshIndicator(
+                    onRefresh: () => _loadStudio(reset: true),
                   color: accent,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -285,6 +287,7 @@ class _StudioDetailScreenState extends ConsumerState<StudioDetailScreen> {
                     ],
                   ),
                 ),
+              ),
     );
   }
 
@@ -324,14 +327,34 @@ class _StudioDetailScreenState extends ConsumerState<StudioDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  studio.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: context.appTextPrimary,
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => ClipboardUtil.copy(
+                    context,
+                    studio.name,
+                    label: 'studio name',
+                  ),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          studio.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: context.appTextPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.copy_rounded,
+                        size: 13,
+                        color: context.appTextMuted,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 4),

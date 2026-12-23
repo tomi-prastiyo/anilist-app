@@ -422,8 +422,9 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                               ),
                             ),
                           )
-                        : ListView.separated(
-                            controller: _scrollController,
+                        : SelectionArea(
+                            child: ListView.separated(
+                              controller: _scrollController,
                             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                             itemCount: _replies.length,
                             separatorBuilder: (context, index) => const SizedBox(height: 16),
@@ -551,6 +552,7 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                 ],
                               );
                             },
+                          ),
                           ),
           ),
 

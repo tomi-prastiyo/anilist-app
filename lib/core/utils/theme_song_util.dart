@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../constants/api_constants.dart';
-import '../constants/app_colors.dart';
+import 'clipboard_util.dart';
 
 /// Shared helpers for anime theme songs (AniSongDB / AnimeMusicQuiz CDN).
 class ThemeSongUtil {
@@ -52,19 +51,6 @@ class ThemeSongUtil {
     BuildContext context, {
     required String copyText,
     required String songName,
-  }) {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(ClipboardData(text: copyText));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Copied "$songName" to clipboard',
-          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: context.appAccent,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  }) =>
+      ClipboardUtil.copy(context, copyText, label: '"$songName"');
 }
