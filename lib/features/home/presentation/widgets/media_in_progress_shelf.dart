@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/models/media_models.dart';
 import '../../../../core/settings/content_settings_provider.dart';
 import '../../../../core/utils/media_progress_util.dart';
-import '../../../../core/utils/text_util.dart';
 import '../../../../shared/widgets/airing_countdown.dart';
 import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../../shared/widgets/progress_shelf_card.dart';
@@ -79,39 +79,34 @@ class MediaInProgressShelf extends ConsumerWidget {
                 separatorBuilder: (context, index) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final item = displayEntries[index];
-                  final media = item['media'] as Map<String, dynamic>;
-                  final mediaId = media['id'] as int;
-                  final title = TextUtil.getPreferredTitle(
-                    media['title'],
-                    preference: titleLang,
+                  final rawMedia = item['media'] as Map<String, dynamic>;
+                  final entry = MediaListEntryModel.fromJson(
+                    item,
+                    groupStatus: item['_groupStatus'] as String?,
                   );
-                  final coverUrl = (media['coverImage']?['extraLarge'] ??
-                      media['coverImage']?['large'] ??
-                      media['coverImage']?['medium']) as String?;
-                  final bannerUrl = media['bannerImage'] as String?;
-                  final progress = item['progress'] as int? ?? 0;
-                  final total =
-                      (isManga ? media['chapters'] : media['episodes']) as int?;
-                  final progressVolumes =
-                      isManga ? (item['progressVolumes'] as int? ?? 0) : 0;
-                  final totalVolumes = isManga ? media['volumes'] as int? : null;
-                  final entryStatus = (item['status'] as String? ??
-                              item['_groupStatus'] as String?)
-                          ?.toUpperCase() ??
-                      'CURRENT';
+                  final media = entry.media;
+                  final mediaId = media.id;
+                  final title = media.title.preferred(titleLang);
+                  final coverUrl = media.coverImage?.bestUrl;
+                  final bannerUrl = media.bannerImage;
+                  final progress = entry.progress;
+                  final total = isManga ? media.chapters : media.episodes;
+                  final progressVolumes = isManga ? entry.progressVolumes : 0;
+                  final totalVolumes = isManga ? media.volumes : null;
+                  final entryStatus = entry.effectiveStatus;
                   final isRepeating = entryStatus == 'REPEATING';
-                  final repeatCount = item['repeat'] as int? ?? 0;
+                  final repeatCount = entry.repeat;
 
                   final canIncrement = MediaProgressUtil.canIncrementProgress(
                     status: entryStatus,
                     progress: progress,
-                    media: media,
+                    media: rawMedia,
                   );
                   final canIncrementVol = isManga &&
                       MediaProgressUtil.canIncrementVolume(
                         status: entryStatus,
                         progressVolumes: progressVolumes,
-                        media: media,
+                        media: rawMedia,
                       );
 
                   final String badgeText;
@@ -129,8 +124,8 @@ class MediaInProgressShelf extends ConsumerWidget {
                     subtitleText =
                         'Ch $progress/${total ?? '?'} • Vol $progressVolumes/${totalVolumes ?? '?'}';
                   } else {
-                    final latestAired = MediaProgressUtil.latestAiredEpisode(media) ??
-                        (media['status'] == 'FINISHED' ? total : null);
+                    final latestAired = MediaProgressUtil.latestAiredEpisode(rawMedia) ??
+                        (media.status == 'FINISHED' ? total : null);
                     final epsBehind =
                         (!isRepeating && latestAired != null && latestAired > progress)
                             ? latestAired - progress
@@ -146,9 +141,9 @@ class MediaInProgressShelf extends ConsumerWidget {
                             ? AppColors.statusBehind
                             : AppColors.statusWatching);
                     final hasNextAiring =
-                        !isRepeating && AiringCountdownData.fromMedia(media) != null;
+                        !isRepeating && AiringCountdownData.fromMedia(rawMedia) != null;
                     trailingBadge = hasNextAiring
-                        ? AiringCountdownPill.fromMedia(media, compact: true)
+                        ? AiringCountdownPill.fromMedia(rawMedia, compact: true)
                         : null;
                     subtitleText = 'Episode $progress of ${total ?? '?'}';
                   }
@@ -174,7 +169,7 @@ class MediaInProgressShelf extends ConsumerWidget {
                     onIncrement: canIncrement
                         ? () {
                             ref.read(controllerProvider.notifier).incrementProgress(
-                                  entryId: item['id'] as int,
+                                  entryId: entry.id,
                                   mediaId: mediaId,
                                   currentProgress: progress,
                                   maxEpisodesOrChapters: total,
@@ -188,7 +183,7 @@ class MediaInProgressShelf extends ConsumerWidget {
                             ref
                                 .read(mangaListControllerProvider.notifier)
                                 .incrementVolume(
-                                  entryId: item['id'] as int,
+                                  entryId: entry.id,
                                   mediaId: mediaId,
                                   currentVolumes: progressVolumes,
                                   maxVolumes: totalVolumes,

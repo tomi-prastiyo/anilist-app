@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/utils/text_util.dart';
+import '../../../core/models/media_models.dart';
 
 final localNotificationServiceProvider = Provider<LocalNotificationService>((ref) {
   return LocalNotificationService.instance;
@@ -77,7 +77,6 @@ class LocalNotificationService {
   }) {
     final clock = now ?? DateTime.now();
     final nowMs = clock.millisecondsSinceEpoch;
-    final nowSec = nowMs ~/ 1000;
     final maxTriggerMs = nowMs + const Duration(days: 7).inMilliseconds;
     final leadMs = leadMinutes.clamp(0, 180) * 60 * 1000;
 
@@ -88,42 +87,35 @@ class LocalNotificationService {
       final groupStatus = (group['status'] as String?)?.toUpperCase() ?? '';
       final entries =
           (group['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-      for (final entry in entries) {
-        final status = (entry['status'] as String? ?? groupStatus).toUpperCase();
+      for (final rawEntry in entries) {
+        final entry = MediaListEntryModel.fromJson(
+          rawEntry,
+          groupStatus: groupStatus,
+        );
+        final status = entry.effectiveStatus;
         if (status != 'CURRENT' && status != 'REPEATING') continue;
 
-        final media = entry['media'] as Map<String, dynamic>?;
-        final mediaId = (media?['id'] as num?)?.toInt();
-        final next = media?['nextAiringEpisode'] as Map<String, dynamic>?;
-        final episode = (next?['episode'] as num?)?.toInt();
-        if (mediaId == null || mediaId <= 0 || episode == null || episode <= 0) {
+        final media = entry.media;
+        final next = media.nextAiringEpisode;
+        if (media.id <= 0 || next == null || next.episode <= 0) {
           continue;
         }
 
-        int? airingAtSec = (next?['airingAt'] as num?)?.toInt();
-        if (airingAtSec == null || airingAtSec <= 0) {
-          final timeUntil = (next?['timeUntilAiring'] as num?)?.toInt();
-          if (timeUntil != null && timeUntil > 0) {
-            airingAtSec = nowSec + timeUntil;
-          }
-        }
+        final airingAtSec = next.resolvedAiringAt(now: clock);
         if (airingAtSec == null || airingAtSec <= 0) continue;
 
         final triggerAtMs = (airingAtSec * 1000) - leadMs;
         if (triggerAtMs <= nowMs || triggerAtMs > maxTriggerMs) continue;
 
-        final dedupKey = '$mediaId:$episode';
+        final dedupKey = '${media.id}:${next.episode}';
         if (!seenKeys.add(dedupKey)) continue;
 
-        final title = TextUtil.getPreferredTitle(
-          media?['title'] as Map<String, dynamic>?,
-          preference: titleLanguage,
-        );
+        final title = media.title.preferred(titleLanguage);
 
         items.add(
           AiringReminderItem(
-            mediaId: mediaId,
-            episode: episode,
+            mediaId: media.id,
+            episode: next.episode,
             animeTitle: title,
             airingAtEpochSec: airingAtSec,
             triggerAtEpochMs: triggerAtMs,
