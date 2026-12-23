@@ -4,6 +4,22 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-23
+
+### Added
+- **YuYuYu Theme Overhaul (v2 Minimalis + 22/22 Solo Hero Form Banners)**: Rebuilt the YuYuYu Hero Terminal with pop-out official chibi/fairy inline notes (zero SnackBars), silent inline `+1` acknowledgments, 9 heroine-specific floral petal silhouettes, centered **Soft Full-Color Ambient Wallpaper** (`15%` opacity, default `OFF`) rendered strictly behind opaque cards, and 22 unique offline *YuYuYui* Awakened SSR Hero Form WebP banners.
+- **Media Detail Redesign & Universal Easy Copy-Paste**: Added `MediaKeyStatsStrip`, clickable genres & expandable tags (with spoiler toggle and Tag Detail bottom sheet), Personal Notes card, `SelectionArea`, AppBar copy/share actions, and reusable `ClipboardUtil`, `CopyableTextRow`, `CopyableChip`, `CopyIconButton`, and `TextUtil` helpers across Media Detail, Character, Staff, Studio, MAL Media, Profile, and Activity screens.
+- **Studio Detail, Custom Lists & Native Audio Session**: Added `StudioDetailScreen` (favorite sync, sort chips, On My List filter, paginated filmography), dynamic AniList Custom Lists tabs & editor `FilterChip` selectors, and native Android `AudioFocus`, noisy-audio receiver, and `MediaSession` (`MankaiThemeAudio`) lockscreen controls.
+- **Offline-First List Cache, GitHub Update Checker & SAF Backup**: Added atomic `MediaListCacheService` with stale-while-revalidate caching and `OfflineCacheBanner`, in-app `GitHubUpdateService` + `UpdateAvailableSheet` (24h auto-check cooldown, skip-version, rate-limit handling), and Android SAF `LocalBackupService` (Oaths, theme/heroine, content & notification prefs with zero tokens, Merge vs Replace All).
+- **Hardening, Offline Fonts & Core Typed Models**: Added `MediaListCollection` `hasNextChunk` pagination with deduplication, bundled static `Overpass` fonts offline, and introduced core immutable typed media models (`MediaTitle`, `MediaCoverImage`, `NextAiringEpisode`, `FuzzyDate`, `MediaSummary`, `MediaListEntryModel`).
+
+### Changed
+- **360dp UI Polish & Anti-Truncation Overhaul**: Removed duplicate `Sort`/`Layout` icons from `MediaListScreen` AppBar so `Anime List` & `Manga List` titles fit cleanly, redesigned `MediaCard` Compact progress labels (`Ep 11/25` / `Ch 11/25` with wrapped countdowns) and added subtle `✓ Latest` chips on up-to-date List cards, cleaned up `YuYuYuThemeCard` (adaptive `Active` contrast), shortened Settings/Profile/Hero Terminal/Airing Countdown/Anime Songs labels, hid redundant `Mean` when identical to `Score` in `MediaKeyStatsStrip`, and removed the overlapping `Chibi Corner Peek` overlay.
+- **Modular Architecture & Release Hardening**: Modularized `settings_screen.dart`, `anime_songs_screen.dart`, `wrapped_screen.dart`, and test suites; enabled explicit R8/ProGuard shrinking with `res/raw/keep.xml`; unified `AppTheme` & DRY helpers (`ScoreUtil`, `MediaStatusUtil`, `ThemeSongUtil`, `MarkdownInputUtil`, `MediaInProgressShelf`, `ActivityFeedMixin`); encrypted native notification tokens via Android Keystore AES-GCM (`MankaiTokenCipher`); read dynamic native app version via `AppInfoService`; and added `--dart-define=ANILIST_CLIENT_ID` support.
+
+### Fixed
+- **Offline Auth Stability & Media Detail Polish**: Prevented `AuthController.checkAuth` from logging out on offline or transient network errors (clears auth only on HTTP `401`), removed the duplicate ranking banner from `MediaInfoGrid`, and fixed word-safe synopsis truncation.
+
 ## [1.10.0] - 2026-12-12
 
 ### Added

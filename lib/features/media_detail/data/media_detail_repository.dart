@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/theme_song_util.dart';
 
 final mediaDetailRepositoryProvider = Provider<MediaDetailRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -199,6 +200,7 @@ class MediaDetailRepository {
           repeat
           notes
           private
+          customLists
           startedAt {
             year
             month
@@ -256,31 +258,6 @@ class MediaDetailRepository {
     'insertSongs': [],
   };
 
-  static int _extractThemeNumber(String songType) {
-    final m = RegExp(r'\d+').firstMatch(songType);
-    return m != null ? (int.tryParse(m.group(0)!) ?? 999) : 999;
-  }
-
-  static String _buildShortBadge(String songType, {required bool isOpening, required bool isEnding}) {
-    final m = RegExp(r'\d+').firstMatch(songType);
-    final numStr = m != null ? ' ${m.group(0)}' : '';
-    if (isOpening) return 'OP$numStr';
-    if (isEnding) return 'ED$numStr';
-    return 'IN$numStr';
-  }
-
-  static List<String> _buildCdnUrls(String? asset) {
-    final trimmed = asset?.trim() ?? '';
-    if (trimmed.isEmpty) return const [];
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return [trimmed];
-    }
-    return [
-      'https://eudist.animemusicquiz.com/$trimmed',
-      'https://naedist.animemusicquiz.com/$trimmed',
-    ];
-  }
-
   static Map<String, List<Map<String, dynamic>>> parseAndSortThemes(
     List<dynamic> rawItems, {
     int? requireAnilistId,
@@ -321,13 +298,17 @@ class MediaDetailRepository {
 
       final hqAsset = item['HQ'] as String?;
       final mqAsset = item['MQ'] as String?;
-      final hqUrls = _buildCdnUrls(hqAsset);
-      final videoUrls = hqUrls.isNotEmpty ? hqUrls : _buildCdnUrls(mqAsset);
-      final audioUrls = _buildCdnUrls(item['audio'] as String?);
+      final hqUrls = ThemeSongUtil.buildCdnUrls(hqAsset);
+      final videoUrls = hqUrls.isNotEmpty ? hqUrls : ThemeSongUtil.buildCdnUrls(mqAsset);
+      final audioUrls = ThemeSongUtil.buildCdnUrls(item['audio'] as String?);
 
       final songData = <String, dynamic>{
         'type': songType,
-        'shortBadge': _buildShortBadge(songType, isOpening: isOpening, isEnding: isEnding),
+        'shortBadge': ThemeSongUtil.buildShortBadge(
+          songType,
+          isOpening: isOpening,
+          isEnding: isEnding,
+        ),
         'name': name,
         'artist': artist,
         'composer': item['songComposer'] as String?,
@@ -350,8 +331,8 @@ class MediaDetailRepository {
     }
 
     int compareThemes(Map<String, dynamic> a, Map<String, dynamic> b) {
-      final numCmp = _extractThemeNumber(a['type'] as String)
-          .compareTo(_extractThemeNumber(b['type'] as String));
+      final numCmp = ThemeSongUtil.extractThemeNumber(a['type'] as String)
+          .compareTo(ThemeSongUtil.extractThemeNumber(b['type'] as String));
       if (numCmp != 0) return numCmp;
       return (a['name'] as String).compareTo(b['name'] as String);
     }

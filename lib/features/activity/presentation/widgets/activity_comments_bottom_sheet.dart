@@ -241,7 +241,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                     Text(
                       'Comments (${_replies.length})',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
@@ -304,7 +303,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                 child: Text(
                                   _media!['type'] ?? 'MEDIA',
                                   style: const TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.brandBlue,
@@ -319,7 +317,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.scoreHigh,
@@ -338,7 +335,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: context.appTextPrimary,
@@ -383,7 +379,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         color: context.appTextSecondary,
                       ),
@@ -427,8 +422,9 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                               ),
                             ),
                           )
-                        : ListView.separated(
-                            controller: _scrollController,
+                        : SelectionArea(
+                            child: ListView.separated(
+                              controller: _scrollController,
                             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                             itemCount: _replies.length,
                             separatorBuilder: (context, index) => const SizedBox(height: 16),
@@ -486,7 +482,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                               child: Text(
                                                 userName,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w800,
                                                   color: context.appTextPrimary,
@@ -496,7 +491,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                             Text(
                                               relativeTime,
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 11,
                                                 color: context.appTextMuted,
                                               ),
@@ -516,7 +510,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                           child: Text(
                                             text,
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 13,
                                               height: 1.4,
                                               color: context.appTextPrimary,
@@ -543,7 +536,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                                   Text(
                                                     '$likeCount',
                                                     style: TextStyle(
-                                                      fontFamily: 'Overpass',
                                                       fontSize: 11,
                                                       fontWeight: FontWeight.w700,
                                                       color: isLiked ? AppColors.favoritePink : context.appTextMuted,
@@ -560,6 +552,7 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                 ],
                               );
                             },
+                          ),
                           ),
           ),
 
@@ -629,7 +622,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                             if (canSend) _sendReply();
                                           },
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 13.5,
                                             height: 1.35,
                                             color: context.appTextPrimary,
@@ -641,7 +633,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                             hintStyle: TextStyle(
                                               color: context.appTextMuted,
                                               fontSize: 13,
-                                              fontFamily: 'Overpass',
                                             ),
                                             border: InputBorder.none,
                                             enabledBorder: InputBorder.none,
@@ -680,8 +671,8 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                                     Icons.send_rounded,
                                                     size: 16,
                                                     color: canSend
-                                                        ? (context.isYuYuYu && accent.computeLuminance() > 0.55
-                                                            ? Colors.black
+                                                        ? (context.isYuYuYu
+                                                            ? AppColors.foregroundOn(accent)
                                                             : Colors.white)
                                                         : context.appTextMuted,
                                                   ),
@@ -702,7 +693,6 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                         child: Text(
                           'Sign in to join the conversation',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12.5,
                             color: context.appTextSecondary,
                           ),

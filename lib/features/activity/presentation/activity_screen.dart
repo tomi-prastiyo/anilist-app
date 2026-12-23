@@ -12,6 +12,7 @@ import '../../profile/presentation/profile_screen.dart';
 import '../data/activity_repository.dart';
 import 'widgets/activity_actions.dart';
 import 'widgets/activity_card.dart';
+import 'widgets/activity_feed_mixin.dart';
 import 'widgets/activity_filter_toolbar.dart';
 
 class ActivityScreen extends ConsumerStatefulWidget {
@@ -28,24 +29,21 @@ class ActivityScreen extends ConsumerStatefulWidget {
   ConsumerState<ActivityScreen> createState() => _ActivityScreenState();
 }
 
-class _ActivityScreenState extends ConsumerState<ActivityScreen> {
+class _ActivityScreenState extends ConsumerState<ActivityScreen>
+    with ActivityFeedMixin {
   bool _isFollowing = true; // Default: Friends Only
   String? _activityType; // null = All, 'MEDIA_LIST', 'TEXT'
-  List<Map<String, dynamic>> _activities = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
   String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
-  final Set<int> _togglingLikeIds = {};
-  final Set<int> _togglingSubIds = {};
-  int _lastSeenMutationRev = 0;
 
   @override
   void initState() {
     super.initState();
     _isFollowing = ref.read(authControllerProvider) is Authenticated;
-    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
+    initActivityFeedSync();
     _load(page: 1);
   }
 
@@ -86,9 +84,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       if (mounted) {
         setState(() {
           if (reset) {
-            _activities = list;
+            activities = list;
           } else {
-            _activities.addAll(list);
+            activities.addAll(list);
           }
           _currentPage = page;
           _hasNextPage = pageInfo?['hasNextPage'] as bool? ?? false;
@@ -106,98 +104,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         });
       }
     }
-  }
-
-  Future<void> _deleteActivity(int index) async {
-    final activity = _activities[index];
-    final id = activity['id'] as int?;
-    if (id == null) return;
-
-    await ActivityActions.confirmAndDelete(
-      context: context,
-      ref: ref,
-      activityId: id,
-      isMounted: () => mounted,
-      onOptimisticRemove: () {
-        _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider) + 1;
-        setState(() => _activities.removeAt(index));
-      },
-      onRevert: () => setState(
-        () => _activities.insert(index.clamp(0, _activities.length), activity),
-      ),
-    );
-  }
-
-  Future<void> _toggleLike(int index) async {
-    final activity = _activities[index];
-    await ActivityActions.toggleLike(
-      context: context,
-      ref: ref,
-      activity: activity,
-      inFlightIds: _togglingLikeIds,
-      isMounted: () => mounted,
-      applyUpdate: (isLiked, likeCount) {
-        setState(() {
-          activity['isLiked'] = isLiked;
-          activity['likeCount'] = likeCount;
-        });
-      },
-    );
-  }
-
-  Future<void> _toggleSubscription(int index) async {
-    final activity = _activities[index];
-    await ActivityActions.toggleSubscription(
-      context: context,
-      ref: ref,
-      activity: activity,
-      inFlightIds: _togglingSubIds,
-      isMounted: () => mounted,
-      applyUpdate: (isSubscribed) {
-        setState(() {
-          activity['isSubscribed'] = isSubscribed;
-        });
-      },
-    );
-  }
-
-  Future<void> _openCreateStatus(Color accentColor) async {
-    final created = await ActivityActions.openComposer(
-      context: context,
-      ref: ref,
-      accentColor: accentColor,
-    );
-    if (created == null || !mounted) return;
-    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
-    if (_activityType == null || _activityType == 'TEXT') {
-      setState(() {
-        _activities.insert(0, created);
-      });
-    } else {
-      setState(() => _activityType = 'TEXT');
-      _load(page: 1);
-    }
-  }
-
-  Future<void> _openEditStatus(int index, Color accentColor) async {
-    final activity = _activities[index];
-    final id = activity['id'] as int?;
-    if (id == null) return;
-    final updated = await ActivityActions.openComposer(
-      context: context,
-      ref: ref,
-      accentColor: accentColor,
-      initialActivityId: id,
-      initialText: activity['text'] as String? ?? '',
-    );
-    if (updated == null || !mounted) return;
-    _lastSeenMutationRev = ref.read(activityMutatedRevisionProvider);
-    setState(() {
-      _activities[index] = {
-        ...activity,
-        ...updated,
-      };
-    });
   }
 
   void _openUserProfile(int? authorId) {
@@ -223,40 +129,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             : AppColors.brandBlue);
     final currentViewerId = auth is Authenticated ? auth.user.id : null;
 
-    ref.listen<({int id, bool isLiked, int likeCount})?>(
-      activityLikeSyncProvider,
-      (_, next) {
-        if (next == null || !mounted) return;
-        final idx = _activities.indexWhere((a) => a['id'] == next.id);
-        if (idx != -1 &&
-            (_activities[idx]['isLiked'] != next.isLiked ||
-                _activities[idx]['likeCount'] != next.likeCount)) {
-          setState(() {
-            _activities[idx]['isLiked'] = next.isLiked;
-            _activities[idx]['likeCount'] = next.likeCount;
-          });
-        }
-      },
+    registerActivitySyncListeners(
+      onExternalMutation: () => _load(page: 1),
     );
-
-    ref.listen<({int id, bool isSubscribed})?>(
-      activitySubscriptionSyncProvider,
-      (_, next) {
-        if (next == null || !mounted) return;
-        final idx = _activities.indexWhere((a) => a['id'] == next.id);
-        if (idx != -1 && _activities[idx]['isSubscribed'] != next.isSubscribed) {
-          setState(() {
-            _activities[idx]['isSubscribed'] = next.isSubscribed;
-          });
-        }
-      },
-    );
-
-    ref.listen<int>(activityMutatedRevisionProvider, (_, next) {
-      if (!mounted || next == _lastSeenMutationRev) return;
-      _lastSeenMutationRev = next;
-      _load(page: 1);
-    });
 
     final isAuthenticated = auth is Authenticated;
     final effectiveFollowing = isAuthenticated && _isFollowing;
@@ -275,13 +150,20 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
               setState(() => _activityType = nextType);
               _load(page: 1);
             },
-            onPostTap: () => _openCreateStatus(accentColor),
+            onPostTap: () => openCreateStatus(
+              accentColor: accentColor,
+              activeActivityType: _activityType,
+              onSwitchToTextAndReload: () {
+                setState(() => _activityType = 'TEXT');
+                _load(page: 1);
+              },
+            ),
           ),
         ),
         Expanded(
           child: _isLoading
               ? const ShimmerListCard(count: 5)
-              : (_error != null && _activities.isEmpty)
+              : (_error != null && activities.isEmpty)
                   ? ErrorView(
                       message: _error!,
                       onRetry: () => _load(page: 1),
@@ -290,7 +172,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                   onRefresh: () => _load(page: 1),
                   color: accentColor,
                   backgroundColor: context.appSurface,
-                  child: _activities.isEmpty
+                  child: activities.isEmpty
                       ? EmptyView(
                           title: widget.userId != null
                               ? 'No Activity Yet'
@@ -325,11 +207,11 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                          itemCount: _activities.length +
-                              (_hasNextPage || _activities.isNotEmpty ? 1 : 0),
+                          itemCount: activities.length +
+                              (_hasNextPage || activities.isNotEmpty ? 1 : 0),
                           separatorBuilder: (context, index) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            if (index == _activities.length) {
+                            if (index == activities.length) {
                               return MankaiLoadMoreButton(
                                 label: 'Load More Activities',
                                 hasMore: _hasNextPage,
@@ -342,7 +224,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                               );
                             }
 
-                            final item = _activities[index];
+                            final item = activities[index];
                             final activityId = item['id'] as int?;
                             final authorId =
                                 (item['user'] as Map<String, dynamic>?)?['id'] as int?;
@@ -353,7 +235,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                               currentViewerId: currentViewerId,
                               titleLanguage: titleLang,
                               onUserTap: () => _openUserProfile(authorId),
-                              onLikeTap: () => _toggleLike(index),
+                              onLikeTap: () => toggleLikeAt(index),
                               onLikesCountTap: () => ActivityActions.openLikes(
                                 context: context,
                                 activity: item,
@@ -367,10 +249,10 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                                 }),
                               ),
                               onSubscribeTap: isAuthenticated
-                                  ? () => _toggleSubscription(index)
+                                  ? () => toggleSubscriptionAt(index)
                                   : null,
-                              onEditTap: () => _openEditStatus(index, accentColor),
-                              onDeleteTap: () => _deleteActivity(index),
+                              onEditTap: () => openEditStatusAt(index, accentColor),
+                              onDeleteTap: () => deleteActivityAt(index),
                               onCopyLinkTap: activityId != null
                                   ? () => ActivityActions.copyLink(context, activityId)
                                   : null,
@@ -395,7 +277,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         title: Text(
           isAuthenticated ? 'Activity' : 'Global Activity',
           style: const TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w800,
             fontSize: 19,
           ),
@@ -475,7 +356,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
               color: selected ? context.appTextPrimary : context.appTextSecondary,

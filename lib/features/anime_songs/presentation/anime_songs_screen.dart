@@ -7,11 +7,11 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/utils/text_util.dart';
+import '../../../core/utils/theme_song_util.dart';
 import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
-import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/in_app_video_dialog.dart';
-import '../../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../../shared/widgets/mankai_load_more_button.dart';
 import '../../../shared/widgets/mankai_search_field.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -24,6 +24,10 @@ import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_list/data/media_list_repository.dart';
 import '../../media_list/presentation/media_list_controller.dart';
 import '../data/anime_songs_repository.dart';
+import 'widgets/anime_songs_browse_account_dialog.dart';
+import 'widgets/anime_songs_filter_sheet.dart';
+import 'widgets/anime_songs_mini_player.dart';
+import 'widgets/anime_songs_song_tile.dart';
 
 class AnimeSongsScreen extends ConsumerStatefulWidget {
   final int initialTab; // 0 = My List, 1 = Explore
@@ -995,6 +999,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       track.audioUrls,
       fadeInMs: fadeInMs,
       volume: 1.0,
+      title: track.songName,
+      artist: track.artist,
+      animeTitle: track.animeTitle,
     );
   }
 
@@ -1106,13 +1113,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
-  String? _formatDuration(int? sec) {
-    if (sec == null || sec <= 0) return null;
-    final mins = sec ~/ 60;
-    final rem = sec % 60;
-    return '$mins:${rem.toString().padLeft(2, '0')}';
-  }
-
   Future<void> _openVideoInApp(AnimeSongItem item) async {
     if (item.videoUrls.isEmpty) return;
     await ThemeAudioService.instance.stop();
@@ -1127,40 +1127,15 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     );
   }
 
-  void _copySongInfo(AnimeSongItem item) {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(
-      ClipboardData(
-        text: '${item.shortBadge} — ${item.songName} by ${item.artist} (${item.animeTitle})',
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Copied "${item.songName}" to clipboard',
-          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: context.appAccent,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  void _copySongInfo(AnimeSongItem item) =>
+      ThemeSongUtil.copySongInfoToClipboard(
+        context,
+        copyText:
+            '${item.shortBadge} — ${item.songName} by ${item.artist} (${item.animeTitle})',
+        songName: item.songName,
+      );
 
-  String _formatSeasonLabel(String? season) {
-    switch (season?.toUpperCase()) {
-      case 'WINTER':
-        return 'Winter';
-      case 'SPRING':
-        return 'Spring';
-      case 'SUMMER':
-        return 'Summer';
-      case 'FALL':
-        return 'Fall';
-      default:
-        return '';
-    }
-  }
+  String _formatSeasonLabel(String? season) => TextUtil.formatSeasonLabel(season);
 
   String _formatSortShortLabel(AnimeSongSort sort) {
     switch (sort) {
@@ -1188,9 +1163,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }
 
   Future<void> _showUserLookupDialog() async {
-    final result = await showDialog<_BrowseAccountResult>(
+    final result = await showDialog<BrowseAccountResult>(
       context: context,
-      builder: (_) => _BrowseAccountDialog(
+      builder: (_) => BrowseAccountDialog(
         songsRepo: ref.read(animeSongsRepositoryProvider),
         malClient: ref.read(malApiClientProvider),
       ),
@@ -1230,567 +1205,14 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     }
   }
 
-  Future<void> _showFilterSortSheet() async {
-    String? tempSeason = _seasonFilter;
-    int? tempYear = _yearFilter;
-    AnimeSongSort tempSort = _sortBy;
-    AniSongDbFilter tempFilter = _anisongFilter;
-    final currentYear = DateTime.now().year + 1;
-    final yearsList = [for (int y = currentYear; y >= 1940; y--) y];
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            Widget buildSectionLabel(String title, [String? trailing]) {
-              return Padding(
-                padding: const EdgeInsets.only(top: 14, bottom: 6),
-                child: Row(
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: context.appTextSecondary,
-                      ),
-                    ),
-                    if (trailing != null) ...[
-                      const Spacer(),
-                      Text(
-                        trailing,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: context.appAccent,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            }
-
-            Widget buildChoice({
-              required String label,
-              required bool selected,
-              required VoidCallback onTap,
-            }) {
-              return ChoiceChip(
-                label: Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? context.appAccent : context.appTextSecondary,
-                  ),
-                ),
-                selected: selected,
-                selectedColor: context.appAccent.withValues(alpha: 0.16),
-                backgroundColor: context.appCard,
-                side: BorderSide(
-                  color: selected ? context.appAccent : context.appBorder,
-                ),
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => onTap(),
-              );
-            }
-
-            void toggleBroadcast(String key) {
-              setSheetState(() {
-                var nextNormal = tempFilter.includeNormal;
-                var nextRebroad = tempFilter.includeRebroadcast;
-                var nextDub = tempFilter.includeDub;
-                if (key == 'normal') nextNormal = !nextNormal;
-                if (key == 'rebroadcast') nextRebroad = !nextRebroad;
-                if (key == 'dub') nextDub = !nextDub;
-                if (!nextNormal && !nextRebroad && !nextDub) return;
-                tempFilter = tempFilter.copyWith(
-                  includeNormal: nextNormal,
-                  includeRebroadcast: nextRebroad,
-                  includeDub: nextDub,
-                );
-              });
-            }
-
-            void toggleSetValue(
-              Set<String> current,
-              String value,
-              void Function(Set<String> updated) apply,
-            ) {
-              setSheetState(() {
-                final next = Set<String>.from(current);
-                if (!next.add(value)) next.remove(value);
-                apply(next);
-              });
-            }
-
-            final diffRange = RangeValues(
-              (tempFilter.minDifficulty ?? 0).toDouble(),
-              (tempFilter.maxDifficulty ?? 100).toDouble(),
-            );
-            final lenRange = RangeValues(
-              (tempFilter.minLengthSec ?? 0).toDouble(),
-              (tempFilter.maxLengthSec ?? 300).toDouble(),
-            );
-
-            return MankaiBottomSheet(
-              maxHeightFraction: 0.86,
-              includeKeyboardInset: false,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                      Row(
-                        children: [
-                          Icon(Icons.tune_rounded, size: 19, color: context.appAccent),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              'Filter & Sort Songs',
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              setSheetState(() {
-                                tempSeason = null;
-                                tempYear = null;
-                                tempSort = AnimeSongSort.defaultOrder;
-                                tempFilter = const AniSongDbFilter();
-                              });
-                            },
-                            child: const Text(
-                              'Reset',
-                              style: TextStyle(
-                                color: AppColors.statusDropped,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 12),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              buildSectionLabel('Sort By'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  buildChoice(
-                                    label: 'Default',
-                                    selected: tempSort == AnimeSongSort.defaultOrder,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.defaultOrder,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Season & Year (Newest)',
-                                    selected: tempSort == AnimeSongSort.seasonYearDesc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.seasonYearDesc,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Season & Year (Oldest)',
-                                    selected: tempSort == AnimeSongSort.seasonYearAsc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.seasonYearAsc,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Anime Title (A-Z)',
-                                    selected: tempSort == AnimeSongSort.animeTitleAsc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.animeTitleAsc,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Song Title (A-Z)',
-                                    selected: tempSort == AnimeSongSort.songTitleAsc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.songTitleAsc,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Difficulty (Easiest)',
-                                    selected: tempSort == AnimeSongSort.difficultyDesc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.difficultyDesc,
-                                    ),
-                                  ),
-                                  buildChoice(
-                                    label: 'Difficulty (Hardest)',
-                                    selected: tempSort == AnimeSongSort.difficultyAsc,
-                                    onTap: () => setSheetState(
-                                      () => tempSort = AnimeSongSort.difficultyAsc,
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              buildSectionLabel('Season'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  buildChoice(
-                                    label: 'All',
-                                    selected: tempSeason == null,
-                                    onTap: () => setSheetState(() => tempSeason = null),
-                                  ),
-                                  for (final entry in const [
-                                    ('WINTER', 'Winter'),
-                                    ('SPRING', 'Spring'),
-                                    ('SUMMER', 'Summer'),
-                                    ('FALL', 'Fall'),
-                                  ])
-                                    buildChoice(
-                                      label: entry.$2,
-                                      selected: tempSeason == entry.$1,
-                                      onTap: () => setSheetState(() => tempSeason = entry.$1),
-                                    ),
-                                ],
-                              ),
-
-                              buildSectionLabel('Year'),
-                              DropdownButtonFormField<int?>(
-                                key: ValueKey<int?>(tempYear),
-                                initialValue: tempYear,
-                                isDense: true,
-                                dropdownColor: context.appSurface,
-                                decoration: InputDecoration(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                                items: [
-                                  const DropdownMenuItem<int?>(
-                                    value: null,
-                                    child: Text('All Years'),
-                                  ),
-                                  for (final y in yearsList)
-                                    DropdownMenuItem<int?>(
-                                      value: y,
-                                      child: Text('$y'),
-                                    ),
-                                ],
-                                onChanged: (val) => setSheetState(() => tempYear = val),
-                              ),
-
-                              buildSectionLabel('Search In'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  buildChoice(
-                                    label: 'Anime',
-                                    selected: tempFilter.searchAnime,
-                                    onTap: () {
-                                      if (tempFilter.searchAnime &&
-                                          !tempFilter.searchSong &&
-                                          !tempFilter.searchArtist &&
-                                          !tempFilter.searchComposer) {
-                                        return;
-                                      }
-                                      setSheetState(() => tempFilter = tempFilter.copyWith(
-                                            searchAnime: !tempFilter.searchAnime,
-                                          ));
-                                    },
-                                  ),
-                                  buildChoice(
-                                    label: 'Song',
-                                    selected: tempFilter.searchSong,
-                                    onTap: () {
-                                      if (!tempFilter.searchAnime &&
-                                          tempFilter.searchSong &&
-                                          !tempFilter.searchArtist &&
-                                          !tempFilter.searchComposer) {
-                                        return;
-                                      }
-                                      setSheetState(() => tempFilter = tempFilter.copyWith(
-                                            searchSong: !tempFilter.searchSong,
-                                          ));
-                                    },
-                                  ),
-                                  buildChoice(
-                                    label: 'Artist',
-                                    selected: tempFilter.searchArtist,
-                                    onTap: () {
-                                      if (!tempFilter.searchAnime &&
-                                          !tempFilter.searchSong &&
-                                          tempFilter.searchArtist &&
-                                          !tempFilter.searchComposer) {
-                                        return;
-                                      }
-                                      setSheetState(() => tempFilter = tempFilter.copyWith(
-                                            searchArtist: !tempFilter.searchArtist,
-                                          ));
-                                    },
-                                  ),
-                                  buildChoice(
-                                    label: 'Composer',
-                                    selected: tempFilter.searchComposer,
-                                    onTap: () {
-                                      if (!tempFilter.searchAnime &&
-                                          !tempFilter.searchSong &&
-                                          !tempFilter.searchArtist &&
-                                          tempFilter.searchComposer) {
-                                        return;
-                                      }
-                                      setSheetState(() => tempFilter = tempFilter.copyWith(
-                                            searchComposer: !tempFilter.searchComposer,
-                                          ));
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  buildChoice(
-                                    label: 'Partial Match',
-                                    selected: tempFilter.partialMatch,
-                                    onTap: () => setSheetState(() => tempFilter = tempFilter.copyWith(
-                                          partialMatch: !tempFilter.partialMatch,
-                                        )),
-                                  ),
-                                  buildChoice(
-                                    label: 'Match Case',
-                                    selected: tempFilter.matchCase,
-                                    onTap: () => setSheetState(() => tempFilter = tempFilter.copyWith(
-                                          matchCase: !tempFilter.matchCase,
-                                        )),
-                                  ),
-                                  buildChoice(
-                                    label: 'Ignore Duplicates',
-                                    selected: tempFilter.ignoreDuplicate,
-                                    onTap: () => setSheetState(() => tempFilter = tempFilter.copyWith(
-                                          ignoreDuplicate: !tempFilter.ignoreDuplicate,
-                                        )),
-                                  ),
-                                ],
-                              ),
-
-                              buildSectionLabel('Broadcast'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  buildChoice(
-                                    label: 'Normal',
-                                    selected: tempFilter.includeNormal,
-                                    onTap: () => toggleBroadcast('normal'),
-                                  ),
-                                  buildChoice(
-                                    label: 'Rebroadcast',
-                                    selected: tempFilter.includeRebroadcast,
-                                    onTap: () => toggleBroadcast('rebroadcast'),
-                                  ),
-                                  buildChoice(
-                                    label: 'Dub',
-                                    selected: tempFilter.includeDub,
-                                    onTap: () => toggleBroadcast('dub'),
-                                  ),
-                                ],
-                              ),
-
-                              buildSectionLabel('Song Category'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  for (final entry in const [
-                                    ('standard', 'Standard'),
-                                    ('character', 'Character'),
-                                    ('chanting', 'Chanting'),
-                                    ('instrumental', 'Instrumental'),
-                                    ('other', 'Other'),
-                                  ])
-                                    buildChoice(
-                                      label: entry.$2,
-                                      selected: tempFilter.songCategories.contains(entry.$1),
-                                      onTap: () => toggleSetValue(
-                                        tempFilter.songCategories,
-                                        entry.$1,
-                                        (next) => tempFilter = tempFilter.copyWith(songCategories: next),
-                                      ),
-                                    ),
-                                ],
-                              ),
-
-                              buildSectionLabel('Anime Type'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  for (final entry in const [
-                                    ('tv', 'TV'),
-                                    ('movie', 'Movie'),
-                                    ('ova', 'OVA'),
-                                    ('ona', 'ONA'),
-                                    ('special', 'Special'),
-                                  ])
-                                    buildChoice(
-                                      label: entry.$2,
-                                      selected: tempFilter.animeTypes.contains(entry.$1),
-                                      onTap: () => toggleSetValue(
-                                        tempFilter.animeTypes,
-                                        entry.$1,
-                                        (next) => tempFilter = tempFilter.copyWith(animeTypes: next),
-                                      ),
-                                    ),
-                                ],
-                              ),
-
-                              buildSectionLabel(
-                                'AMQ Difficulty (%)',
-                                tempFilter.hasDifficultyFilter
-                                    ? '${diffRange.start.round()}% – ${diffRange.end.round()}%'
-                                    : 'Any',
-                              ),
-                              RangeSlider(
-                                values: diffRange,
-                                min: 0,
-                                max: 100,
-                                divisions: 20,
-                                activeColor: context.appAccent,
-                                labels: RangeLabels(
-                                  '${diffRange.start.round()}%',
-                                  '${diffRange.end.round()}%',
-                                ),
-                                onChanged: (values) {
-                                  final start = values.start.round();
-                                  final end = values.end.round();
-                                  setSheetState(() {
-                                    if (start == 0 && end == 100) {
-                                      tempFilter = tempFilter.copyWith(clearDifficulty: true);
-                                    } else {
-                                      tempFilter = tempFilter.copyWith(
-                                        minDifficulty: start,
-                                        maxDifficulty: end,
-                                      );
-                                    }
-                                  });
-                                },
-                              ),
-
-                              buildSectionLabel(
-                                'Song Length (sec)',
-                                tempFilter.hasLengthFilter
-                                    ? '${lenRange.start.round()}s – ${lenRange.end.round()}s'
-                                    : 'Any',
-                              ),
-                              RangeSlider(
-                                values: lenRange,
-                                min: 0,
-                                max: 300,
-                                divisions: 30,
-                                activeColor: context.appAccent,
-                                labels: RangeLabels(
-                                  '${lenRange.start.round()}s',
-                                  '${lenRange.end.round()}s',
-                                ),
-                                onChanged: (values) {
-                                  final start = values.start.round();
-                                  final end = values.end.round();
-                                  setSheetState(() {
-                                    if (start == 0 && end == 300) {
-                                      tempFilter = tempFilter.copyWith(clearLength: true);
-                                    } else {
-                                      tempFilter = tempFilter.copyWith(
-                                        minLengthSec: start,
-                                        maxLengthSec: end,
-                                      );
-                                    }
-                                  });
-                                },
-                              ),
-
-                              buildSectionLabel('Media Availability'),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  for (final entry in const [
-                                    ('any', 'Any'),
-                                    ('audio', 'Has Audio'),
-                                    ('video', 'Has Video'),
-                                  ])
-                                    buildChoice(
-                                      label: entry.$2,
-                                      selected: tempFilter.mediaFilter == entry.$1,
-                                      onTap: () => setSheetState(
-                                        () => tempFilter = tempFilter.copyWith(mediaFilter: entry.$1),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.of(sheetCtx).pop();
-                            _applyFilterAndSort(
-                              season: tempSeason,
-                              year: tempYear,
-                              sort: tempSort,
-                              anisongFilter: tempFilter,
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: context.appAccent,
-                            foregroundColor:
-                                context.appAccent.computeLuminance() > 0.55
-                                    ? Colors.black
-                                    : Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          child: const Text(
-                            'Apply Filter & Sort',
-                            style: TextStyle(
-                              fontFamily: 'Overpass',
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-            );
-          },
-        );
-      },
-    );
-  }
+  Future<void> _showFilterSortSheet() => showAnimeSongsFilterSheet(
+        context: context,
+        initialSeason: _seasonFilter,
+        initialYear: _yearFilter,
+        initialSort: _sortBy,
+        initialFilter: _anisongFilter,
+        onApply: _applyFilterAndSort,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -1854,7 +1276,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
               label: Text(
                 'Play All',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: activeAccent,
@@ -1917,7 +1338,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       child: const Text(
                         'MAL',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
@@ -1934,7 +1354,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: context.appTextPrimary,
@@ -1951,7 +1370,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     child: Text(
                       isAuthenticated ? 'Back to My List' : 'Reset',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: context.appAccent,
@@ -1973,9 +1391,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     accentColor: activeAccent,
                     hintText: _selectedTab == 0
                         ? (_isViewingOtherUser
-                            ? "Search anime, song, artist, or composer in ${_targetUserName ?? 'User'}'s List..."
-                            : 'Search anime, song, artist, or composer in My List...')
-                        : 'Search anime, song, artist, or composer globally...',
+                            ? "Search ${_targetUserName ?? 'User'}'s songs..."
+                            : 'Search anime, song, artist...')
+                        : 'Search songs globally...',
                     onChanged: _onSearchChanged,
                     onSubmitted: (val) {
                       _searchDebounce?.cancel();
@@ -2308,7 +1726,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     label: Text(
                       seed,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: context.appTextPrimary,
@@ -2352,7 +1769,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                           ? 'AMQ ranked time active — searching by anime title & cached tracks'
                           : 'AMQ ranked time active — searching by anime title',
                       style: const TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.amberAccent,
@@ -2373,7 +1789,18 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
           ),
 
           // 6. Sticky Mini-Player
-          if (_activeQueue.isNotEmpty) _buildMiniPlayer(activeAccent),
+          if (_activeQueue.isNotEmpty && _activeTrack != null)
+            AnimeSongsMiniPlayer(
+              track: _activeTrack!,
+              queueLength: _activeQueue.length,
+              queueIndex: _activeQueueIndex,
+              activeAccent: activeAccent,
+              badgeColor: _badgeColor(_activeTrack!.category),
+              onPrev: _playPrevInQueue,
+              onTogglePlayPause: _toggleMiniPlayerPlayPause,
+              onNext: _playNextInQueue,
+              onStop: _stopMiniPlayer,
+            ),
         ],
       ),
     );
@@ -2387,7 +1814,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
   }) {
     final isSelected = _selectedTab == index;
     final fg = isSelected
-        ? (color.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+        ? (AppColors.foregroundOn(color))
         : context.appTextSecondary;
     return GestureDetector(
       onTap: () => _switchTab(index),
@@ -2410,7 +1837,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12.5,
                   fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                   color: fg,
@@ -2442,7 +1868,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: color,
@@ -2479,7 +1904,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11.5,
             fontWeight: FontWeight.w800,
             color: selected ? color : context.appTextSecondary,
@@ -2525,7 +1949,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: selected ? color : context.appTextSecondary,
@@ -2551,7 +1974,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 const SizedBox(height: 12),
                 Text(
                   "Loading ${_targetUserName ?? 'User'}'s Anime List...",
-                  style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
+                  style: const TextStyle(fontSize: 12.5),
                 ),
               ],
             ),
@@ -2579,9 +2002,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   onPressed: () => ref.read(authControllerProvider.notifier).logout(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: context.appAccent,
-                    foregroundColor: context.appAccent.computeLuminance() > 0.55
-                        ? Colors.black
-                        : Colors.white,
+                    foregroundColor: AppColors.foregroundOn(context.appAccent),
                   ),
                   child: const Text('Sign In'),
                 ),
@@ -2615,7 +2036,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 _isSearchingMyList
                     ? 'Searching song titles & artists...'
                     : 'Loading anime songs...',
-                style: const TextStyle(fontFamily: 'Overpass', fontSize: 12.5),
+                style: const TextStyle(fontSize: 12.5),
               ),
             ],
           ),
@@ -2707,7 +2128,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                 Text(
                   '${visibleSongs.length} song${visibleSongs.length == 1 ? '' : 's'}',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: context.appTextSecondary,
@@ -2839,7 +2259,6 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: context.appTextSecondary,
@@ -2887,720 +2306,20 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
             final songIdx = index - extraTop;
             if (footer != null && songIdx >= visibleSongs.length) return footer;
             final song = visibleSongs[songIdx];
-            return _buildSongTile(song, visibleSongs, audioState);
+            return AnimeSongTile(
+              item: song,
+              audioState: audioState,
+              badgeColor: _badgeColor(song.category),
+              showComposerMeta: _anisongFilter.searchComposer,
+              searchQuery: _searchQuery,
+              onOpenAnimeDetail: () => _openSongAnimeDetail(song),
+              onTogglePlayback: () => _toggleTrackPlayback(song, visibleSongs),
+              onOpenVideoInApp: () => _openVideoInApp(song),
+              onCopyInfo: () => _copySongInfo(song),
+            );
           },
         );
       },
-    );
-  }
-
-  Widget _buildSongTile(
-    AnimeSongItem item,
-    List<AnimeSongItem> visibleSongs,
-    ThemeAudioState audioState,
-  ) {
-    final badgeColor = _badgeColor(item.category);
-    final isThisTrack = audioState.trackId == item.trackId;
-    final isLoading = isThisTrack && audioState.status == ThemeAudioStatus.loading;
-    final isPlaying = isThisTrack && audioState.status == ThemeAudioStatus.playing;
-    final durationLabel = _formatDuration(item.songLengthSeconds);
-
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isThisTrack && (isPlaying || isLoading)
-            ? badgeColor.withValues(alpha: 0.08)
-            : context.appCard,
-        borderRadius: AppSpacing.borderRadius12,
-        border: Border.all(
-          color: isThisTrack && (isPlaying || isLoading)
-              ? badgeColor.withValues(alpha: 0.55)
-              : context.appBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: (item.anilistId == null && item.malId == null)
-                ? null
-                : () => _openSongAnimeDetail(item),
-            child: AppNetworkImage(
-              imageUrl: item.coverUrl,
-              width: 44,
-              height: 62,
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
-                      ),
-                      child: Text(
-                        item.shortBadge,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: badgeColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        item.songName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: isPlaying ? badgeColor : context.appTextPrimary,
-                        ),
-                      ),
-                    ),
-                    if (durationLabel != null) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        durationLabel,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: context.appTextMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 11.5,
-                    color: context.appTextSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    item.animeTitle,
-                    if (item.season != null || item.seasonYear != null)
-                      [
-                        if (item.season != null) _formatSeasonLabel(item.season),
-                        if (item.seasonYear != null) '${item.seasonYear}',
-                      ].where((s) => s.isNotEmpty).join(' '),
-                    if (item.animeType != null) item.animeType!.toUpperCase(),
-                    if (item.anilistId == null && item.malId != null) 'MAL',
-                    if (item.difficulty != null) '${item.difficulty!.round()}%',
-                    if (item.isDub) 'DUB',
-                  ].join(' • '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: context.appAccent,
-                  ),
-                ),
-                if (item.composer != null &&
-                    (_anisongFilter.searchComposer ||
-                        (item.songCategory != null &&
-                            item.songCategory!.toLowerCase() != 'standard')))
-                  Text(
-                    [
-                      if (item.composer != null && _searchQuery.trim().isNotEmpty)
-                        'Comp: ${item.composer}',
-                      if (item.songCategory != null &&
-                          item.songCategory!.toLowerCase() != 'standard')
-                        item.songCategory!,
-                    ].join(' • '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Overpass',
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: context.appTextMuted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          if (item.hasAudio)
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: isPlaying ? 'Pause preview' : 'Play preview in app',
-                icon: isLoading
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: badgeColor,
-                        ),
-                      )
-                    : Icon(
-                        isPlaying
-                            ? Icons.pause_circle_filled_rounded
-                            : Icons.play_circle_filled_rounded,
-                        color: badgeColor,
-                        size: 28,
-                      ),
-                onPressed: () => _toggleTrackPlayback(item, visibleSongs),
-              ),
-            ),
-          if (item.hasVideo)
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                tooltip: 'Watch video in app',
-                icon: Icon(
-                  Icons.ondemand_video_rounded,
-                  size: 20,
-                  color: context.appTextSecondary,
-                ),
-                onPressed: () => _openVideoInApp(item),
-              ),
-            ),
-          SizedBox(
-            width: 30,
-            height: 32,
-            child: PopupMenuButton<String>(
-              padding: EdgeInsets.zero,
-              tooltip: 'Open link & options',
-              icon: Icon(
-                Icons.more_vert_rounded,
-                size: 19,
-                color: context.appTextSecondary,
-              ),
-              color: context.appSurface,
-              onSelected: (value) {
-                if (value == 'open_audio' && item.hasAudio) {
-                  launchExternalVideoOrWebUrl(item.audioUrls.first);
-                } else if (value == 'open_video' && item.hasVideo) {
-                  launchExternalVideoOrWebUrl(item.videoUrls.first);
-                } else if (value == 'open_anime' &&
-                    (item.anilistId != null || item.malId != null)) {
-                  _openSongAnimeDetail(item);
-                } else if (value == 'copy') {
-                  _copySongInfo(item);
-                }
-              },
-              itemBuilder: (_) => [
-                if (item.hasAudio)
-                  const PopupMenuItem<String>(
-                    value: 'open_audio',
-                    child: Row(
-                      children: [
-                        Icon(Icons.audiotrack_rounded, size: 17),
-                        SizedBox(width: 8),
-                        Text('Open Audio Link', style: TextStyle(fontSize: 12.5)),
-                      ],
-                    ),
-                  ),
-                if (item.hasVideo)
-                  const PopupMenuItem<String>(
-                    value: 'open_video',
-                    child: Row(
-                      children: [
-                        Icon(Icons.videocam_rounded, size: 17),
-                        SizedBox(width: 8),
-                        Text('Open Video Link', style: TextStyle(fontSize: 12.5)),
-                      ],
-                    ),
-                  ),
-                if (item.anilistId != null || item.malId != null)
-                  const PopupMenuItem<String>(
-                    value: 'open_anime',
-                    child: Row(
-                      children: [
-                        Icon(Icons.info_outline_rounded, size: 17),
-                        SizedBox(width: 8),
-                        Text('Open Anime Detail', style: TextStyle(fontSize: 12.5)),
-                      ],
-                    ),
-                  ),
-                const PopupMenuItem<String>(
-                  value: 'copy',
-                  child: Row(
-                    children: [
-                      Icon(Icons.copy_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Text('Copy Track Info', style: TextStyle(fontSize: 12.5)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMiniPlayer(Color activeAccent) {
-    final track = _activeTrack;
-    if (track == null) return const SizedBox.shrink();
-
-    return ValueListenableBuilder<ThemeAudioState>(
-      valueListenable: ThemeAudioService.instance.state,
-      builder: (context, audioState, _) {
-        final isCurrent = audioState.trackId == track.trackId;
-        final isLoading = isCurrent && audioState.status == ThemeAudioStatus.loading;
-        final isPlaying = isCurrent && audioState.status == ThemeAudioStatus.playing;
-        final badgeColor = _badgeColor(track.category);
-        final safeIdx = _activeQueueIndex.clamp(0, _activeQueue.length - 1);
-
-        return SafeArea(
-          top: false,
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: context.appSurface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: activeAccent.withValues(alpha: 0.5)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                AppNetworkImage(
-                  imageUrl: track.coverUrl,
-                  width: 34,
-                  height: 46,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: badgeColor.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              track.shortBadge,
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                color: badgeColor,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              track.songName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: context.appTextPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${safeIdx + 1}/${_activeQueue.length}',
-                            style: TextStyle(
-                              fontFamily: 'Overpass',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: context.appTextMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        '${track.artist} · ${track.animeTitle}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 10.5,
-                          color: context.appTextSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: _activeQueue.length > 1 ? _playPrevInQueue : null,
-                  tooltip: 'Previous track',
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(28, 32),
-                    padding: EdgeInsets.zero,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 28, height: 32),
-                  icon: Icon(
-                    Icons.skip_previous_rounded,
-                    size: 20,
-                    color: _activeQueue.length > 1
-                        ? context.appTextPrimary
-                        : context.appTextMuted,
-                  ),
-                ),
-                IconButton(
-                  onPressed: _toggleMiniPlayerPlayPause,
-                  tooltip: (isPlaying || isLoading) ? 'Pause' : 'Resume',
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(32, 32),
-                    padding: EdgeInsets.zero,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                  icon: isLoading
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: activeAccent,
-                          ),
-                        )
-                      : Icon(
-                          isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 22,
-                          color: activeAccent,
-                        ),
-                ),
-                IconButton(
-                  onPressed: _activeQueue.length > 1 ? _playNextInQueue : null,
-                  tooltip: 'Next track',
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(28, 32),
-                    padding: EdgeInsets.zero,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 28, height: 32),
-                  icon: Icon(
-                    Icons.skip_next_rounded,
-                    size: 20,
-                    color: _activeQueue.length > 1
-                        ? context.appTextPrimary
-                        : context.appTextMuted,
-                  ),
-                ),
-                IconButton(
-                  onPressed: _stopMiniPlayer,
-                  tooltip: 'Stop player',
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(26, 32),
-                    padding: EdgeInsets.zero,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 26, height: 32),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 17,
-                    color: context.appTextSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _BrowseAccountResult {
-  final bool isMal;
-  final int? userId;
-  final String name;
-  final List<MalListEntry> malEntries;
-
-  const _BrowseAccountResult({
-    required this.isMal,
-    this.userId,
-    required this.name,
-    this.malEntries = const [],
-  });
-}
-
-class _BrowseAccountDialog extends StatefulWidget {
-  final AnimeSongsRepository songsRepo;
-  final MalApiClient malClient;
-
-  const _BrowseAccountDialog({
-    required this.songsRepo,
-    required this.malClient,
-  });
-
-  @override
-  State<_BrowseAccountDialog> createState() => _BrowseAccountDialogState();
-}
-
-class _BrowseAccountDialogState extends State<_BrowseAccountDialog> {
-  static const Color _malBlue = Color(0xFF2E51A2);
-  final TextEditingController _controller = TextEditingController();
-  bool _useMal = false;
-  bool _isLookingUp = false;
-  String? _errorMsg;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final username = _controller.text.trim();
-    if (username.isEmpty) {
-      setState(() {
-        _errorMsg = _useMal
-            ? 'Enter a MyAnimeList username.'
-            : 'Enter an AniList username.';
-      });
-      return;
-    }
-
-    setState(() {
-      _isLookingUp = true;
-      _errorMsg = null;
-    });
-
-    if (_useMal) {
-      try {
-        final entries = await widget.malClient.fetchPublicUserMediaList(
-          username: username,
-          isManga: false,
-        );
-        if (!mounted) return;
-        if (entries.isEmpty) {
-          setState(() {
-            _isLookingUp = false;
-            _errorMsg = 'No anime found in MAL user "$username"\'s list.';
-          });
-          return;
-        }
-        Navigator.of(context).pop(
-          _BrowseAccountResult(
-            isMal: true,
-            name: username,
-            malEntries: entries,
-          ),
-        );
-      } on DioException catch (e) {
-        if (!mounted) return;
-        final code = e.response?.statusCode;
-        final msg = switch (code) {
-          404 => 'MAL user "$username" was not found.',
-          403 => 'MAL anime list for "$username" is private.',
-          _ => MalApiClient.formatError(e),
-        };
-        setState(() {
-          _isLookingUp = false;
-          _errorMsg = msg;
-        });
-      } catch (_) {
-        if (!mounted) return;
-        setState(() {
-          _isLookingUp = false;
-          _errorMsg = 'Could not load MAL user right now.';
-        });
-      }
-      return;
-    }
-
-    try {
-      final user = await widget.songsRepo.lookupUserByName(username);
-      if (!mounted) return;
-      if (user == null) {
-        setState(() {
-          _isLookingUp = false;
-          _errorMsg = 'User "$username" was not found.';
-        });
-        return;
-      }
-      Navigator.of(context).pop(
-        _BrowseAccountResult(
-          isMal: false,
-          userId: user.id,
-          name: user.name,
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isLookingUp = false;
-        _errorMsg = 'Could not look up user right now.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final activeColor = _useMal ? _malBlue : context.appAccent;
-    final btnFg = activeColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
-    return AlertDialog(
-      backgroundColor: context.appSurface,
-      title: const Text(
-        'Browse Another Account',
-        style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      'AniList',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: !_useMal
-                            ? (context.appAccent.computeLuminance() > 0.55
-                                ? Colors.black
-                                : Colors.white)
-                            : context.appTextSecondary,
-                      ),
-                    ),
-                  ),
-                  selected: !_useMal,
-                  selectedColor: context.appAccent,
-                  backgroundColor: context.appCard,
-                  showCheckmark: false,
-                  onSelected: _isLookingUp
-                      ? null
-                      : (_) => setState(() {
-                            _useMal = false;
-                            _errorMsg = null;
-                          }),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ChoiceChip(
-                  label: SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      'MyAnimeList',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: _useMal ? Colors.white : context.appTextSecondary,
-                      ),
-                    ),
-                  ),
-                  selected: _useMal,
-                  selectedColor: _malBlue,
-                  backgroundColor: context.appCard,
-                  showCheckmark: false,
-                  onSelected: _isLookingUp
-                      ? null
-                      : (_) => setState(() {
-                            _useMal = true;
-                            _errorMsg = null;
-                          }),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _useMal
-                ? 'Enter a MyAnimeList username to browse and play theme songs from their public Anime List.'
-                : 'Enter an AniList username to browse and play theme songs from their public Anime List.',
-            style: TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 12.5,
-              color: context.appTextSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            enabled: !_isLookingUp,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              hintText: _useMal ? 'MAL username...' : 'AniList username...',
-              prefixIcon: const Icon(Icons.person_search_rounded, size: 18),
-              errorText: _errorMsg,
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isLookingUp ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _isLookingUp ? null : _submit,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: activeColor,
-            foregroundColor: btnFg,
-          ),
-          child: _isLookingUp
-              ? SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: btnFg,
-                  ),
-                )
-              : const Text('View Songs'),
-        ),
-      ],
     );
   }
 }

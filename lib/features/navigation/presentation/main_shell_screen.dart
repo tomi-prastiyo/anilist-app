@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/app_motion.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../core/services/app_info_service.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
@@ -15,6 +17,9 @@ import '../../notifications/presentation/notification_settings_provider.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../search/presentation/search_screen.dart';
+import '../../settings/data/github_update_service.dart';
+import '../../settings/presentation/github_update_controller.dart';
+import '../../settings/presentation/widgets/update_available_sheet.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
@@ -27,6 +32,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _currentIndex = 0;
   final Set<int> _activatedTabs = {0};
   StreamSubscription<String>? _notifTapSub;
+  Timer? _updateCheckTimer;
 
   final List<Widget> _screens = const [
     HomeScreen(),
@@ -57,10 +63,53 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         _handleNotificationRoute(initialRoute);
       }
     });
+
+    _updateCheckTimer = Timer(
+      const Duration(seconds: 2),
+      _runSilentUpdateCheck,
+    );
+  }
+
+  Future<void> _runSilentUpdateCheck() async {
+    if (!mounted) return;
+    final currentVersion = ref.read(appVersionProvider).valueOrNull ??
+        ApiConstants.appVersionFallback;
+    final result = await ref
+        .read(githubUpdateControllerProvider.notifier)
+        .checkForUpdates(force: false, currentVersionOverride: currentVersion);
+    if (!mounted) return;
+    if (result.status != UpdateCheckStatus.updateAvailable ||
+        result.release == null) {
+      return;
+    }
+
+    final release = result.release!;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Mankai ${release.tagName} is available!'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'View',
+          textColor: context.appAccent,
+          onPressed: () {
+            if (!mounted) return;
+            UpdateAvailableSheet.show(
+              context,
+              currentVersion: currentVersion,
+              release: release,
+              onSkipVersion: () => ref
+                  .read(githubUpdateControllerProvider.notifier)
+                  .skipReleaseTag(release.tagName),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _updateCheckTimer?.cancel();
     _notifTapSub?.cancel();
     super.dispose();
   }
@@ -240,7 +289,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                 label,
                 maxLines: 1,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   color: isSelected ? activeColor : context.appTextMuted,

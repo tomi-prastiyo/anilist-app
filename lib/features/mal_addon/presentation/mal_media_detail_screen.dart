@@ -10,8 +10,12 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/clipboard_util.dart';
+import '../../../core/utils/media_status_util.dart';
+import '../../../core/utils/text_util.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/copyable_text_row.dart';
 import '../../media_detail/data/media_detail_repository.dart';
 import '../../media_detail/presentation/media_detail_screen.dart';
 import '../../media_detail/presentation/widgets/media_theme_songs_card.dart';
@@ -82,22 +86,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
   Color _statusButtonColor(BuildContext context, MalListEntry entry) {
     if (!entry.isInList) return context.appAccent;
     if (entry.isRepeating) return AppColors.statusRepeating;
-    switch (entry.listStatus) {
-      case 'watching':
-      case 'reading':
-        return AppColors.statusWatching;
-      case 'completed':
-        return AppColors.statusCompleted;
-      case 'on_hold':
-        return AppColors.statusPaused;
-      case 'dropped':
-        return AppColors.statusDropped;
-      case 'plan_to_watch':
-      case 'plan_to_read':
-        return AppColors.statusPlanning;
-      default:
-        return context.appAccent;
-    }
+    return MediaStatusUtil.statusColor(entry.listStatus, fallback: context.appAccent);
   }
 
   Future<void> _loadDetail() async {
@@ -276,12 +265,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
     } catch (_) {}
   }
 
-  String _formatMembers(int? count) {
-    if (count == null || count <= 0) return '-';
-    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-    return '$count';
-  }
+  String _formatMembers(int? count) => TextUtil.formatCompactCount(count);
 
   String _formatRawEnum(String? raw) {
     if (raw == null || raw.trim().isEmpty) return '-';
@@ -350,10 +334,10 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
     );
 
     final rawSynopsis = detail.synopsis ?? '';
-    final isLongSynopsis = rawSynopsis.length > 250;
+    final isLongSynopsis = rawSynopsis.characters.length > 260;
     final displaySynopsis = (!isLongSynopsis || _isSynopsisExpanded)
         ? rawSynopsis
-        : '${rawSynopsis.substring(0, 250)}...';
+        : TextUtil.truncateWords(rawSynopsis, maxChars: 260);
 
     final openings = _themes['openings'] ?? const <Map<String, dynamic>>[];
     final endings = _themes['endings'] ?? const <Map<String, dynamic>>[];
@@ -409,8 +393,9 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
       },
       child: Scaffold(
         backgroundColor: context.appBackground,
-        body: CustomScrollView(
-          controller: _scrollController,
+        body: SelectionArea(
+          child: CustomScrollView(
+            controller: _scrollController,
           slivers: [
             SliverAppBar(
               expandedHeight: 295,
@@ -424,7 +409,6 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                     color: context.appTextPrimary,
@@ -463,9 +447,9 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Open on MyAnimeList',
-                  onPressed: _openExternalMal,
+                PopupMenuButton<String>(
+                  tooltip: 'Copy & open options',
+                  color: context.appSurface,
                   icon: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
@@ -473,11 +457,58 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
-                      Icons.open_in_new_rounded,
+                      Icons.more_vert_rounded,
                       color: Colors.white,
                       size: 20,
                     ),
                   ),
+                  onSelected: (value) {
+                    if (value == 'copy_title') {
+                      ClipboardUtil.copy(context, detail.title, label: 'title');
+                    } else if (value == 'copy_link') {
+                      final typePath = detail.isManga ? 'manga' : 'anime';
+                      ClipboardUtil.copy(
+                        context,
+                        'https://myanimelist.net/$typePath/${detail.malId}',
+                        label: 'MAL link',
+                      );
+                    } else if (value == 'open_mal') {
+                      _openExternalMal();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem<String>(
+                      value: 'copy_title',
+                      child: Row(
+                        children: [
+                          Icon(Icons.copy_rounded, size: 17),
+                          SizedBox(width: 8),
+                          Text('Copy Title', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'copy_link',
+                      child: Row(
+                        children: [
+                          Icon(Icons.link_rounded, size: 17),
+                          SizedBox(width: 8),
+                          Text('Copy MAL Link', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'open_mal',
+                      child: Row(
+                        children: [
+                          Icon(Icons.open_in_new_rounded, size: 17),
+                          SizedBox(width: 8),
+                          Text('Open on MyAnimeList',
+                              style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
               flexibleSpace: FlexibleSpaceBar(
@@ -548,14 +579,38 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  detail.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.style(
-                                    fontSize: 17.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: context.appTextPrimary,
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: () => ClipboardUtil.copy(
+                                    context,
+                                    detail.title,
+                                    label: 'title',
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          detail.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.style(
+                                            fontSize: 17.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: context.appTextPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Icon(
+                                          Icons.copy_rounded,
+                                          size: 13,
+                                          color: context.appTextMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 if (detail.enTitle != null &&
@@ -744,7 +799,6 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                   // Synopsis
                   if (rawSynopsis.isNotEmpty) ...[
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           'Synopsis',
@@ -754,6 +808,13 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                             color: context.appTextPrimary,
                           ),
                         ),
+                        const SizedBox(width: 2),
+                        CopyIconButton(
+                          text: rawSynopsis,
+                          label: 'synopsis',
+                          size: 15,
+                        ),
+                        const Spacer(),
                         if (isLongSynopsis)
                           GestureDetector(
                             onTap: () => setState(
@@ -796,13 +857,23 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Background',
-                            style: AppTypography.style(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: context.appTextPrimary,
-                            ),
+                          Row(
+                            children: [
+                              Text(
+                                'Background',
+                                style: AppTypography.style(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: context.appTextPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              CopyIconButton(
+                                text: detail.background!,
+                                label: 'background',
+                                size: 15,
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -930,27 +1001,66 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Alternative Titles',
-                            style: AppTypography.style(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: context.appTextPrimary,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Alternative Titles',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.style(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: context.appTextPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Tap to copy',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: context.appTextMuted,
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           if (detail.enTitle != null)
-                            _AltTitleLine(label: 'English', value: detail.enTitle!),
+                            CopyableTextRow(
+                              label: 'English',
+                              value: detail.enTitle!,
+                              copyLabel: 'English title',
+                              labelWidth: 72,
+                            ),
                           if (detail.jaTitle != null)
-                            _AltTitleLine(
+                            CopyableTextRow(
                               label: 'Japanese',
                               value: detail.jaTitle!,
+                              copyLabel: 'Japanese title',
+                              labelWidth: 72,
                             ),
-                          if (detail.synonyms.isNotEmpty)
-                            _AltTitleLine(
-                              label: 'Synonyms',
-                              value: detail.synonyms.join(', '),
+                          if (detail.synonyms.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Synonyms',
+                              style: AppTypography.style(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: context.appTextMuted,
+                              ),
                             ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: detail.synonyms
+                                  .where((s) => s.trim().isNotEmpty)
+                                  .map((syn) => CopyableChip(text: syn, copyLabel: '"$syn"'))
+                                  .toList(),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1132,6 +1242,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -1211,45 +1322,6 @@ class _StatCard extends StatelessWidget {
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
                 color: color,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AltTitleLine extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _AltTitleLine({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 72,
-            child: Text(
-              label,
-              style: AppTypography.style(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: context.appTextMuted,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: AppTypography.style(
-                fontSize: 12.5,
-                color: context.appTextPrimary,
               ),
             ),
           ),

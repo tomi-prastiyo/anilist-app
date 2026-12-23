@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
+import '../../../../core/utils/clipboard_util.dart';
 import '../../../../core/utils/date_util.dart';
 import '../../../../core/utils/text_util.dart';
 import '../../../../core/widgets/anilist_bio_widget.dart';
@@ -144,7 +145,6 @@ class ActivityCard extends StatelessWidget {
                                           TextSpan(
                                             text: userName,
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontWeight: FontWeight.w800,
                                               fontSize: 13.5,
                                               color: accentColor,
@@ -155,7 +155,6 @@ class ActivityCard extends StatelessWidget {
                                               text:
                                                   ' ${activity['status'] ?? 'updated'}',
                                               style: TextStyle(
-                                                fontFamily: 'Overpass',
                                                 fontSize: 12.2,
                                                 color: context.appTextSecondary,
                                               ),
@@ -164,7 +163,6 @@ class ActivityCard extends StatelessWidget {
                                               TextSpan(
                                                 text: ' ${activity['progress']}',
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 12.2,
                                                   fontWeight: FontWeight.w800,
                                                   color: context.isYuYuYu
@@ -196,7 +194,6 @@ class ActivityCard extends StatelessWidget {
                                       child: Text(
                                         'Status',
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 9.5,
                                           fontWeight: FontWeight.w800,
                                           color: accentColor,
@@ -212,7 +209,6 @@ class ActivityCard extends StatelessWidget {
                                   Text(
                                     DateUtil.timeAgo(createdAt),
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10.5,
                                       color: context.appTextMuted,
                                     ),
@@ -255,6 +251,13 @@ class ActivityCard extends StatelessWidget {
                         break;
                       case 'edit':
                         onEditTap?.call();
+                        break;
+                      case 'copy_text':
+                        ClipboardUtil.copy(
+                          context,
+                          TextUtil.stripHtml(rawText),
+                          label: 'post text',
+                        );
                         break;
                       case 'copy':
                         onCopyLinkTap?.call();
@@ -318,6 +321,20 @@ class ActivityCard extends StatelessWidget {
                             const SizedBox(width: 8),
                             const Text(
                               'Edit status',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isText && rawText.trim().isNotEmpty)
+                      PopupMenuItem(
+                        value: 'copy_text',
+                        child: Row(
+                          children: [
+                            Icon(Icons.notes_rounded, size: 16, color: context.appTextSecondary),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Copy text',
                               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                             ),
                           ],
@@ -477,7 +494,6 @@ class ActivityCard extends StatelessWidget {
                                     child: Text(
                                       mediaFormat.replaceAll('_', ' '),
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 9,
                                         fontWeight: FontWeight.w800,
                                         color: accentColor,
@@ -491,7 +507,6 @@ class ActivityCard extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontWeight: FontWeight.w800,
                                     fontSize: 12.8,
                                     height: 1.18,
@@ -562,7 +577,6 @@ class ActivityCard extends StatelessWidget {
                         child: Text(
                           '$likeCount',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             color: isLiked
@@ -602,7 +616,6 @@ class ActivityCard extends StatelessWidget {
                         Text(
                           replyCount > 0 ? '$replyCount' : 'Reply',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: context.appTextSecondary,
@@ -739,7 +752,6 @@ class ActivityCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: context.appTextSecondary,

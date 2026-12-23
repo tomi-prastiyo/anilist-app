@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/utils/date_util.dart';
 import '../../../../core/utils/text_util.dart';
+import '../../../studio/presentation/studio_detail_screen.dart';
 
 class MediaInfoGrid extends StatelessWidget {
   final Map<String, dynamic> media;
@@ -71,47 +73,47 @@ class MediaInfoGrid extends StatelessWidget {
       }
     }
 
-    // Extract main studio and producers
+    // Extract main studio and producers with optional IDs for navigation
     final studioEdges = (media['studios']?['edges'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    String? mainStudio;
-    final List<String> producers = [];
+    ({int? id, String name})? mainStudio;
+    final List<({int? id, String name})> producers = [];
 
     for (final edge in studioEdges) {
       final isMain = edge['isMain'] as bool? ?? false;
-      final name = edge['node']?['name'] as String?;
-      if (name == null) continue;
+      final node = edge['node'] as Map<String, dynamic>?;
+      final name = node?['name'] as String?;
+      final id = (node?['id'] as num?)?.toInt();
+      if (name == null || name.isEmpty) continue;
       if (isMain && mainStudio == null) {
-        mainStudio = name;
+        mainStudio = (id: id, name: name);
       } else {
-        producers.add(name);
+        producers.add((id: id, name: name));
       }
     }
 
-    // Community Rankings (top ranking if available)
-    final rankings = (media['rankings'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    Map<String, dynamic>? topRanking;
-    if (rankings.isNotEmpty) {
-      topRanking = rankings.firstWhere(
-        (r) => r['type'] == 'RATED',
-        orElse: () => rankings.first,
-      );
-    }
-
-    final items = <Map<String, String>>[
-      {'label': 'Format', 'value': format.isNotEmpty ? format : '?'},
-      if (episodes != null) {'label': 'Episodes', 'value': '$episodes eps'},
-      if (chapters != null) {'label': 'Chapters', 'value': '$chapters chs'},
-      if (volumes != null) {'label': 'Volumes', 'value': '$volumes vols'},
-      if (duration != null) {'label': 'Duration', 'value': '$duration mins'},
-      {'label': 'Status', 'value': status.isNotEmpty ? status : '?'},
-      if (nextEpisodeDisplay != null) {'label': 'Next Episode', 'value': nextEpisodeDisplay},
-      if (seasonDisplay != null) {'label': 'Season', 'value': seasonDisplay},
-      if (startDate.isNotEmpty) {'label': 'Start Date', 'value': startDate},
-      if (endDate.isNotEmpty) {'label': 'End Date', 'value': endDate},
-      if (mainStudio != null) {'label': 'Main Studio', 'value': mainStudio},
-      if (producers.isNotEmpty) {'label': 'Producers', 'value': producers.take(3).join(', ')},
-      {'label': 'Source', 'value': source},
-      {'label': 'Country', 'value': country},
+    final items = <({String label, String value, List<({int? id, String name})>? studios})>[
+      (label: 'Format', value: format.isNotEmpty ? format : '?', studios: null),
+      if (episodes != null) (label: 'Episodes', value: '$episodes eps', studios: null),
+      if (chapters != null) (label: 'Chapters', value: '$chapters chs', studios: null),
+      if (volumes != null) (label: 'Volumes', value: '$volumes vols', studios: null),
+      if (duration != null) (label: 'Duration', value: '$duration mins', studios: null),
+      (label: 'Status', value: status.isNotEmpty ? status : '?', studios: null),
+      if (nextEpisodeDisplay != null)
+        (label: 'Next Episode', value: nextEpisodeDisplay, studios: null),
+      if (seasonDisplay != null)
+        (label: 'Season', value: seasonDisplay, studios: null),
+      if (startDate.isNotEmpty) (label: 'Start Date', value: startDate, studios: null),
+      if (endDate.isNotEmpty) (label: 'End Date', value: endDate, studios: null),
+      if (mainStudio != null)
+        (label: 'Main Studio', value: mainStudio.name, studios: [mainStudio]),
+      if (producers.isNotEmpty)
+        (
+          label: 'Producers',
+          value: producers.take(3).map((p) => p.name).join(', '),
+          studios: producers.take(3).toList(),
+        ),
+      (label: 'Source', value: source, studios: null),
+      (label: 'Country', value: country, studios: null),
     ];
 
     return Container(
@@ -130,37 +132,6 @@ class MediaInfoGrid extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ranking Pill Banner (if exists)
-          if (topRanking != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFB703).withValues(alpha: 0.12),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                border: Border(
-                  bottom: BorderSide(color: const Color(0xFFFFB703).withValues(alpha: 0.2)),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.emoji_events_rounded, size: 16, color: Color(0xFFFFB703)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '#${topRanking['rank']} ${topRanking['context']} ${topRanking['year'] ?? ''}',
-                      style: const TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFFFB703),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
           // Grid rows (exact 2-column layout using actual available width)
           Padding(
             padding: const EdgeInsets.all(14),
@@ -171,32 +142,82 @@ class MediaInfoGrid extends StatelessWidget {
                   spacing: 12,
                   runSpacing: 10,
                   children: items.map((item) {
+                    final studios = item.studios;
                     return SizedBox(
                       width: colWidth,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item['label']!,
+                            item.label,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11,
                               color: context.appTextMuted,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            item['value']!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'Overpass',
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: context.appTextPrimary,
+                          if (studios != null && studios.isNotEmpty)
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              children: studios.map((s) {
+                                final canNavigate = s.id != null && s.id! > 0;
+                                if (!canNavigate) {
+                                  return Text(
+                                    s.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.appTextPrimary,
+                                    ),
+                                  );
+                                }
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: () => Navigator.of(context).push(
+                                    AppPageRoute(
+                                      page: StudioDetailScreen(
+                                        studioId: s.id!,
+                                        studioName: s.name,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 1,
+                                      vertical: 1,
+                                    ),
+                                    child: Text(
+                                      s.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: context.appAccent,
+                                        decoration: TextDecoration.underline,
+                                        decorationColor: context.appAccent
+                                            .withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            )
+                          else
+                            Text(
+                              item.value,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: context.appTextPrimary,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     );

@@ -30,7 +30,7 @@ class _MediaCharactersTabState extends State<MediaCharactersTab> {
       return Center(
         child: Text(
           'No character information available.',
-          style: TextStyle(fontFamily: 'Overpass', color: context.appTextSecondary),
+          style: TextStyle(color: context.appTextSecondary),
         ),
       );
     }
@@ -101,7 +101,6 @@ class _MediaCharactersTabState extends State<MediaCharactersTab> {
         child: Text(
           title,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: isSelected ? context.appAccent : context.appTextSecondary,
@@ -125,7 +124,7 @@ class MediaStaffTab extends StatelessWidget {
       return Center(
         child: Text(
           'No staff information available.',
-          style: TextStyle(fontFamily: 'Overpass', color: context.appTextSecondary),
+          style: TextStyle(color: context.appTextSecondary),
         ),
       );
     }
@@ -183,7 +182,6 @@ class MediaStaffTab extends StatelessWidget {
                       Text(
                         name,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
                           color: context.appTextPrimary,
@@ -201,7 +199,6 @@ class MediaStaffTab extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             color: context.appAccent,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -246,7 +243,7 @@ class MediaRelationsTab extends StatelessWidget {
       return Center(
         child: Text(
           'No relations found.',
-          style: TextStyle(fontFamily: 'Overpass', color: context.appTextSecondary),
+          style: TextStyle(color: context.appTextSecondary),
         ),
       );
     }
@@ -316,7 +313,6 @@ class MediaRelationsTab extends StatelessWidget {
                         child: Text(
                           relType.replaceAll('_', ' '),
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             color: context.appAccent,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
@@ -329,7 +325,6 @@ class MediaRelationsTab extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
                           color: context.appTextPrimary,

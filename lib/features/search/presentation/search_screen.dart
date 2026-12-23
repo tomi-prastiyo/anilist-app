@@ -11,6 +11,7 @@ import '../../../core/storage/local_storage_service.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/cards/media_card.dart';
 import '../../../shared/feedback/empty_view.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_network_image.dart';
@@ -30,7 +31,16 @@ import '../data/search_repository.dart';
 import 'widgets/search_filter_bottom_sheet.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  final int initialTabIndex;
+  final List<String>? initialGenres;
+  final List<String>? initialTags;
+
+  const SearchScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.initialGenres,
+    this.initialTags,
+  });
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -71,7 +81,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   void initState() {
     super.initState();
     _recentSearches = ref.read(localStorageServiceProvider).getRecentSearches();
-    _tabController = TabController(length: _tabs.length, vsync: this);
+    _selectedTabIndex = widget.initialTabIndex.clamp(0, _tabs.length - 1);
+    if ((widget.initialGenres != null && widget.initialGenres!.isNotEmpty) ||
+        (widget.initialTags != null && widget.initialTags!.isNotEmpty)) {
+      _filterData = SearchFilterData(
+        genres: {
+          for (final g in widget.initialGenres ?? const <String>[])
+            if (g.trim().isNotEmpty) g.trim(): GenreFilterState.included,
+        },
+        tags: {
+          for (final t in widget.initialTags ?? const <String>[])
+            if (t.trim().isNotEmpty) t.trim(): GenreFilterState.included,
+        },
+      );
+    }
+    _tabController = TabController(
+      length: _tabs.length,
+      initialIndex: _selectedTabIndex,
+      vsync: this,
+    );
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging && _selectedTabIndex != _tabController.index) {
         setState(() => _selectedTabIndex = _tabController.index);
@@ -392,12 +420,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     return Scaffold(
       backgroundColor: context.appBackground,
       appBar: AppBar(
-        titleSpacing: AppSpacing.p16,
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).pop(),
+              )
+            : null,
+        titleSpacing: Navigator.of(context).canPop() ? 4 : AppSpacing.p16,
         actionsPadding: const EdgeInsets.only(right: 6),
         title: Text(
           'Search',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w900,
             fontSize: 19,
             color: context.appTextPrimary,
@@ -435,7 +468,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         '$filterCount',
                         style: TextStyle(
                           fontSize: 8,
-                          color: activeAccent.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                          color: AppColors.foregroundOn(activeAccent),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -529,7 +562,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             ),
         ],
       ),
-      body: Column(
+      body: MankaiAmbientScaffoldBody(
+        child: Column(
         children: [
           // 1. Recessed Search Input (Home & MediaList Design Language)
           Padding(
@@ -595,11 +629,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     child: Text(
                       tabName,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12,
                         fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                         color: isSelected
-                            ? (tabColor.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+                            ? (AppColors.foregroundOn(tabColor))
                             : context.appTextSecondary,
                       ),
                     ),
@@ -626,6 +659,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -701,7 +735,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   Text(
                     'Recent Searches',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: context.appTextSecondary,
@@ -719,7 +752,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       child: Text(
                         'Clear',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: context.appTextMuted,
@@ -805,7 +837,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: context.appTextPrimary,
@@ -868,7 +899,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -1002,7 +1032,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         child: const Text(
           'Reset',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w800,
             color: AppColors.statusDropped,
@@ -1032,7 +1061,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         label: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 11,
             fontWeight: FontWeight.w700,
             color: color,
@@ -1223,7 +1251,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   name,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontWeight: FontWeight.w800,
                                     fontSize: 14,
                                     color: context.appTextPrimary,
@@ -1236,7 +1263,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       color: context.appTextSecondary,
                                       fontSize: 11.5,
                                     ),
@@ -1301,7 +1327,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               Text(
                                 name,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13.5,
                                   color: context.appTextPrimary,
@@ -1312,7 +1337,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   nativeName,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     color: context.appTextMuted,
                                     fontSize: 11,
                                   ),
@@ -1323,7 +1347,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 Text(
                                   occupations,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     color: context.appTextSecondary,
                                     fontSize: 11,
                                   ),

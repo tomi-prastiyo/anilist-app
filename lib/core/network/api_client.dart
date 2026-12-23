@@ -65,19 +65,39 @@ class ApiClient {
         if (data.containsKey('errors') && data['errors'] != null) {
           final errors = data['errors'] as List<dynamic>;
           final firstError = errors.isNotEmpty ? errors.first['message'] : 'Unknown GraphQL error';
-          throw ApiException(firstError.toString());
+          throw ApiException(
+            firstError.toString(),
+            statusCode: response.statusCode,
+          );
         }
         return (data['data'] as Map<String, dynamic>?) ?? {};
       }
-      throw ApiException('Invalid response format received from AniList API');
+      throw ApiException(
+        'Invalid response format received from AniList API',
+        statusCode: response.statusCode,
+      );
     } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      final isNet = e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.response == null;
       if (e.response?.data != null && e.response?.data is Map) {
         final errorMsg = e.response?.data['errors']?[0]?['message'];
         if (errorMsg != null) {
-          throw ApiException(errorMsg.toString());
+          throw ApiException(
+            errorMsg.toString(),
+            statusCode: code,
+            isNetworkError: isNet,
+          );
         }
       }
-      throw ApiException(e.message ?? 'Network error occurred while contacting AniList');
+      throw ApiException(
+        e.message ?? 'Network error occurred while contacting AniList',
+        statusCode: code,
+        isNetworkError: isNet,
+      );
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException(e.toString());
@@ -87,7 +107,20 @@ class ApiClient {
 
 class ApiException implements Exception {
   final String message;
-  ApiException(this.message);
+  final int? statusCode;
+  final bool isNetworkError;
+
+  ApiException(
+    this.message, {
+    this.statusCode,
+    this.isNetworkError = false,
+  });
+
+  bool get isUnauthorized {
+    if (statusCode == 401) return true;
+    final lower = message.toLowerCase();
+    return lower.contains('invalid token') || lower.contains('unauthorized');
+  }
 
   @override
   String toString() => message;

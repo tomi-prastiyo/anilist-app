@@ -163,7 +163,7 @@ class _RandomPickSheetState extends State<RandomPickSheet> {
   Widget build(BuildContext context) {
     final accent = context.appAccent;
     final fgOnAccent =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accent);
     final media =
         (_pickedIndex != null && _pickedIndex! < _pool.length) ? _pool[_pickedIndex!] : null;
     final id = media?['id'] as int?;

@@ -100,7 +100,6 @@ class CharacterDualCard extends StatelessWidget {
                             child: Text(
                               isMain ? 'MAIN' : 'SUPPORT',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w800,
                                 color: isMain ? const Color(0xFFFFB703) : context.appTextSecondary,
@@ -162,7 +161,6 @@ class CharacterDualCard extends StatelessWidget {
                                     Text(
                                       'Japanese',
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontSize: 9.5,
                                         fontWeight: FontWeight.w600,
                                         color: context.appAccent,
@@ -190,7 +188,6 @@ class CharacterDualCard extends StatelessWidget {
                         child: Text(
                           'No VA listed',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             color: context.appTextMuted,
                           ),

@@ -116,7 +116,6 @@ class ProgressIncrementPills extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w900,
             fontSize: fontSize,
             height: 1.0,

@@ -169,7 +169,6 @@ class MediaCard extends StatelessWidget {
                           child: Text(
                             format,
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 8,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -323,7 +322,6 @@ class MediaCard extends StatelessWidget {
                                 if (year != null) '$year',
                               ].join(' • '),
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 10.5,
                                 color: context.appTextSecondary,
                               ),
@@ -349,7 +347,6 @@ class MediaCard extends StatelessWidget {
                                   child: Text(
                                     g,
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 9,
                                       color: context.appTextSecondary,
                                     ),
@@ -391,7 +388,6 @@ class MediaCard extends StatelessWidget {
                                           child: Text(
                                             isManga ? 'Rereading' : 'Rewatching',
                                             style: const TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                               color: AppColors.statusRepeating,
@@ -414,7 +410,6 @@ class MediaCard extends StatelessWidget {
                                           child: Text(
                                             '${listStatus![0].toUpperCase()}${listStatus!.substring(1).toLowerCase()}',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                               color: _badgeColorForListStatus(listStatus!),
@@ -432,7 +427,6 @@ class MediaCard extends StatelessWidget {
                                           child: Text(
                                             '$epsBehind behind',
                                             style: const TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                               color: AppColors.statusBehind,
@@ -450,7 +444,6 @@ class MediaCard extends StatelessWidget {
                                           child: const Text(
                                             'Reading',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                               color: Color(0xFF7C57E8),
@@ -468,7 +461,6 @@ class MediaCard extends StatelessWidget {
                                           child: const Text(
                                             'Up to date',
                                             style: TextStyle(
-                                              fontFamily: 'Overpass',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.w800,
                                               color: AppColors.statusWatching,
@@ -516,7 +508,6 @@ class MediaCard extends StatelessWidget {
                                         ? ScoreUtil.formatScore(userScore, format: scoreFormat)
                                         : 'Rate',
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                       color: userScore != null && userScore! > 0
@@ -554,7 +545,6 @@ class MediaCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10.5,
                           color: context.appTextSecondary,
                         ),
@@ -563,30 +553,57 @@ class MediaCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
 
-                  // Progress Bar + Quick Increment (+1 / +Ch & +Vol)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MediaProgressBar(
-                          progress: progress,
-                          total: totalUnits,
-                          color: color,
+                  // Progress Bar + Quick Increment (+1 / +Ch & +Vol) or Latest chip
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 26),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: MediaProgressBar(
+                            progress: progress,
+                            total: totalUnits,
+                            color: color,
+                          ),
                         ),
-                      ),
                         if (onIncrementProgress != null || onIncrementVolume != null) ...[
                           const SizedBox(width: 8),
                           ProgressIncrementPills(
                             accentColor: color,
-                            primaryTextColor: color.computeLuminance() > 0.55
-                                ? AppColors.darkBackground
-                                : Colors.white,
+                            primaryTextColor:
+                                AppColors.foregroundOn(color) == Colors.black
+                                    ? AppColors.darkBackground
+                                    : Colors.white,
                             isManga: isManga,
                             onIncrementPrimary: onIncrementProgress,
                             onIncrementVolume: onIncrementVolume,
                           ),
+                        ] else if (listStatus == 'CURRENT' &&
+                            epsBehind == 0 &&
+                            !isManga) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.appInputSurface,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: context.appBorder),
+                            ),
+                            child: Text(
+                              '✓ Latest',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: context.appTextMuted,
+                              ),
+                            ),
+                          ),
                         ],
                       ],
                     ),
+                  ),
                     ],
                   ),
                 ),
@@ -648,40 +665,35 @@ class MediaCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (format != null) ...[
+                        if (format != null)
                           Text(
                             format,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
                               color: context.appTextMuted,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                        ],
                         if (userProgress != null)
-                          Flexible(
-                            child: Text(
-                              (userVolumeProgress != null && isManga)
-                                  ? 'Ch $userProgress/${episodes ?? '?'} • Vol $userVolumeProgress/${media['volumes'] ?? '?'}'
-                                  : 'Prog: $userProgress / ${episodes ?? '?'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Overpass',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: context.appTextSecondary,
-                              ),
+                          Text(
+                            isManga
+                                ? (userVolumeProgress != null
+                                    ? 'Ch $userProgress/${episodes ?? '?'} • V$userVolumeProgress'
+                                    : 'Ch $userProgress/${episodes ?? '?'}')
+                                : 'Ep $userProgress/${episodes ?? '?'}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: context.appTextSecondary,
                             ),
                           ),
-                        if (airingData != null) ...[
-                          const SizedBox(width: 6),
+                        if (airingData != null)
                           AiringCountdownPill.fromMedia(media, compact: true),
-                        ],
                       ],
                     ),
                   ],
@@ -717,7 +729,6 @@ class MediaCard extends StatelessWidget {
                             ? ScoreUtil.formatScore(userScore, format: scoreFormat)
                             : '-',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           color: userScore != null && userScore! > 0 ? const Color(0xFFE5A158) : context.appTextMuted,
@@ -731,9 +742,10 @@ class MediaCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 ProgressIncrementPills(
                   accentColor: color,
-                  primaryTextColor: color.computeLuminance() > 0.55
-                      ? AppColors.darkBackground
-                      : Colors.white,
+                  primaryTextColor:
+                      AppColors.foregroundOn(color) == Colors.black
+                          ? AppColors.darkBackground
+                          : Colors.white,
                   compact: true,
                   isManga: media['chapters'] != null || media['type'] == 'MANGA',
                   onIncrementPrimary: onIncrementProgress,
@@ -932,9 +944,10 @@ class MediaCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         ProgressIncrementPills(
                           accentColor: color,
-                          primaryTextColor: color.computeLuminance() > 0.55
-                              ? AppColors.darkBackground
-                              : Colors.white,
+                          primaryTextColor:
+                              AppColors.foregroundOn(color) == Colors.black
+                                  ? AppColors.darkBackground
+                                  : Colors.white,
                           compact: true,
                           isManga: media['chapters'] != null || media['type'] == 'MANGA',
                           stacked: onIncrementProgress != null && onIncrementVolume != null,

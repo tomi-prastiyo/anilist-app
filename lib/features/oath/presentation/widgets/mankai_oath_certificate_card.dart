@@ -417,7 +417,6 @@ class MankaiOathCertificateCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 8.5,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.5,
@@ -532,7 +531,6 @@ class MankaiOathCertificateCard extends StatelessWidget {
                           Text(
                             formattedDate,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w900,
                               color: palette.inkPrimary,
@@ -565,7 +563,6 @@ class MankaiOathCertificateCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: palette.inkSecondary,
@@ -611,7 +608,6 @@ class MankaiOathCertificateCard extends StatelessWidget {
                     const Text(
                       'VOWS',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 8,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.9,
@@ -683,7 +679,6 @@ class _SignatureLineRow extends StatelessWidget {
           child: Text(
             tag,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 9,
               fontWeight: FontWeight.w900,
               letterSpacing: 1.1,
@@ -718,7 +713,6 @@ class _SignatureLineRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 13,
                         fontWeight: FontWeight.w900,
                         color: palette.inkPrimary,
@@ -796,7 +790,6 @@ class _MilestoneRow extends StatelessWidget {
           child: Text(
             badgeText,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 8.5,
               fontWeight: FontWeight.w900,
               color: badgeColor,
@@ -810,7 +803,6 @@ class _MilestoneRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 10,
               fontWeight: FontWeight.w800,
               color: Colors.white,

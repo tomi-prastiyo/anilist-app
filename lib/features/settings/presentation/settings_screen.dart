@@ -7,18 +7,22 @@ import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../core/services/app_info_service.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../shared/image/app_avatar.dart';
-import '../../../shared/image/app_network_image.dart';
 import '../../../shared/widgets/mankai_confirm_dialog.dart';
-import '../../../shared/widgets/mankai_cute_companion.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/tactile_scale.dart';
 import '../../auth/presentation/auth_controller.dart';
-import '../../mal_addon/presentation/mal_addon_controller.dart';
-import '../../mal_addon/presentation/mal_addon_settings_screen.dart';
+import '../../media_list/data/media_list_cache_service.dart';
 import '../../notifications/presentation/notification_settings_provider.dart';
+import 'widgets/backup_restore_card.dart';
+import 'widgets/mal_addon_settings_card.dart';
+import 'widgets/notifications_settings_card.dart';
+import 'widgets/theme_selector_cards.dart';
+import 'widgets/update_checker_section.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -49,6 +53,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
       }
     } catch (_) {}
+    totalBytes += await ref.read(mediaListCacheServiceProvider).getCacheSizeBytes();
 
     if (mounted) {
       final mb = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
@@ -66,6 +71,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         await cacheDir.delete(recursive: true);
       }
     } catch (_) {}
+    await ref.read(mediaListCacheServiceProvider).clearAll();
     await _calculateCacheSize();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -74,7 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
             SizedBox(width: 8),
-            Text('Image cache successfully cleared!'),
+            Text('Image and offline list cache cleared!'),
           ],
         ),
         backgroundColor: AppColors.scoreHigh,
@@ -106,6 +112,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final includeAdult = ref.watch(adultContentProvider);
     final titleLanguage = ref.watch(titleLanguageProvider);
     final notifSettings = ref.watch(notificationSettingsProvider);
+    final appVersion = ref.watch(appVersionProvider).valueOrNull ??
+        ApiConstants.appVersionFallback;
     final isAuthenticated = auth is Authenticated;
     final user = isAuthenticated ? auth.user : null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -118,10 +126,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(
         title: const Text(
           'Settings',
-          style: TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800, fontSize: 19),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
       ),
-      body: ListView(
+      body: MankaiAmbientScaffoldBody(
+        child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         children: [
           // 1. ACCOUNT SECTION
@@ -162,7 +171,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Text(
                             user?.name ?? 'Guest User',
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontWeight: FontWeight.w800,
                               fontSize: 16.5,
                             ),
@@ -263,7 +271,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const Text(
                   'Theme Mode',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
                   ),
@@ -276,37 +283,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    _buildModernThemeCard(
-                      title: 'System',
-                      subtitle: 'Auto OS',
-                      icon: Icons.brightness_auto_rounded,
-                      mode: AppThemeMode.system,
-                      selected: themeMode == AppThemeMode.system,
-                      isDark: isDark,
+                    Expanded(
+                      child: ModernThemeCard(
+                        title: 'System',
+                        subtitle: 'Auto OS',
+                        icon: Icons.brightness_auto_rounded,
+                        mode: AppThemeMode.system,
+                        selected: themeMode == AppThemeMode.system,
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    _buildModernThemeCard(
-                      title: 'Light',
-                      subtitle: 'Bright',
-                      icon: Icons.light_mode_rounded,
-                      mode: AppThemeMode.light,
-                      selected: themeMode == AppThemeMode.light,
-                      isDark: isDark,
+                    Expanded(
+                      child: ModernThemeCard(
+                        title: 'Light',
+                        subtitle: 'Bright',
+                        icon: Icons.light_mode_rounded,
+                        mode: AppThemeMode.light,
+                        selected: themeMode == AppThemeMode.light,
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    _buildModernThemeCard(
-                      title: 'Dark',
-                      subtitle: 'AniList',
-                      icon: Icons.dark_mode_rounded,
-                      mode: AppThemeMode.dark,
-                      selected: themeMode == AppThemeMode.dark,
-                      isDark: isDark,
+                    Expanded(
+                      child: ModernThemeCard(
+                        title: 'Dark',
+                        subtitle: 'AniList',
+                        icon: Icons.dark_mode_rounded,
+                        mode: AppThemeMode.dark,
+                        selected: themeMode == AppThemeMode.dark,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 // Special Anime Theme Showcase Card: Yuuki Yuuna wa Yuusha de Aru
-                _buildYuYuYuThemeCard(
+                YuYuYuThemeCard(
                   selected: themeMode == AppThemeMode.yuyuyu,
                   heroine: activeHeroine,
                 ),
@@ -328,11 +338,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Hero Club Companion & Accent',
+                                        'Heroine & Accent',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w800,
                                           color: context.appTextPrimary,
@@ -352,7 +361,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       child: Text(
                                         '${YuYuYuAssets.heroines.length} Heroes',
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 10,
                                           fontWeight: FontWeight.w800,
                                           color: context.appAccent,
@@ -376,13 +384,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         label: Text(
                                           chapter == 'All' ? 'All ($count)' : chapter,
                                           style: TextStyle(
-                                            fontFamily: 'Overpass',
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             color: isSelected
-                                                ? (context.appAccent.computeLuminance() > 0.55
-                                                    ? Colors.black
-                                                    : Colors.white)
+                                                ? (AppColors.foregroundOn(context.appAccent))
                                                 : context.appTextSecondary,
                                           ),
                                         ),
@@ -464,7 +469,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 10.5,
                                                   fontWeight: isChosen
                                                       ? FontWeight.w900
@@ -475,13 +479,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                _selectedHeroChapter == 'All'
-                                                    ? '${h.chapterGroup} • ${h.flowerMotif}'
-                                                    : h.flowerMotif,
+                                                h.flowerMotif,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 8.5,
                                                   color: context.appTextMuted,
                                                 ),
@@ -493,6 +494,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     },
                                   ),
                                 ),
+                                const YuYuYuVisualSettingsPanel(),
                               ],
                             );
                           },
@@ -587,7 +589,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: const Text(
                                   '18+',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w900,
                                     color: AppColors.statusDropped,
@@ -656,8 +657,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           // 3. NOTIFICATIONS SECTION
           _buildSectionHeader('NOTIFICATIONS'),
-          _buildNotificationsCard(
-            context,
+          NotificationsSettingsCard(
             cardBg: cardBg,
             cardBorder: cardBorder,
             textSecondary: textSecondary,
@@ -669,8 +669,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           // 3B. ADD-ONS SECTION
           _buildSectionHeader('ADD-ONS'),
-          _buildMalAddonCard(
-            context,
+          MalAddonSettingsCard(
             cardBg: cardBg,
             cardBorder: cardBorder,
             textSecondary: textSecondary,
@@ -729,6 +728,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          const BackupRestoreCard(),
           const SizedBox(height: 22),
 
           // 5. SESSION & ABOUT
@@ -750,7 +751,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 for (final entry in [
-                  ('App Version', '1.10.0 (Mankai)', textSecondary, FontWeight.w400, null),
+                  ('App Version', '$appVersion (Mankai)', textSecondary, FontWeight.w400, null),
                   ('API Backend', 'AniList GraphQL v2', textSecondary, FontWeight.w400, null),
                   (
                     'Data Source',
@@ -761,10 +762,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   (
                     'Source Code',
-                    'GitHub (tomi-prastiyo/anilist-app) ↗',
+                    'GitHub Repository ↗',
                     context.appAccent,
                     FontWeight.w600,
-                    'https://github.com/tomi-prastiyo/anilist-app',
+                    ApiConstants.githubRepoUrl,
                   ),
                   ('License', 'GNU GPL v3.0', textSecondary, FontWeight.w400, null),
                   ('Reference', 'AL-chan (GPL-3.0)', textSecondary, FontWeight.w400, null),
@@ -803,6 +804,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ],
+                const UpdateCheckerSection(),
                 const SizedBox(height: 12),
                 Text(
                   'Unofficial third-party AniList client, not affiliated with AniList or Studio Gokumi.',
@@ -843,6 +845,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 36),
         ],
       ),
+      ),
     );
   }
 
@@ -852,789 +855,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Text(
         title,
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 11.5,
           fontWeight: FontWeight.w900,
           color: context.appAccent,
           letterSpacing: 0.9,
         ),
       ),
-    );
-  }
-
-  Widget _buildYuYuYuThemeCard({
-    required bool selected,
-    required YuYuYuHeroine heroine,
-  }) {
-    final accent = heroine.accentColor;
-    return TactileScale(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        ref.read(themeModeProvider.notifier).setThemeMode(AppThemeMode.yuyuyu);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        height: 78,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? accent : context.appBorder,
-            width: selected ? 2 : 1,
-          ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const AppNetworkImage(
-              imageUrl: YuYuYuAssets.bannerUrl,
-              fit: BoxFit.cover,
-              borderRadius: BorderRadius.zero,
-            ),
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    YuYuYuAssets.twilightBg.withValues(alpha: 0.92),
-                    YuYuYuAssets.twilightSurface.withValues(alpha: 0.78),
-                    YuYuYuAssets.twilightBg.withValues(alpha: 0.55),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(1.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: accent, width: 2),
-                    ),
-                    child: ClipOval(
-                      child: AppNetworkImage(
-                        imageUrl: heroine.imageUrl,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0, -0.35),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'YuYuYu • Mankai',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13.5,
-                                  color: selected ? accent : Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Icon(Icons.local_florist_rounded, size: 13.5, color: accent),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${heroine.name} • ${heroine.chapterGroup}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Overpass',
-                            fontSize: 10.5,
-                            color: Colors.white.withValues(alpha: 0.82),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  MankaiFloatingMascot(
-                    assetPath: heroine.fairyAsset,
-                    accentColor: accent,
-                    size: 34,
-                    interactive: false,
-                    showGlow: false,
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: selected ? accent : Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      selected ? 'Active' : 'Apply',
-                      style: const TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModernThemeCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required AppThemeMode mode,
-    required bool selected,
-    required bool isDark,
-  }) {
-    final activeAccent = context.appAccent;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          ref.read(themeModeProvider.notifier).setThemeMode(mode);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? activeAccent.withValues(alpha: 0.12)
-                : context.appInputSurface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected ? activeAccent : context.appBorder,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 24,
-                color: selected ? activeAccent : context.appTextSecondary,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  fontSize: 12.5,
-                  color: selected ? activeAccent : context.appTextPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: selected ? activeAccent.withValues(alpha: 0.85) : context.appTextMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMalAddonCard(
-    BuildContext context, {
-    required Color cardBg,
-    required Color cardBorder,
-    required Color textSecondary,
-    required bool isDark,
-  }) {
-    final malState = ref.watch(malAddonControllerProvider);
-    const malBlue = Color(0xFF2E51A2);
-    final badgeText = malState.settingsBadgeText;
-    final badgeColor = !malState.enabled
-        ? textSecondary
-        : (!malState.isConnected
-            ? malBlue
-            : (malState.pendingQueue.isNotEmpty
-                ? AppColors.scoreMedium
-                : AppColors.scoreHigh));
-
-    return Material(
-      color: cardBg,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: const ValueKey('settings_mal_addon_tile'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.of(context).push(
-          AppPageRoute(page: const MalAddonSettingsScreen()),
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: cardBorder),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: malBlue.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: malBlue.withValues(alpha: 0.36)),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'MAL',
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: malBlue,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'MyAnimeList (MAL)',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      malState.enabled
-                          ? (malState.isConnected
-                              ? 'Mirroring AniList updates to MAL'
-                              : 'Enabled — tap to connect MAL account')
-                          : 'Optional add-on • mirror updates to MAL',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: badgeColor.withValues(alpha: 0.34)),
-                ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontFamily: 'Overpass',
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: badgeColor,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 20, color: textSecondary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNotificationsCard(
-    BuildContext context, {
-    required Color cardBg,
-    required Color cardBorder,
-    required Color textSecondary,
-    required bool isDark,
-    required bool isAuthenticated,
-    required NotificationSettings notifSettings,
-  }) {
-    final notifier = ref.read(notificationSettingsProvider.notifier);
-    final accent = context.appAccent;
-    final buttonFg =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Enable Notifications',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      notifSettings.statusSummary(isAuthenticated: isAuthenticated),
-                      style: TextStyle(fontSize: 11.5, color: textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Switch.adaptive(
-                key: const ValueKey('notifications_master_switch'),
-                value: notifSettings.enabled,
-                activeTrackColor: accent,
-                onChanged: (next) async {
-                  HapticFeedback.selectionClick();
-                  final messenger = ScaffoldMessenger.of(context);
-                  final res = await notifier.setMasterEnabled(next);
-                  if (!mounted) return;
-                  if (res == NotificationToggleResult.permissionDenied) {
-                    messenger
-                      ..clearSnackBars()
-                      ..showSnackBar(
-                        SnackBar(
-                          content: const Text(
-                            'Notification permission denied. Enable it in system settings.',
-                          ),
-                          backgroundColor: AppColors.statusDropped,
-                          action: SnackBarAction(
-                            label: 'Open Settings',
-                            textColor: Colors.white,
-                            onPressed: () => notifier.openSystemSettings(),
-                          ),
-                        ),
-                      );
-                  } else if (res == NotificationToggleResult.disabled) {
-                    messenger
-                      ..clearSnackBars()
-                      ..showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'All notifications and background checks disabled',
-                          ),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                  }
-                },
-              ),
-            ],
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: notifSettings.enabled
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 14),
-                      Divider(color: cardBorder, height: 1),
-                      const SizedBox(height: 12),
-
-                      // Sub-setting 1: Airing Reminders
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Episode Airing Reminders',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Local schedule for anime in Watching list',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Switch.adaptive(
-                            key: const ValueKey('notif_airing_switch'),
-                            value: notifSettings.airingReminders,
-                            activeTrackColor: accent,
-                            onChanged: (val) {
-                              HapticFeedback.selectionClick();
-                              notifier.setAiringReminders(val);
-                            },
-                          ),
-                        ],
-                      ),
-                      if (notifSettings.airingReminders) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Reminder timing',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: textSecondary,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                color: context.appInputSurface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: cardBorder),
-                              ),
-                              child: DropdownButton<int>(
-                                value: [0, 15, 30, 60]
-                                        .contains(notifSettings.airingLeadMinutes)
-                                    ? notifSettings.airingLeadMinutes
-                                    : 0,
-                                dropdownColor: context.appSurface,
-                                underline: const SizedBox.shrink(),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 0,
-                                    child: Text('At air time',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 15,
-                                    child: Text('15 min before',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 30,
-                                    child: Text('30 min before',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 60,
-                                    child: Text('1 hour before',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val == null) return;
-                                  HapticFeedback.selectionClick();
-                                  notifier.setAiringLeadMinutes(val);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      Divider(color: cardBorder, height: 1),
-                      const SizedBox(height: 12),
-
-                      // Sub-setting 2: AniList Background Inbox Alerts
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'AniList Inbox Alerts',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isAuthenticated
-                                      ? 'Periodic background check via WorkManager'
-                                      : 'Sign in with AniList to enable inbox polling',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Switch.adaptive(
-                            key: const ValueKey('notif_inbox_switch'),
-                            value: notifSettings.anilistInbox && isAuthenticated,
-                            activeTrackColor: accent,
-                            onChanged: isAuthenticated
-                                ? (val) {
-                                    HapticFeedback.selectionClick();
-                                    notifier.setAnilistInbox(val);
-                                  }
-                                : null,
-                          ),
-                        ],
-                      ),
-                      if (notifSettings.anilistInbox && isAuthenticated) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _buildNotifFilterChip(
-                              label: 'Replies & Mentions',
-                              selected: notifSettings.inboxReplies,
-                              accent: accent,
-                              onTap: (v) => notifier.setInboxReplies(v),
-                            ),
-                            _buildNotifFilterChip(
-                              label: 'Likes & Follows',
-                              selected: notifSettings.inboxSocial,
-                              accent: accent,
-                              onTap: (v) => notifier.setInboxSocial(v),
-                            ),
-                            _buildNotifFilterChip(
-                              label: 'Airing & Media',
-                              selected: notifSettings.inboxAiring,
-                              accent: accent,
-                              onTap: (v) => notifier.setInboxAiring(v),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Check interval',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: textSecondary,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                color: context.appInputSurface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: cardBorder),
-                              ),
-                              child: DropdownButton<int>(
-                                value: [15, 30, 60, 180]
-                                        .contains(notifSettings.checkIntervalMinutes)
-                                    ? notifSettings.checkIntervalMinutes
-                                    : 30,
-                                dropdownColor: context.appSurface,
-                                underline: const SizedBox.shrink(),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 15,
-                                    child: Text('Every 15 min',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 30,
-                                    child: Text('Every 30 min',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 60,
-                                    child: Text('Every 1 hour',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 180,
-                                    child: Text('Every 3 hours',
-                                        style: TextStyle(fontSize: 12.5)),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val == null) return;
-                                  HapticFeedback.selectionClick();
-                                  notifier.setCheckIntervalMinutes(val);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      Divider(color: cardBorder, height: 1),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: () async {
-                              HapticFeedback.lightImpact();
-                              final messenger = ScaffoldMessenger.of(context);
-                              final sent = await notifier.sendTestNotification();
-                              if (!mounted) return;
-                              messenger
-                                ..clearSnackBars()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      sent
-                                          ? 'Test notification sent!'
-                                          : 'Notification permission missing on this device',
-                                    ),
-                                    backgroundColor:
-                                        sent ? AppColors.scoreHigh : AppColors.statusDropped,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: buttonFg,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.notifications_active_rounded,
-                              size: 16,
-                            ),
-                            label: const Text(
-                              'Send Test',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              notifier.openSystemSettings();
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: textSecondary,
-                              side: BorderSide(color: cardBorder),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                            ),
-                            icon: const Icon(Icons.settings_outlined, size: 16),
-                            label: const Text(
-                              'System Settings',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotifFilterChip({
-    required String label,
-    required bool selected,
-    required Color accent,
-    required ValueChanged<bool> onTap,
-  }) {
-    return FilterChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          fontFamily: 'Overpass',
-          fontSize: 11.5,
-          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-          color: selected ? accent : context.appTextSecondary,
-        ),
-      ),
-      selected: selected,
-      onSelected: (next) {
-        HapticFeedback.selectionClick();
-        onTap(next);
-      },
-      selectedColor: accent.withValues(alpha: 0.16),
-      backgroundColor: context.appInputSurface,
-      checkmarkColor: accent,
-      side: BorderSide(color: selected ? accent : context.appBorder),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }

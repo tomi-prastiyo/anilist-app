@@ -76,7 +76,7 @@ class _AniListProfileMediaWebViewScreenState
   Widget build(BuildContext context) {
     final accent = context.appAccent;
     final fgOnAccent =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accent);
 
     return PopScope(
       canPop: false,
@@ -125,7 +125,6 @@ class _AniListProfileMediaWebViewScreenState
                 child: const Text(
                   'Done & Sync',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -156,7 +155,6 @@ class _AniListProfileMediaWebViewScreenState
                       child: Text(
                         'Upload your new Avatar or Banner on AniList below, then tap Done & Sync.',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: context.appTextPrimary,

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// Unified typography tokens using GoogleFonts Overpass with safe Unicode & system fallbacks.
+/// Unified typography tokens using bundled Overpass with safe Unicode & system fallbacks.
 class AppTypography {
   AppTypography._();
 
@@ -12,7 +11,7 @@ class AppTypography {
     'sans-serif',
   ];
 
-  static final String? fontFamily = GoogleFonts.overpass().fontFamily;
+  static const String fontFamily = 'Overpass';
 
   static TextStyle style({
     double fontSize = 13,
@@ -25,7 +24,9 @@ class AppTypography {
     Color? decorationColor,
     List<Shadow>? shadows,
   }) {
-    return GoogleFonts.overpass(
+    return TextStyle(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fallbackFonts,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -35,7 +36,7 @@ class AppTypography {
       decoration: decoration,
       decorationColor: decorationColor,
       shadows: shadows,
-    ).copyWith(fontFamilyFallback: fallbackFonts);
+    );
   }
 
   static TextStyle heading(

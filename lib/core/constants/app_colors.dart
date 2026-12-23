@@ -140,12 +140,6 @@ class AppColors {
   static const Color darkTextMuted = Color(0xFF728AA1);
   static const Color darkTextDim = Color(0xFF8596A5);
 
-  // AMOLED Theme Palette
-  static const Color amoledBackground = Color(0xFF000000);
-  static const Color amoledSurface = Color(0xFF0C0C0E);
-  static const Color amoledCard = Color(0xFF151518);
-  static const Color amoledBorder = Color(0xFF232328);
-
   // Light Theme Palette
   static const Color lightBackground = Color(0xFFEDF1F5);
   static const Color lightSurface = Color(0xFFFFFFFF);
@@ -215,8 +209,8 @@ class AppColors {
   static Color inputSurface(BuildContext context) => context.appInputSurface;
 
   /// Returns [Colors.black] or [Colors.white] for crisp legibility over [background].
-  static Color foregroundOn(Color background) =>
-      background.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+  static Color foregroundOn(Color background, {double threshold = 0.55}) =>
+      background.computeLuminance() > threshold ? Colors.black : Colors.white;
 }
 
 /// Convenience extension on [BuildContext] for clean, responsive theming.

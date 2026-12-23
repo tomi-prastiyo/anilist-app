@@ -2,9 +2,26 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../mal_addon/presentation/mal_addon_controller.dart';
+import '../data/media_list_cache_service.dart';
 import '../data/media_list_repository.dart';
+
+class MediaListCacheMeta {
+  final bool isOfflineStale;
+  final int? cachedAtEpochSec;
+
+  const MediaListCacheMeta({
+    this.isOfflineStale = false,
+    this.cachedAtEpochSec,
+  });
+}
+
+final mediaListCacheMetaProvider =
+    StateProvider.family<MediaListCacheMeta, String>(
+  (ref, type) => const MediaListCacheMeta(),
+);
 
 void Function(Map<String, dynamic> payload) _buildMalMirrorHook(
   Ref ref, {
@@ -38,6 +55,7 @@ void Function(Map<String, dynamic> payload) _buildMalMirrorHook(
 final animeListControllerProvider =
     StateNotifierProvider<MediaListController, AsyncValue<List<Map<String, dynamic>>>>((ref) {
   final repo = ref.watch(mediaListRepositoryProvider);
+  final cacheService = ref.watch(mediaListCacheServiceProvider);
   final auth = ref.watch(authControllerProvider);
   final userId = auth is Authenticated ? auth.user.id : null;
   final scoreFormat =
@@ -46,6 +64,10 @@ final animeListControllerProvider =
     repo,
     userId,
     'ANIME',
+    cacheService: cacheService,
+    onCacheMetaChanged: (meta) {
+      ref.read(mediaListCacheMetaProvider('ANIME').notifier).state = meta;
+    },
     onEntryMirrored: _buildMalMirrorHook(
       ref,
       mediaType: 'ANIME',
@@ -57,6 +79,7 @@ final animeListControllerProvider =
 final mangaListControllerProvider =
     StateNotifierProvider<MediaListController, AsyncValue<List<Map<String, dynamic>>>>((ref) {
   final repo = ref.watch(mediaListRepositoryProvider);
+  final cacheService = ref.watch(mediaListCacheServiceProvider);
   final auth = ref.watch(authControllerProvider);
   final userId = auth is Authenticated ? auth.user.id : null;
   final scoreFormat =
@@ -65,6 +88,10 @@ final mangaListControllerProvider =
     repo,
     userId,
     'MANGA',
+    cacheService: cacheService,
+    onCacheMetaChanged: (meta) {
+      ref.read(mediaListCacheMetaProvider('MANGA').notifier).state = meta;
+    },
     onEntryMirrored: _buildMalMirrorHook(
       ref,
       mediaType: 'MANGA',
@@ -77,29 +104,98 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
   final MediaListRepository _repo;
   final int? _userId;
   final String _type;
+  final MediaListCacheService? _cacheService;
+  final void Function(MediaListCacheMeta meta)? _onCacheMetaChanged;
   final void Function(Map<String, dynamic> payload)? _onEntryMirrored;
+  int _loadOpId = 0;
+  int? _lastCachedAtEpochSec;
 
   MediaListController(
     this._repo,
     this._userId,
     this._type, {
+    MediaListCacheService? cacheService,
+    void Function(MediaListCacheMeta meta)? onCacheMetaChanged,
     void Function(Map<String, dynamic> payload)? onEntryMirrored,
-  })  : _onEntryMirrored = onEntryMirrored,
+  })  : _cacheService = cacheService,
+        _onCacheMetaChanged = onCacheMetaChanged,
+        _onEntryMirrored = onEntryMirrored,
         super(const AsyncValue.loading()) {
     loadLists();
   }
 
+  void _emitCacheMeta(MediaListCacheMeta meta) {
+    final cb = _onCacheMetaChanged;
+    if (cb == null) return;
+    Future.microtask(() {
+      if (mounted) cb(meta);
+    });
+  }
+
   Future<void> loadLists() async {
-    if (_userId == null) {
+    final userId = _userId;
+    if (userId == null) {
+      _lastCachedAtEpochSec = null;
+      _emitCacheMeta(const MediaListCacheMeta());
       state = const AsyncValue.data([]);
       return;
     }
 
-    state = const AsyncValue.loading();
+    final opId = ++_loadOpId;
+    if (!state.hasValue && _cacheService != null) {
+      final cached = await _cacheService.read(userId: userId, type: _type);
+      if (opId != _loadOpId || !mounted) return;
+      if (cached != null) {
+        _lastCachedAtEpochSec = cached.cachedAtEpochSec;
+        state = AsyncValue.data(cached.lists);
+        _emitCacheMeta(
+          MediaListCacheMeta(
+            isOfflineStale: false,
+            cachedAtEpochSec: cached.cachedAtEpochSec,
+          ),
+        );
+      } else {
+        state = const AsyncValue.loading();
+      }
+    } else if (!state.hasValue) {
+      state = const AsyncValue.loading();
+    }
+
     try {
-      final lists = await _repo.fetchUserMediaLists(userId: _userId, type: _type);
+      final lists = await _repo.fetchUserMediaLists(userId: userId, type: _type);
+      if (opId != _loadOpId || !mounted) return;
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      _lastCachedAtEpochSec = nowSec;
       state = AsyncValue.data(lists);
+      _emitCacheMeta(
+        MediaListCacheMeta(
+          isOfflineStale: false,
+          cachedAtEpochSec: nowSec,
+        ),
+      );
+      final cache = _cacheService;
+      if (cache != null) {
+        unawaited(
+          cache.write(
+            userId: userId,
+            type: _type,
+            lists: lists,
+            cachedAtEpochSec: nowSec,
+          ),
+        );
+      }
     } catch (e, st) {
+      if (opId != _loadOpId || !mounted) return;
+      if (state.hasValue) {
+        // Keep stale cached list visible when offline or server fails.
+        _emitCacheMeta(
+          MediaListCacheMeta(
+            isOfflineStale: true,
+            cachedAtEpochSec: _lastCachedAtEpochSec,
+          ),
+        );
+        return;
+      }
       state = AsyncValue.error(e, st);
     }
   }
@@ -177,30 +273,31 @@ class MediaListController extends StateNotifier<AsyncValue<List<Map<String, dyna
 
     try {
       await request();
+      final cache = _cacheService;
+      final userId = _userId;
+      final currentLists = state.valueOrNull;
+      if (cache != null && userId != null && currentLists != null) {
+        final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        _lastCachedAtEpochSec = nowSec;
+        unawaited(
+          cache.write(
+            userId: userId,
+            type: _type,
+            lists: currentLists,
+            cachedAtEpochSec: nowSec,
+          ),
+        );
+      }
     } catch (_) {
       state = previousState;
     }
   }
 
-  String _defaultGroupName(String statusUpper) {
-    final isManga = _type == 'MANGA';
-    switch (statusUpper) {
-      case 'CURRENT':
-        return isManga ? 'Reading' : 'Watching';
-      case 'REPEATING':
-        return isManga ? 'Rereading' : 'Rewatching';
-      case 'COMPLETED':
-        return 'Completed';
-      case 'PLANNING':
-        return 'Planning';
-      case 'PAUSED':
-        return 'Paused';
-      case 'DROPPED':
-        return 'Dropped';
-      default:
-        return statusUpper;
-    }
-  }
+  String _defaultGroupName(String statusUpper) =>
+      MediaStatusUtil.formatListStatusLabel(
+        statusUpper,
+        isManga: _type == 'MANGA',
+      );
 
   Map<String, dynamic>? _findEntryById(int entryId) {
     final lists = state.valueOrNull;

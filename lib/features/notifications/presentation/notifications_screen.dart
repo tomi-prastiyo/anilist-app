@@ -253,7 +253,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         title: Text(
           'Notifications',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontWeight: FontWeight.w800,
             fontSize: 19,
             color: context.appTextPrimary,
@@ -278,7 +277,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               label: Text(
                 'Mark all read',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: context.appAccent,
@@ -362,7 +360,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 child: Text(
                                   'You are all caught up ✨',
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: context.appTextSecondary.withValues(alpha: 0.6),
@@ -428,7 +425,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 12,
             fontWeight: FontWeight.w700,
             color: isSelected ? accent : context.appTextSecondary,
@@ -621,7 +617,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 TextSpan(
                                   text: highlightPrefix,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                     color: context.appTextPrimary,
@@ -630,7 +625,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 TextSpan(
                                   text: primaryText,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 13,
                                     fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
                                     color: isUnread
@@ -650,7 +644,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         Text(
                           time,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             color: context.appTextMuted,
                           ),
@@ -666,7 +659,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             child: Text(
                               'UNREAD',
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 9,
                                 fontWeight: FontWeight.w800,
                                 color: context.appAccent,

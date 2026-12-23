@@ -11,9 +11,13 @@ class MediaListRepository {
 
   MediaListRepository(this._apiClient);
 
+  static const int defaultPerChunk = 500;
+  static const int maxChunks = 20;
+
   static const String mediaListCollectionQuery = r'''
-    query MediaListCollectionQuery($userId: Int, $type: MediaType) {
-      MediaListCollection(userId: $userId, type: $type) {
+    query MediaListCollectionQuery($userId: Int, $type: MediaType, $chunk: Int, $perChunk: Int) {
+      MediaListCollection(userId: $userId, type: $type, chunk: $chunk, perChunk: $perChunk) {
+        hasNextChunk
         lists {
           name
           isCustomList
@@ -27,6 +31,7 @@ class MediaListRepository {
             repeat
             notes
             private
+            customLists
             startedAt {
               year
               month
@@ -90,6 +95,7 @@ class MediaListRepository {
       $repeat: Int,
       $notes: String,
       $isPrivate: Boolean,
+      $customLists: [String],
       $startedAt: FuzzyDateInput,
       $completedAt: FuzzyDateInput
     ) {
@@ -103,6 +109,7 @@ class MediaListRepository {
         repeat: $repeat,
         notes: $notes,
         private: $isPrivate,
+        customLists: $customLists,
         startedAt: $startedAt,
         completedAt: $completedAt
       ) {
@@ -114,6 +121,7 @@ class MediaListRepository {
         repeat
         notes
         private
+        customLists
         startedAt {
           year
           month
@@ -160,21 +168,128 @@ class MediaListRepository {
     }
   ''';
 
+  /// Merges list groups returned across multiple `MediaListCollection` chunks,
+  /// combining groups that share `(name, status, isCustomList)` and deduplicating entries.
+  static List<Map<String, dynamic>> mergeMediaListChunks(
+    List<List<Map<String, dynamic>>> chunkedLists,
+  ) {
+    final mergedByKey = <String, Map<String, dynamic>>{};
+    final seenEntryKeysByGroup = <String, Set<Object>>{};
+
+    for (final chunk in chunkedLists) {
+      for (final group in chunk) {
+        final name = group['name'] as String? ?? '';
+        final status = (group['status'] as String?)?.toUpperCase() ?? '';
+        final isCustom = group['isCustomList'] == true;
+        final groupKey = '$name|$status|$isCustom';
+
+        final existingGroup = mergedByKey.putIfAbsent(
+          groupKey,
+          () => {
+            ...group,
+            'entries': <Map<String, dynamic>>[],
+          },
+        );
+        final seenEntryKeys =
+            seenEntryKeysByGroup.putIfAbsent(groupKey, () => <Object>{});
+        final targetEntries = existingGroup['entries'] as List<Map<String, dynamic>>;
+
+        final rawEntries = (group['entries'] as List?) ?? const [];
+        for (final raw in rawEntries) {
+          if (raw is! Map) continue;
+          final entry = raw is Map<String, dynamic>
+              ? raw
+              : Map<String, dynamic>.from(raw);
+          final entryId = entry['id'];
+          final mediaId = entry['media'] is Map ? (entry['media'] as Map)['id'] : null;
+          final dedupKey = entryId ?? mediaId;
+          if (dedupKey != null && !seenEntryKeys.add(dedupKey)) continue;
+          targetEntries.add(entry);
+        }
+      }
+    }
+
+    return mergedByKey.values.toList();
+  }
+
   Future<List<Map<String, dynamic>>> fetchUserMediaLists({
     required int userId,
     required String type, // ANIME or MANGA
   }) async {
-    final response = await _apiClient.postGraphQL(
-      query: mediaListCollectionQuery,
-      variables: {
-        'userId': userId,
-        'type': type,
-      },
-    );
+    final chunkedLists = <List<Map<String, dynamic>>>[];
 
-    final collection = response['MediaListCollection'] as Map<String, dynamic>?;
-    final lists = (collection?['lists'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    return lists;
+    for (var chunk = 1; chunk <= maxChunks; chunk++) {
+      final response = await _apiClient.postGraphQL(
+        query: mediaListCollectionQuery,
+        variables: {
+          'userId': userId,
+          'type': type,
+          'chunk': chunk,
+          'perChunk': defaultPerChunk,
+        },
+      );
+
+      final collection = response['MediaListCollection'] as Map<String, dynamic>?;
+      final rawLists = (collection?['lists'] as List?) ?? const [];
+      final lists = rawLists
+          .whereType<Map>()
+          .map((g) => g is Map<String, dynamic> ? g : Map<String, dynamic>.from(g))
+          .toList();
+
+      var chunkEntryCount = 0;
+      for (final group in lists) {
+        final entries = group['entries'];
+        if (entries is List) {
+          chunkEntryCount += entries.length;
+        }
+      }
+
+      if (lists.isNotEmpty) {
+        chunkedLists.add(lists);
+      }
+
+      final hasNextChunk = collection?['hasNextChunk'] == true;
+      if (!hasNextChunk || chunkEntryCount == 0) {
+        break;
+      }
+    }
+
+    return mergeMediaListChunks(chunkedLists);
+  }
+
+  /// Returns unique, ordered custom list names from raw `MediaListCollection.lists`.
+  static List<String> extractCustomListNames(List<Map<String, dynamic>> lists) {
+    final names = <String>[];
+    final seen = <String>{};
+    for (final group in lists) {
+      if (group['isCustomList'] != true) continue;
+      final name = (group['name'] as String?)?.trim();
+      if (name == null || name.isEmpty) continue;
+      if (seen.add(name)) names.add(name);
+    }
+    return names;
+  }
+
+  /// Parses AniList's `MediaList.customLists` defensively across Map and List formats.
+  static Set<String> parseEntryCustomLists(dynamic rawCustomLists) {
+    final result = <String>{};
+    if (rawCustomLists is Map) {
+      rawCustomLists.forEach((key, value) {
+        if (value == true && key is String && key.trim().isNotEmpty) {
+          result.add(key.trim());
+        }
+      });
+    } else if (rawCustomLists is List) {
+      for (final item in rawCustomLists) {
+        if (item is String && item.trim().isNotEmpty) {
+          result.add(item.trim());
+        } else if (item is Map && item['enabled'] == true) {
+          final name = (item['name'] as String?)?.trim();
+          if (name != null && name.isNotEmpty) result.add(name);
+        }
+      }
+    }
+    return result;
   }
 
   Future<Map<String, dynamic>> saveMediaListEntry({
@@ -187,6 +302,7 @@ class MediaListRepository {
     int? repeat,
     String? notes,
     bool? isPrivate,
+    List<String>? customLists,
     Map<String, int>? startedAt,
     Map<String, int>? completedAt,
     bool clearStartedAt = false,
@@ -201,6 +317,7 @@ class MediaListRepository {
     if (repeat != null) vars['repeat'] = repeat;
     if (notes != null) vars['notes'] = notes;
     if (isPrivate != null) vars['isPrivate'] = isPrivate;
+    if (customLists != null) vars['customLists'] = customLists;
     if (clearStartedAt) {
       vars['startedAt'] = {'year': null, 'month': null, 'day': null};
     } else if (startedAt != null) {

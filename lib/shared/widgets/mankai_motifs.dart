@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/yuyuyu_assets.dart';
+import '../../core/theme/theme_provider.dart';
 
 /// Crisp 5-petal Mankai sakura crest with a Shinju-gold stamen center.
 class MankaiBlossomGlyph extends StatelessWidget {
@@ -143,7 +145,6 @@ class MankaiSectionHeader extends StatelessWidget {
           Text(
             title.toUpperCase(),
             style: TextStyle(
-              fontFamily: 'Overpass',
               color: context.appTextPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w800,
@@ -178,7 +179,6 @@ class MankaiSectionHeader extends StatelessWidget {
                 child: Text(
                   actionLabel!,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     color: resolvedActionColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -285,4 +285,136 @@ class _JukaiTerminalPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _JukaiTerminalPainter oldDelegate) =>
       oldDelegate.accentColor != accentColor;
+}
+
+/// Reusable offline official WebP backdrop with optional readability scrim.
+class MankaiBackdropImage extends StatelessWidget {
+  final String assetPath;
+  final Alignment alignment;
+  final int cacheWidth;
+  final List<Color>? scrimColors;
+  final List<double>? scrimStops;
+  final double opacity;
+
+  const MankaiBackdropImage({
+    super.key,
+    required this.assetPath,
+    this.alignment = Alignment.center,
+    this.cacheWidth = 960,
+    this.scrimColors,
+    this.scrimStops,
+    this.opacity = 1.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final image = Image.asset(
+      assetPath,
+      fit: BoxFit.cover,
+      alignment: alignment,
+      cacheWidth: cacheWidth,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (context, error, stackTrace) =>
+          const ColoredBox(color: YuYuYuAssets.twilightCard),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        opacity < 1.0 ? Opacity(opacity: opacity, child: image) : image,
+        if (scrimColors != null)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: scrimColors!,
+                stops: scrimStops,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Centered feathered official Hero Form artwork rendered strictly BEHIND cards & text.
+class MankaiAmbientWallpaper extends StatelessWidget {
+  static const double ambientOpacity = 0.15;
+
+  final YuYuYuHeroine heroine;
+
+  const MankaiAmbientWallpaper({
+    super.key,
+    required this.heroine,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final backdrop = YuYuYuAssets.backdropFor(heroine);
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          child: Center(
+            key: ValueKey('${backdrop.assetPath}_${backdrop.alignment}'),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AspectRatio(
+                aspectRatio: 1.0,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) => const RadialGradient(
+                    center: Alignment.center,
+                    radius: 0.54,
+                    colors: [
+                      Colors.white,
+                      Colors.white,
+                      Colors.transparent,
+                    ],
+                    stops: [0.0, 0.38, 0.92],
+                  ).createShader(bounds),
+                  child: MankaiBackdropImage(
+                    assetPath: backdrop.assetPath,
+                    alignment: backdrop.alignment,
+                    cacheWidth: 720,
+                    opacity: ambientOpacity,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Wraps a screen's Scaffold body so Soft Ambient Wallpaper renders strictly behind content.
+class MankaiAmbientScaffoldBody extends ConsumerWidget {
+  final Widget child;
+
+  const MankaiAmbientScaffoldBody({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!context.isYuYuYu) return child;
+    final enabled = ref.watch(
+      yuyuyuVisualSettingsProvider.select((s) => s.ambientWallpaper),
+    );
+    if (!enabled) return child;
+
+    final heroine = ref.watch(yuyuyuHeroineProvider);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MankaiAmbientWallpaper(heroine: heroine),
+        ),
+        child,
+      ],
+    );
+  }
 }

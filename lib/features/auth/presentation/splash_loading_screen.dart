@@ -114,7 +114,6 @@ class _SplashLoadingScreenState extends ConsumerState<SplashLoadingScreen>
                   const Text(
                     'Mankai',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 34,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.4,
@@ -134,7 +133,6 @@ class _SplashLoadingScreenState extends ConsumerState<SplashLoadingScreen>
                     child: const Text(
                       'SANSHU HERO CLUB • ANILIST',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.1,
@@ -158,7 +156,6 @@ class _SplashLoadingScreenState extends ConsumerState<SplashLoadingScreen>
                   const Text(
                     'Opening Hero Club chronicle...',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12,
                       color: YuYuYuAssets.blossomTextSecondary,
                     ),

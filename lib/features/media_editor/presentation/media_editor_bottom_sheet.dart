@@ -8,6 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/date_util.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../../core/utils/score_util.dart';
 import '../../../shared/widgets/mankai_confirm_dialog.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -56,6 +57,8 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
   bool _clearStartedAt = false;
   bool _clearCompletedAt = false;
   late final bool _isNewEntry;
+  final Set<String> _selectedCustomLists = {};
+  bool _hasCustomListsAvailable = false;
 
   final List<String> _statuses = [
     'CURRENT',
@@ -83,6 +86,36 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
       _startedAt = MediaProgressUtil.todayFuzzyDate();
     }
     _notesController = TextEditingController(text: entry?['notes'] as String? ?? '');
+    _selectedCustomLists.addAll(
+      MediaListRepository.parseEntryCustomLists(entry?['customLists']),
+    );
+    final cachedLists = ref
+            .read(
+              widget.mediaType == 'ANIME'
+                  ? animeListControllerProvider
+                  : mangaListControllerProvider,
+            )
+            .valueOrNull ??
+        const [];
+    final availableNames = MediaListRepository.extractCustomListNames(cachedLists);
+    _hasCustomListsAvailable = availableNames.isNotEmpty;
+    if (_selectedCustomLists.isEmpty && availableNames.isNotEmpty) {
+      for (final group in cachedLists) {
+        if (group['isCustomList'] != true) continue;
+        final name = (group['name'] as String?)?.trim();
+        if (name == null || name.isEmpty) continue;
+        final entries = (group['entries'] as List?) ?? const [];
+        for (final raw in entries) {
+          if (raw is! Map) continue;
+          final rawMedia = raw['media'];
+          final mId = rawMedia is Map ? (rawMedia['id'] as num?)?.toInt() : null;
+          if (mId == widget.mediaId) {
+            _selectedCustomLists.add(name);
+            break;
+          }
+        }
+      }
+    }
   }
 
   @override
@@ -91,11 +124,11 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     super.dispose();
   }
 
-  String _formatStatusLabel(String status) {
-    if (status == 'CURRENT') return widget.mediaType == 'ANIME' ? 'Watching' : 'Reading';
-    if (status == 'REPEATING') return widget.mediaType == 'ANIME' ? 'Rewatching' : 'Rereading';
-    return status[0] + status.substring(1).toLowerCase();
-  }
+  String _formatStatusLabel(String status) =>
+      MediaStatusUtil.formatListStatusLabel(
+        status,
+        isManga: widget.mediaType == 'MANGA',
+      );
 
   void _applyStatusTransition(String nextStatus) {
     final res = MediaProgressUtil.resolveStatusChange(
@@ -149,41 +182,6 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     } else if (_progressVolumes > 0 && _startedAt == null && !_clearStartedAt) {
       _startedAt = MediaProgressUtil.todayFuzzyDate();
     }
-  }
-
-  double _maxScoreForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-      case 'POINT_10':
-        return 10.0;
-      case 'POINT_5':
-        return 5.0;
-      case 'POINT_3':
-        return 3.0;
-      case 'POINT_100':
-      default:
-        return 100.0;
-    }
-  }
-
-  double _stepForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-        return 0.5;
-      case 'POINT_10':
-      case 'POINT_5':
-      case 'POINT_3':
-      case 'POINT_100':
-      default:
-        return 1.0;
-    }
-  }
-
-  double _normalizedScoreValue(String format, double raw) {
-    final max = _maxScoreForFormat(format);
-    if (raw <= max) return raw;
-    // If raw is stored in 0..100 scale, scale down to user's format cleanly
-    return ((raw / 100.0) * max).clamp(0.0, max);
   }
 
   Future<void> _pickFuzzyDate({required bool isStart}) async {
@@ -254,6 +252,9 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
         completedAt: _completedAt,
         clearStartedAt: _clearStartedAt,
         clearCompletedAt: _clearCompletedAt,
+        customLists: _hasCustomListsAvailable
+            ? (_selectedCustomLists.toList()..sort())
+            : null,
         notes: _notesController.text.trim(),
       );
 
@@ -366,11 +367,11 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
     final auth = ref.watch(authControllerProvider);
     final scoreFormat = auth is Authenticated ? auth.user.scoreFormat : 'POINT_100';
     final accent = context.appAccent;
-    final maxScore = _maxScoreForFormat(scoreFormat);
-    final step = _stepForFormat(scoreFormat);
-    final displayScore = _normalizedScoreValue(scoreFormat, _score);
+    final maxScore = ScoreUtil.maxScoreForFormat(scoreFormat);
+    final step = ScoreUtil.stepForFormat(scoreFormat);
+    final displayScore = ScoreUtil.normalizeScore(scoreFormat, _score);
 
-    final saveFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final saveFg = AppColors.foregroundOn(accent);
 
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
@@ -494,7 +495,7 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
                   backgroundColor: context.appInputSurface,
                   labelStyle: AppTypography.style(
                     color: isSelected
-                        ? (accent.computeLuminance() > 0.55 ? Colors.black : Colors.white)
+                        ? (AppColors.foregroundOn(accent))
                         : context.appTextSecondary,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     fontSize: 12,
@@ -700,6 +701,81 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
               ],
             ),
             const SizedBox(height: AppSpacing.p12),
+
+            // Custom Lists (shown only when user has custom lists for this media type)
+            Builder(
+              builder: (context) {
+                final lists = ref
+                        .watch(
+                          widget.mediaType == 'ANIME'
+                              ? animeListControllerProvider
+                              : mangaListControllerProvider,
+                        )
+                        .valueOrNull ??
+                    const [];
+                final availableCustomLists =
+                    MediaListRepository.extractCustomListNames(lists);
+                if (availableCustomLists.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                _hasCustomListsAvailable = true;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.p12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Custom Lists',
+                        style: AppTypography.style(
+                          fontSize: 12.5,
+                          color: context.appTextSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: availableCustomLists.map((listName) {
+                          final selected = _selectedCustomLists.contains(listName);
+                          return FilterChip(
+                            label: Text(
+                              listName,
+                              style: AppTypography.style(
+                                fontSize: 11.5,
+                                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                                color: selected
+                                    ? AppColors.foregroundOn(accent)
+                                    : context.appTextSecondary,
+                              ),
+                            ),
+                            selected: selected,
+                            selectedColor: accent,
+                            backgroundColor: context.appInputSurface,
+                            checkmarkColor: AppColors.foregroundOn(accent),
+                            side: BorderSide(
+                              color: selected ? accent : context.appBorder,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onSelected: (next) {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                if (next) {
+                                  _selectedCustomLists.add(listName);
+                                } else {
+                                  _selectedCustomLists.remove(listName);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
 
             // Notes
             Text(
@@ -979,7 +1055,7 @@ class _NumericProgressDialogState extends State<_NumericProgressDialog> {
     final maxVal = widget.maxValue;
     final hasPositiveMax = maxVal != null && maxVal > 0;
     final accent = context.appAccent;
-    final applyFg = accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final applyFg = AppColors.foregroundOn(accent);
     return AlertDialog(
       backgroundColor: context.appSurface,
       title: Text(

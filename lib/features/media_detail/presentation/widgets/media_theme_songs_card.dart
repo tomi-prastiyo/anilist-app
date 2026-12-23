@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/utils/theme_song_util.dart';
 import '../../../../shared/widgets/in_app_video_dialog.dart';
 import '../../data/theme_audio_service.dart';
 
@@ -118,24 +119,12 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     return '$tabKey:$type:$name:$artist';
   }
 
-  List<String> _buildCdnUrlsFromRaw(String? rawAsset) {
-    final asset = rawAsset?.trim() ?? '';
-    if (asset.isEmpty) return const [];
-    if (asset.startsWith('http://') || asset.startsWith('https://')) {
-      return [asset];
-    }
-    return [
-      'https://eudist.animemusicquiz.com/$asset',
-      'https://naedist.animemusicquiz.com/$asset',
-    ];
-  }
-
   List<String> _extractAudioUrls(Map<String, dynamic> song) {
     final rawUrls = song['audioUrls'];
     if (rawUrls is List && rawUrls.isNotEmpty) {
       return rawUrls.whereType<String>().where((u) => u.isNotEmpty).toList();
     }
-    return _buildCdnUrlsFromRaw(song['audio'] as String?);
+    return ThemeSongUtil.buildCdnUrls(song['audio'] as String?);
   }
 
   List<String> _extractVideoUrls(Map<String, dynamic> song) {
@@ -143,28 +132,23 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     if (rawUrls is List && rawUrls.isNotEmpty) {
       return rawUrls.whereType<String>().where((u) => u.isNotEmpty).toList();
     }
-    final hqUrls = _buildCdnUrlsFromRaw(song['hq'] as String?);
+    final hqUrls = ThemeSongUtil.buildCdnUrls(song['hq'] as String?);
     if (hqUrls.isNotEmpty) return hqUrls;
-    return _buildCdnUrlsFromRaw(song['mq'] as String?);
+    return ThemeSongUtil.buildCdnUrls(song['mq'] as String?);
   }
 
   String _formatShortBadge(String type, String tabKey, Map<String, dynamic> song) {
     final explicit = song['shortBadge'] as String?;
     if (explicit != null && explicit.isNotEmpty) return explicit;
-    final m = RegExp(r'\d+').firstMatch(type);
-    final numStr = m != null ? ' ${m.group(0)}' : '';
-    if (tabKey == 'op') return 'OP$numStr';
-    if (tabKey == 'ed') return 'ED$numStr';
-    return 'IN$numStr';
+    return ThemeSongUtil.buildShortBadge(
+      type,
+      isOpening: tabKey == 'op',
+      isEnding: tabKey == 'ed',
+    );
   }
 
-  String? _formatDuration(dynamic songLength) {
-    final sec = (songLength as num?)?.round();
-    if (sec == null || sec <= 0) return null;
-    final mins = sec ~/ 60;
-    final rem = sec % 60;
-    return '$mins:${rem.toString().padLeft(2, '0')}';
-  }
+  String? _formatDuration(dynamic songLength) =>
+      ThemeSongUtil.formatSongDuration(songLength as num?);
 
   (String, Map<String, dynamic>)? _findTrackById(String? trackId) {
     if (trackId == null) return null;
@@ -178,7 +162,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     return null;
   }
 
-  Future<void> _togglePreview(String trackId, List<String> urls, ThemeAudioState audioState) async {
+  Future<void> _togglePreview(
+    String trackId,
+    List<String> urls,
+    ThemeAudioState audioState, {
+    String? title,
+    String? artist,
+  }) async {
     HapticFeedback.lightImpact();
     if (audioState.trackId == trackId) {
       if (audioState.status == ThemeAudioStatus.playing) {
@@ -194,7 +184,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
         return;
       }
     }
-    await ThemeAudioService.instance.play(trackId, urls);
+    await ThemeAudioService.instance.play(
+      trackId,
+      urls,
+      title: title,
+      artist: artist,
+      animeTitle: widget.animeTitle,
+    );
   }
 
   Future<void> _playVideoInApp(
@@ -217,21 +213,12 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     );
   }
 
-  void _copySongInfo(String songName, String artist, String type) {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(ClipboardData(text: '$type: $songName by $artist'));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Copied "$songName" to clipboard',
-          style: TextStyle(color: context.appOnAccent, fontWeight: FontWeight.w600),
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: context.appAccent,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
+  void _copySongInfo(String songName, String artist, String type) =>
+      ThemeSongUtil.copySongInfoToClipboard(
+        context,
+        copyText: '$type: $songName by $artist',
+        songName: songName,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +288,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                 'Theme Songs',
                                 maxLines: 1,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
                                   color: context.appTextPrimary,
@@ -325,7 +311,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                         child: Text(
                           '$totalSongs track${totalSongs > 1 ? 's' : ''}',
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: context.appTextSecondary,
@@ -367,7 +352,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                 tabs[i].label,
                                 maxLines: 1,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: safeIdx == i
@@ -414,7 +398,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                     child: Text(
                       activeTab.emptyMessage,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 12.5,
                         color: context.appTextMuted,
                       ),
@@ -465,7 +448,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                             child: Text(
                               badge,
                               style: TextStyle(
-                                fontFamily: 'Overpass',
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 color: badgeColor,
@@ -484,7 +466,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                     color: isPlayingTrack ? badgeColor : context.appTextPrimary,
@@ -496,7 +477,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'Overpass',
                                     fontSize: 11.5,
                                     color: context.appTextSecondary,
                                   ),
@@ -541,7 +521,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                       ),
                                 tooltip: isPlayingTrack ? 'Pause preview' : 'Play preview in app',
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => _togglePreview(trackId, audioUrls, audioState),
+                                onPressed: () => _togglePreview(
+                                  trackId,
+                                  audioUrls,
+                                  audioState,
+                                  title: name,
+                                  artist: artist,
+                                ),
                               ),
                             ),
 
@@ -669,7 +655,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: context.appTextPrimary,
@@ -680,7 +665,6 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 10.5,
                       color: context.appTextSecondary,
                     ),

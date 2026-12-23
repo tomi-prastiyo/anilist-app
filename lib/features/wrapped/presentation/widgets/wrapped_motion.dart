@@ -265,7 +265,6 @@ class YtmTwoPhaseReveal extends StatelessWidget {
                             hookText,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 24,
                               fontWeight: FontWeight.w900,
                               height: 1.18,

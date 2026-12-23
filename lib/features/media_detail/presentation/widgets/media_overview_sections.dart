@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/copyable_text_row.dart';
 import '../../../../shared/widgets/in_app_video_dialog.dart';
 import '../../../../shared/widgets/tactile_scale.dart';
 
@@ -43,7 +44,6 @@ class MediaRankingsStrip extends StatelessWidget {
               Text(
                 '#$rank $contextLabel${year != null ? ' $year' : ''}',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -76,7 +76,6 @@ class MediaTrailerCard extends StatelessWidget {
         Text(
           'Official Trailer',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 16,
             fontWeight: FontWeight.w800,
             color: context.appTextPrimary,
@@ -150,7 +149,6 @@ class MediaTrailerCard extends StatelessWidget {
                           Text(
                             'Watch Trailer',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                               color: Colors.white,
@@ -223,27 +221,41 @@ class MediaTitlesCard extends StatelessWidget {
                 child: Icon(Icons.translate_rounded, size: 16, color: context.appAccent),
               ),
               const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Alternative Titles',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: context.appTextPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(
-                'Alternative Titles',
+                'Tap to copy',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: context.appTextPrimary,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: context.appTextMuted,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (romaji != null && romaji!.isNotEmpty) _buildTitleRow(context, 'Romaji', romaji!),
-          if (english != null && english!.isNotEmpty) _buildTitleRow(context, 'English', english!),
-          if (native != null && native!.isNotEmpty) _buildTitleRow(context, 'Native', native!),
+          const SizedBox(height: 10),
+          if (romaji != null && romaji!.isNotEmpty)
+            CopyableTextRow(label: 'Romaji', value: romaji!, copyLabel: 'Romaji title'),
+          if (english != null && english!.isNotEmpty)
+            CopyableTextRow(label: 'English', value: english!, copyLabel: 'English title'),
+          if (native != null && native!.isNotEmpty)
+            CopyableTextRow(label: 'Native', value: native!, copyLabel: 'Native title'),
           if (synonyms.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
               'Synonyms',
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: context.appTextSecondary,
@@ -254,61 +266,16 @@ class MediaTitlesCard extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: synonyms
+                  .where((s) => s.trim().isNotEmpty)
                   .map(
-                    (syn) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: context.appBorder),
-                      ),
-                      child: Text(
-                        syn,
-                        style: TextStyle(
-                          fontFamily: 'Overpass',
-                          fontSize: 11.5,
-                          color: context.appTextPrimary,
-                        ),
-                      ),
+                    (syn) => CopyableChip(
+                      text: syn,
+                      copyLabel: '"$syn"',
                     ),
                   )
                   .toList(),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTitleRow(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 70,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'Overpass',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: context.appTextSecondary,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontFamily: 'Overpass',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: context.appTextPrimary,
-              ),
-            ),
-          ),
         ],
       ),
     );

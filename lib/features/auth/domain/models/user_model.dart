@@ -59,6 +59,23 @@ class UserModel extends Equatable {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'about': about,
+        'avatar': avatarUrl != null
+            ? {'large': avatarUrl, 'medium': avatarUrl}
+            : null,
+        'bannerImage': bannerUrl,
+        'options': {
+          'titleLanguage': titleLanguage,
+          'profileColor': profileColor,
+          'displayAdultContent': displayAdultContent,
+        },
+        'mediaListOptions': {'scoreFormat': scoreFormat},
+        'unreadNotificationCount': unreadNotificationCount,
+      };
+
   @override
   List<Object?> get props => [
         id,

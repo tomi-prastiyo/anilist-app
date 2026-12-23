@@ -7,6 +7,7 @@ import '../../shared/widgets/mankai_bottom_sheet.dart';
 import '../../shared/widgets/mankai_motifs.dart';
 import '../constants/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../utils/markdown_input_util.dart';
 import '../utils/youtube_url_util.dart';
 import 'anilist_bio_parser.dart';
 
@@ -192,7 +193,7 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
 
     if (!hasBio) {
       final fgOnAccent =
-          widget.accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+          AppColors.foregroundOn(widget.accentColor);
       return Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(14),
@@ -309,20 +310,22 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
         blocks.any((b) => b is BioBlockquoteBlock || b is BioVideoBlock || b is BioMediaRowBlock);
     final isLong = !widget.alwaysExpanded && (rawLen > 210 || hasRichBlocks);
 
-    final contentColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < blocks.length; i++) ...[
-          _buildBlock(
-            context,
-            blocks[i],
-            blockKeyPrefix: 'b_$i',
-            isCollapsedPreview: !(_isExpanded || !isLong || widget.alwaysExpanded),
-          ),
-          if (i < blocks.length - 1) const SizedBox(height: 10),
+    final contentColumn = SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < blocks.length; i++) ...[
+            _buildBlock(
+              context,
+              blocks[i],
+              blockKeyPrefix: 'b_$i',
+              isCollapsedPreview: !(_isExpanded || !isLong || widget.alwaysExpanded),
+            ),
+            if (i < blocks.length - 1) const SizedBox(height: 10),
+          ],
         ],
-      ],
+      ),
     );
 
     if (widget.alwaysExpanded) {
@@ -1227,7 +1230,7 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
   bool _isSaving = false;
 
   Color get _fgOnAccent =>
-      widget.accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+      AppColors.foregroundOn(widget.accentColor);
 
   @override
   void initState() {
@@ -1241,26 +1244,14 @@ class _EditBioBottomSheetState extends State<_EditBioBottomSheet> {
     super.dispose();
   }
 
-  void _wrapSelection(String prefix, String suffix, {String placeholder = 'text'}) {
-    HapticFeedback.selectionClick();
-    final value = _controller.value;
-    final text = value.text;
-    final sel = value.selection;
-    final start = sel.isValid ? sel.start : text.length;
-    final end = sel.isValid ? sel.end : text.length;
-
-    final selected = start < end ? text.substring(start, end) : placeholder;
-    final inserted = '$prefix$selected$suffix';
-    final nextText = text.replaceRange(start, end, inserted);
-    final cursorOffset = start + prefix.length;
-    _controller.value = TextEditingValue(
-      text: nextText,
-      selection: TextSelection(
-        baseOffset: cursorOffset,
-        extentOffset: cursorOffset + selected.length,
-      ),
-    );
-  }
+  void _wrapSelection(String prefix, String suffix, {String placeholder = 'text'}) =>
+      MarkdownInputUtil.wrapSelection(
+        _controller,
+        prefix,
+        suffix,
+        placeholder: placeholder,
+        selectInserted: true,
+      );
 
   /// Wraps the entire current line (so ~~~center~~~, ###, > always sit cleanly around inline styles).
   void _applyLineFormat(String prefix, String suffix, {String placeholder = 'text'}) {
@@ -1810,7 +1801,6 @@ class _BioLinkInputDialogState extends State<_BioLinkInputDialog> {
             Text(
               '✓ Detected Video ID: $detectedYtId',
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: widget.accentColor,

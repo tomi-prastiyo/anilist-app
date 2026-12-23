@@ -30,9 +30,13 @@ class WrappedRepository {
     }
   ''';
 
+  static const int _collectionPerChunk = 500;
+  static const int _maxCollectionChunks = 20;
+
   static const String _wrappedCollectionQuery = r'''
-    query WrappedMediaCollection($userId: Int, $type: MediaType) {
-      MediaListCollection(userId: $userId, type: $type) {
+    query WrappedMediaCollection($userId: Int, $type: MediaType, $chunk: Int, $perChunk: Int) {
+      MediaListCollection(userId: $userId, type: $type, chunk: $chunk, perChunk: $perChunk) {
+        hasNextChunk
         lists {
           entries {
             status
@@ -200,23 +204,18 @@ class WrappedRepository {
       return _withMergedActivities(userId);
     }
 
-    // 1. User header + Anime & Manga collections in parallel
+    // 1. User header + Anime & Manga collections (all chunks) in parallel
     final results = await Future.wait([
       _apiClient.postGraphQL(
         query: _userHeaderQuery,
         variables: {'userId': userId},
       ),
-      _apiClient.postGraphQL(
-        query: _wrappedCollectionQuery,
-        variables: {'userId': userId, 'type': 'ANIME'},
-      ),
-      _apiClient.postGraphQL(
-        query: _wrappedCollectionQuery,
-        variables: {'userId': userId, 'type': 'MANGA'},
-      ),
+      _fetchAllCollectionRawChunks(userId: userId, type: 'ANIME'),
+      _fetchAllCollectionRawChunks(userId: userId, type: 'MANGA'),
     ]);
 
-    final userMap = results[0]['User'] as Map<String, dynamic>?;
+    final headerRes = results[0] as Map<String, dynamic>;
+    final userMap = headerRes['User'] as Map<String, dynamic>?;
     final userName = (userMap?['name'] as String?) ?? fallbackUserName ?? 'Hero';
     final createdSec = userMap?['createdAt'] as int?;
     final userCreatedAt = createdSec != null && createdSec > 0
@@ -242,12 +241,12 @@ class WrappedRepository {
     final favAnimeIds = parseFavIds('anime');
     final favMangaIds = parseFavIds('manga');
 
-    final animeEntries = _parseEntries(
-      results[1]['MediaListCollection'] as Map<String, dynamic>?,
+    final animeEntries = _parseEntriesFromChunks(
+      results[1] as List<Map<String, dynamic>>,
       scoreFormat,
     );
-    final mangaEntries = _parseEntries(
-      results[2]['MediaListCollection'] as Map<String, dynamic>?,
+    final mangaEntries = _parseEntriesFromChunks(
+      results[2] as List<Map<String, dynamic>>,
       scoreFormat,
     );
 
@@ -535,6 +534,53 @@ class WrappedRepository {
       mangaEntries: base.mangaEntries,
       activities: merged.values.toList(),
     );
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAllCollectionRawChunks({
+    required int userId,
+    required String type,
+  }) async {
+    final chunks = <Map<String, dynamic>>[];
+    for (var chunk = 1; chunk <= _maxCollectionChunks; chunk++) {
+      final res = await _apiClient.postGraphQL(
+        query: _wrappedCollectionQuery,
+        variables: {
+          'userId': userId,
+          'type': type,
+          'chunk': chunk,
+          'perChunk': _collectionPerChunk,
+        },
+      );
+      final collection = res['MediaListCollection'] as Map<String, dynamic>?;
+      if (collection == null) break;
+      chunks.add(collection);
+
+      var chunkEntries = 0;
+      final lists = (collection['lists'] as List?) ?? const [];
+      for (final listObj in lists) {
+        if (listObj is Map && listObj['entries'] is List) {
+          chunkEntries += (listObj['entries'] as List).length;
+        }
+      }
+
+      if (collection['hasNextChunk'] != true || chunkEntries == 0) {
+        break;
+      }
+    }
+    return chunks;
+  }
+
+  List<WrappedMediaEntry> _parseEntriesFromChunks(
+    List<Map<String, dynamic>> chunks,
+    String scoreFormat,
+  ) {
+    final byMediaId = <int, WrappedMediaEntry>{};
+    for (final chunk in chunks) {
+      for (final entry in _parseEntries(chunk, scoreFormat)) {
+        byMediaId.putIfAbsent(entry.mediaId, () => entry);
+      }
+    }
+    return byMediaId.values.toList();
   }
 
   List<WrappedMediaEntry> _parseEntries(

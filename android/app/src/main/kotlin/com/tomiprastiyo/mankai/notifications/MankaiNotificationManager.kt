@@ -29,6 +29,7 @@ object MankaiNotificationManager {
     const val KEY_INBOX_ENABLED = "inbox_enabled"
     const val KEY_INTERVAL_MINUTES = "interval_minutes"
     const val KEY_ACCESS_TOKEN = "access_token"
+    const val KEY_ENCRYPTED_ACCESS_TOKEN = "encrypted_access_token"
     const val KEY_ALLOW_REPLIES = "allow_replies"
     const val KEY_ALLOW_SOCIAL = "allow_social"
     const val KEY_ALLOW_AIRING = "allow_airing"
@@ -202,6 +203,54 @@ object MankaiNotificationManager {
             .apply()
     }
 
+    fun saveAccessToken(context: Context, token: String?) {
+        val trimmed = token?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            clearAccessToken(context)
+            return
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val encrypted = MankaiTokenCipher.encrypt(trimmed)
+        if (encrypted != null) {
+            prefs.edit()
+                .putString(KEY_ENCRYPTED_ACCESS_TOKEN, encrypted)
+                .remove(KEY_ACCESS_TOKEN)
+                .apply()
+        } else {
+            clearAccessToken(context)
+        }
+    }
+
+    fun readAccessToken(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val encrypted = prefs.getString(KEY_ENCRYPTED_ACCESS_TOKEN, null)
+        if (!encrypted.isNullOrBlank()) {
+            val decrypted = MankaiTokenCipher.decrypt(encrypted)
+            if (!decrypted.isNullOrBlank()) {
+                return decrypted
+            }
+            // Remove unreadable ciphertext so caller doesn't loop on corrupt keystore entries
+            prefs.edit().remove(KEY_ENCRYPTED_ACCESS_TOKEN).apply()
+            return null
+        }
+
+        // One-time migration from legacy plaintext preference
+        val legacy = prefs.getString(KEY_ACCESS_TOKEN, null)?.trim()
+        if (!legacy.isNullOrBlank()) {
+            saveAccessToken(context, legacy)
+            return legacy
+        }
+        return null
+    }
+
+    fun clearAccessToken(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_ENCRYPTED_ACCESS_TOKEN)
+            .remove(KEY_ACCESS_TOKEN)
+            .apply()
+    }
+
     fun syncConfig(
         context: Context,
         enabled: Boolean,
@@ -237,10 +286,11 @@ object MankaiNotificationManager {
         }
 
         if (!inboxEnabled || accessToken.isNullOrBlank()) {
-            editor.remove(KEY_ACCESS_TOKEN).apply()
+            editor.remove(KEY_ENCRYPTED_ACCESS_TOKEN).remove(KEY_ACCESS_TOKEN).apply()
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
         } else {
-            editor.putString(KEY_ACCESS_TOKEN, accessToken.trim()).apply()
+            editor.apply()
+            saveAccessToken(context, accessToken)
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -269,6 +319,7 @@ object MankaiNotificationManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ENABLED, false)
+            .remove(KEY_ENCRYPTED_ACCESS_TOKEN)
             .remove(KEY_ACCESS_TOKEN)
             .apply()
         try {

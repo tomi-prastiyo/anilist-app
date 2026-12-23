@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/text_util.dart';
+import '../../../core/utils/theme_song_util.dart';
 import '../../mal_addon/data/mal_api_client.dart';
 import '../../mal_addon/data/mal_models.dart';
 import '../../mal_addon/data/mal_sync_mapper.dart';
@@ -507,17 +508,8 @@ class AnimeSongsRepository {
     'DROPPED',
   ];
 
-  static List<String> buildCdnUrls(String? asset) {
-    final trimmed = asset?.trim() ?? '';
-    if (trimmed.isEmpty) return const [];
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return [trimmed];
-    }
-    return [
-      'https://eudist.animemusicquiz.com/$trimmed',
-      'https://naedist.animemusicquiz.com/$trimmed',
-    ];
-  }
+  static List<String> buildCdnUrls(String? asset) =>
+      ThemeSongUtil.buildCdnUrls(asset);
 
   static int _categoryOrder(AnimeSongCategory c) {
     switch (c) {
@@ -532,15 +524,11 @@ class AnimeSongsRepository {
     }
   }
 
-  static int _extractThemeNumber(String songType) {
-    final m = RegExp(r'\d+').firstMatch(songType);
-    return m != null ? (int.tryParse(m.group(0)!) ?? 999) : 999;
-  }
-
   static int compareSongsWithinAnime(AnimeSongItem a, AnimeSongItem b) {
     final catCmp = _categoryOrder(a.category).compareTo(_categoryOrder(b.category));
     if (catCmp != 0) return catCmp;
-    final numCmp = _extractThemeNumber(a.songType).compareTo(_extractThemeNumber(b.songType));
+    final numCmp = ThemeSongUtil.extractThemeNumber(a.songType)
+        .compareTo(ThemeSongUtil.extractThemeNumber(b.songType));
     if (numCmp != 0) return numCmp;
     return a.songName.toLowerCase().compareTo(b.songName.toLowerCase());
   }

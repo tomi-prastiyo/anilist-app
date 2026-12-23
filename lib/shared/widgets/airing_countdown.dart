@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/models/media_models.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_util.dart';
 
@@ -31,37 +32,21 @@ class AiringCountdownData {
   static AiringCountdownData? fromMedia(Map<String, dynamic>? media) {
     if (media == null) return null;
     if (media['type'] == 'MANGA' || media['chapters'] != null) return null;
-    final next = media['nextAiringEpisode'];
-    if (next is! Map<String, dynamic> || next.isEmpty) return null;
-
-    final episode = (next['episode'] as num?)?.toInt();
-    final airingAt = (next['airingAt'] as num?)?.toInt();
-    final timeUntilAiring = (next['timeUntilAiring'] as num?)?.toInt();
-    if (episode == null || (airingAt == null && timeUntilAiring == null)) {
-      return null;
-    }
-
-    return AiringCountdownData(
-      episode: episode,
-      airingAt: airingAt,
-      timeUntilAiring: timeUntilAiring,
+    return fromSchedule(
+      media['nextAiringEpisode'] is Map<String, dynamic>
+          ? media['nextAiringEpisode'] as Map<String, dynamic>
+          : null,
     );
   }
 
   /// Extracts airing metadata from an AniList `AiringSchedule` map.
   static AiringCountdownData? fromSchedule(Map<String, dynamic>? schedule) {
-    if (schedule == null || schedule.isEmpty) return null;
-    final episode = (schedule['episode'] as num?)?.toInt();
-    final airingAt = (schedule['airingAt'] as num?)?.toInt();
-    final timeUntilAiring = (schedule['timeUntilAiring'] as num?)?.toInt();
-    if (episode == null || (airingAt == null && timeUntilAiring == null)) {
-      return null;
-    }
-
+    final parsed = NextAiringEpisode.tryFromJson(schedule);
+    if (parsed == null) return null;
     return AiringCountdownData(
-      episode: episode,
-      airingAt: airingAt,
-      timeUntilAiring: timeUntilAiring,
+      episode: parsed.episode,
+      airingAt: parsed.airingAt,
+      timeUntilAiring: parsed.timeUntilAiring,
     );
   }
 }
@@ -370,8 +355,8 @@ class AiringCountdownBanner extends StatelessWidget {
                         Flexible(
                           child: Text(
                             isAired
-                                ? 'Episode $episode has aired!'
-                                : 'Episode $episode airing in',
+                                ? 'Ep $episode Aired!'
+                                : 'Ep $episode Airing',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.style(

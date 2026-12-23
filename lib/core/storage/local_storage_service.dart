@@ -17,6 +17,8 @@ class LocalStorageService {
 
   static const String keyAppTheme = 'key_app_theme';
   static const String keyYuyuyuHeroine = 'key_yuyuyu_heroine';
+  static const String keyYuyuyuAmbientWallpaper = 'key_yuyuyu_ambient_wallpaper';
+  static const String keyYuyuyuSubtlePetals = 'key_yuyuyu_subtle_petals';
   static const String keyIsGuest = 'key_is_guest';
   static const String keyTitleLanguage = 'key_title_language';
   static const String keyScoreFormat = 'key_score_format';
@@ -44,6 +46,10 @@ class LocalStorageService {
   static const String keyMalLastSyncAt = 'key_mal_last_sync_at';
   static const String keyMalLastSyncSummary = 'key_mal_last_sync_summary';
   static const String keyMalPendingQueue = 'key_mal_pending_queue_v1';
+  static const String keyCachedViewerProfile = 'key_cached_viewer_profile_v1';
+  static const String keyUpdateAutoCheck = 'key_update_auto_check';
+  static const String keyUpdateLastCheckedAt = 'key_update_last_checked_at';
+  static const String keyUpdateSkippedTag = 'key_update_skipped_tag';
 
   String? getString(String key) => _prefs.getString(key);
   Future<bool> setString(String key, String value) => _prefs.setString(key, value);

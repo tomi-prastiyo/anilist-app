@@ -199,7 +199,7 @@ class AniListInboxWorker(
         )
         val enabled = prefs.getBoolean(MankaiNotificationManager.KEY_ENABLED, false)
         val inboxEnabled = prefs.getBoolean(MankaiNotificationManager.KEY_INBOX_ENABLED, true)
-        val token = prefs.getString(MankaiNotificationManager.KEY_ACCESS_TOKEN, null)
+        val token = MankaiNotificationManager.readAccessToken(applicationContext)
 
         if (!enabled || !inboxEnabled || token.isNullOrBlank()) {
             return Result.success()
@@ -215,7 +215,7 @@ class AniListInboxWorker(
         val bodyStr = responsePair.second
 
         if (statusCode == 401) {
-            prefs.edit().remove(MankaiNotificationManager.KEY_ACCESS_TOKEN).apply()
+            MankaiNotificationManager.clearAccessToken(applicationContext)
             return Result.success()
         }
         if (statusCode !in 200..299 || bodyStr.isNullOrBlank()) {

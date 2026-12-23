@@ -196,7 +196,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     const Text(
                       'Mankai',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 34,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.3,
@@ -216,7 +215,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       child: const Text(
                         'SANSHU HERO CLUB EDITION',
                         style: TextStyle(
-                          fontFamily: 'Overpass',
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.0,
@@ -229,7 +227,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       'Track, share, and bloom with your\nfavorite anime and manga on AniList.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 14.5,
                         color: YuYuYuAssets.blossomTextSecondary,
                         height: 1.4,
@@ -254,7 +251,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           style: const TextStyle(
                             color: AppColors.statusDropped,
                             fontSize: 13,
-                            fontFamily: 'Overpass',
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -287,7 +283,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   const Text(
                                     'Connecting to AniList...',
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       color: YuYuYuAssets.blossomTextSecondary,
                                     ),
                                   ),
@@ -304,7 +299,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                       const Text(
                                         'Waiting for browser login...',
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontWeight: FontWeight.w800,
                                           fontSize: 15,
                                           color: YuYuYuAssets.blossomTextPrimary,
@@ -315,7 +309,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                         'Complete sign-in in your browser to return to Mankai automatically.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontSize: 12.5,
                                           height: 1.4,
                                           color: YuYuYuAssets.blossomTextSecondary,
@@ -353,9 +346,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                               style: ElevatedButton.styleFrom(
                                                 backgroundColor: accent,
                                                 foregroundColor:
-                                                    accent.computeLuminance() > 0.62
-                                                        ? Colors.black
-                                                        : Colors.white,
+                                                    AppColors.foregroundOn(accent, threshold: 0.62),
                                                 shape: RoundedRectangleBorder(
                                                   borderRadius:
                                                       BorderRadius.circular(12),
@@ -399,14 +390,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.transparent,
                                         shadowColor: Colors.transparent,
-                                        foregroundColor: accent.computeLuminance() > 0.62
-                                            ? Colors.black
-                                            : Colors.white,
+                                        foregroundColor: AppColors.foregroundOn(accent, threshold: 0.62),
                                         shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(14),
                                         ),
                                         textStyle: const TextStyle(
-                                          fontFamily: 'Overpass',
                                           fontWeight: FontWeight.w800,
                                           fontSize: 15,
                                         ),
@@ -424,7 +412,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   child: const Text(
                                     'Having trouble? Use In-App Browser',
                                     style: TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                       decoration: TextDecoration.underline,
@@ -450,7 +437,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                       ),
                                       foregroundColor: YuYuYuAssets.blossomTextPrimary,
                                       textStyle: const TextStyle(
-                                        fontFamily: 'Overpass',
                                         fontWeight: FontWeight.w700,
                                         fontSize: 14.5,
                                       ),
@@ -476,7 +462,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     label: Text(
                                       'Continue as Guest',
                                       style: TextStyle(
-                                        fontFamily: 'Overpass',
                                         color: accent,
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w800,
@@ -506,7 +491,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           Text(
                             'Powered by AniList',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.4,

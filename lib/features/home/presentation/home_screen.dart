@@ -88,7 +88,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Text(
                       'Hello, $userName 👋',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: context.appTextPrimary,
@@ -101,7 +100,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               : 'Hero Club Guest • ${heroine.name}')
                           : (user != null ? 'Track your anime & manga' : 'Browsing as Guest'),
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         color: context.appTextSecondary,
                       ),
@@ -133,7 +131,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               )
             : null,
       ),
-      body: RefreshIndicator(
+      body: MankaiAmbientScaffoldBody(
+        child: RefreshIndicator(
         onRefresh: () async {
           await Future.wait([
             ref.read(homeDataProvider.notifier).refresh(),
@@ -247,6 +246,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             HomeActivityFeed(key: _activityFeedKey),
           ],
         ),
+        ),
       ),
     );
   }
@@ -270,7 +270,7 @@ class _QuickExplorePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isYuYuYu = context.isYuYuYu;
-    final filledForeground = accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final filledForeground = AppColors.foregroundOn(accentColor);
 
     return Material(
       color: filled ? accentColor : context.appSurface,
@@ -300,7 +300,6 @@ class _QuickExplorePill extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: filled ? filledForeground : context.appTextPrimary,

@@ -1,22 +1,36 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/local_storage_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../media_list/data/media_list_cache_service.dart';
 import '../domain/models/user_model.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final secureStorage = ref.watch(secureStorageServiceProvider);
   final localStorage = ref.watch(localStorageServiceProvider);
-  return AuthRepository(apiClient, secureStorage, localStorage);
+  final mediaListCache = ref.watch(mediaListCacheServiceProvider);
+  return AuthRepository(
+    apiClient,
+    secureStorage,
+    localStorage,
+    mediaListCache: mediaListCache,
+  );
 });
 
 class AuthRepository {
   final ApiClient _apiClient;
   final SecureStorageService _secureStorage;
   final LocalStorageService _localStorage;
+  final MediaListCacheService? _mediaListCache;
 
-  AuthRepository(this._apiClient, this._secureStorage, this._localStorage);
+  AuthRepository(
+    this._apiClient,
+    this._secureStorage,
+    this._localStorage, {
+    MediaListCacheService? mediaListCache,
+  }) : _mediaListCache = mediaListCache;
 
   static const String viewerQuery = r'''
     query ViewerQuery {
@@ -55,8 +69,33 @@ class AuthRepository {
     _localStorage.titleLanguage = user.titleLanguage;
     _localStorage.scoreFormat = user.scoreFormat;
     _localStorage.displayAdultContent = user.displayAdultContent;
+    await cacheViewer(user);
 
     return user;
+  }
+
+  Future<void> cacheViewer(UserModel user) async {
+    await _localStorage.setString(
+      LocalStorageService.keyCachedViewerProfile,
+      jsonEncode(user.toJson()),
+    );
+  }
+
+  UserModel? getCachedViewer() {
+    final raw = _localStorage.getString(LocalStorageService.keyCachedViewerProfile);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return UserModel.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return UserModel.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {
+      // Ignore corrupt cache payload
+    }
+    return null;
   }
 
   static const String updateAdultContentMutation = r'''
@@ -108,6 +147,8 @@ class AuthRepository {
 
   Future<void> clearAuth() async {
     await _secureStorage.clearAccessToken();
+    await _localStorage.remove(LocalStorageService.keyCachedViewerProfile);
+    await _mediaListCache?.clearAll();
     _localStorage.isGuest = false;
   }
 

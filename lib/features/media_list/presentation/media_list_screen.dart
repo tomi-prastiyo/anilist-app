@@ -15,7 +15,9 @@ import '../../../shared/feedback/empty_view.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/widgets/mankai_bottom_sheet.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../../shared/widgets/mankai_search_field.dart';
+import '../../../shared/widgets/offline_cache_banner.dart';
 import '../../../shared/widgets/random_pick_sheet.dart';
 import '../../anime_songs/presentation/anime_songs_screen.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -79,9 +81,40 @@ class MediaListScreen extends ConsumerStatefulWidget {
   ConsumerState<MediaListScreen> createState() => _MediaListScreenState();
 }
 
+class _MediaListTab {
+  final String key;
+  final String label;
+  final String? status;
+  final String? customListName;
+  final bool isCustomList;
+
+  const _MediaListTab.status({
+    required String this.status,
+    required this.label,
+  })  : key = status,
+        customListName = null,
+        isCustomList = false;
+
+  const _MediaListTab.custom({
+    required String name,
+  })  : key = 'custom:$name',
+        label = name,
+        status = null,
+        customListName = name,
+        isCustomList = true;
+}
+
 class _MediaListScreenState extends ConsumerState<MediaListScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
+  List<String> _tabKeys = const [
+    'CURRENT',
+    'REPEATING',
+    'PLANNING',
+    'COMPLETED',
+    'PAUSED',
+    'DROPPED',
+  ];
   int _selectedTabIndex = 0;
   MediaCardMode _cardMode = MediaCardMode.list; // Model 1 Neo-Card as default
   String _searchQuery = '';
@@ -126,15 +159,84 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
     }
   }
 
+  List<_MediaListTab> _buildTabs(List<Map<String, dynamic>> lists) {
+    final tabs = <_MediaListTab>[
+      for (final status in _statuses)
+        _MediaListTab.status(status: status, label: _getStatusLabel(status)),
+      for (final name in MediaListRepository.extractCustomListNames(lists))
+        _MediaListTab.custom(name: name),
+    ];
+    return tabs;
+  }
+
+  void _handleTabControllerChange() {
+    if (!_tabController.indexIsChanging &&
+        _selectedTabIndex != _tabController.index &&
+        mounted) {
+      setState(() => _selectedTabIndex = _tabController.index);
+    }
+  }
+
+  void _syncTabController(List<_MediaListTab> tabs) {
+    final nextKeys = tabs.map((t) => t.key).toList();
+    final sameKeys = nextKeys.length == _tabKeys.length &&
+        [for (var i = 0; i < nextKeys.length; i++) nextKeys[i] == _tabKeys[i]]
+            .every((v) => v);
+    if (sameKeys) return;
+
+    final previousKey = (_selectedTabIndex >= 0 && _selectedTabIndex < _tabKeys.length)
+        ? _tabKeys[_selectedTabIndex]
+        : _statuses.first;
+    final preservedIdx = nextKeys.indexOf(previousKey);
+    final nextIndex = preservedIdx >= 0 ? preservedIdx : 0;
+
+    _tabController.removeListener(_handleTabControllerChange);
+    _tabController.dispose();
+    _tabKeys = nextKeys;
+    _selectedTabIndex = nextIndex;
+    _tabController = TabController(
+      length: tabs.length,
+      initialIndex: nextIndex,
+      vsync: this,
+    )..addListener(_handleTabControllerChange);
+  }
+
+  List<Map<String, dynamic>> _entriesForTab(
+    List<Map<String, dynamic>> lists,
+    _MediaListTab tab,
+  ) {
+    if (tab.isCustomList) {
+      for (final group in lists) {
+        if (group['isCustomList'] == true &&
+            (group['name'] as String?)?.trim() == tab.customListName) {
+          return (group['entries'] as List?)?.cast<Map<String, dynamic>>() ??
+              const [];
+        }
+      }
+      return const [];
+    }
+
+    final seenKeys = <Object>{};
+    final result = <Map<String, dynamic>>[];
+    for (final group in lists) {
+      if (group['isCustomList'] == true) continue;
+      if ((group['status'] as String?)?.toUpperCase() != tab.status) continue;
+      final entries =
+          (group['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+      for (final entry in entries) {
+        final dedupKey = entry['id'] ?? entry['media']?['id'];
+        if (dedupKey != null && !seenKeys.add(dedupKey)) continue;
+        result.add(entry);
+      }
+    }
+    return result;
+  }
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: _statuses.length, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging && _selectedTabIndex != _tabController.index) {
-        setState(() => _selectedTabIndex = _tabController.index);
-      }
-    });
+    _tabController.addListener(_handleTabControllerChange);
     if (_isForeignUser(ref.read(authControllerProvider))) {
       Future.microtask(_loadForeignLists);
     }
@@ -157,6 +259,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _tabController.removeListener(_handleTabControllerChange);
     _tabController.dispose();
     super.dispose();
   }
@@ -228,7 +331,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                 child: Text(
                   'Sort Collection By',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
                     color: context.appTextPrimary,
@@ -256,7 +358,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         title: Text(
                           opt.label,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                             color: isSelected ? accentColor : context.appTextPrimary,
                             fontSize: 14,
@@ -289,38 +390,14 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
     }
   }
 
-  double _maxScoreForFormat(String format) {
-    switch (format) {
-      case 'POINT_10_DECIMAL':
-      case 'POINT_10':
-        return 10.0;
-      case 'POINT_5':
-        return 5.0;
-      case 'POINT_3':
-        return 3.0;
-      case 'POINT_100':
-      default:
-        return 100.0;
-    }
-  }
-
-  double _stepForFormat(String format) =>
-      format == 'POINT_10_DECIMAL' ? 0.5 : 1.0;
-
-  double _normalizedScoreValue(String format, double raw) {
-    final max = _maxScoreForFormat(format);
-    if (raw <= max) return raw;
-    return ((raw / 100.0) * max).clamp(0.0, max);
-  }
-
   void _showScoreDialog(BuildContext context, Map<String, dynamic> entry, String scoreFormat) {
     final media = entry['media'] as Map<String, dynamic>;
     final titleLang = ref.read(titleLanguageProvider);
     final title = TextUtil.getPreferredTitle(media['title'], preference: titleLang);
     final accentColor = _resolveAccentColor(context);
-    final maxScore = _maxScoreForFormat(scoreFormat);
-    final step = _stepForFormat(scoreFormat);
-    double tempScore = _normalizedScoreValue(
+    final maxScore = ScoreUtil.maxScoreForFormat(scoreFormat);
+    final step = ScoreUtil.stepForFormat(scoreFormat);
+    double tempScore = ScoreUtil.normalizeScore(
       scoreFormat,
       (entry['score'] as num?)?.toDouble() ?? 0.0,
     );
@@ -335,7 +412,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontWeight: FontWeight.w800,
               fontSize: 15,
               color: context.appTextPrimary,
@@ -363,7 +439,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         ? ScoreUtil.formatScore(tempScore, format: scoreFormat)
                         : 'Unrated',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontWeight: FontWeight.w900,
                       fontSize: 22,
                       color: context.appTextPrimary,
@@ -421,7 +496,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: accentColor,
-                foregroundColor: accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white,
+                foregroundColor: AppColors.foregroundOn(accentColor),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               child: const Text('Save Score', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -441,7 +516,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
 
     final isAnime = widget.type == 'ANIME';
     final accentColor = _resolveAccentColor(context);
-    final accentForeground = accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+    final accentForeground = AppColors.foregroundOn(accentColor);
     final listTitle = isForeignList && widget.userName != null && widget.userName!.trim().isNotEmpty
         ? "${widget.userName!.trim()}'s ${isAnime ? 'Anime' : 'Manga'}"
         : (isAnime ? 'Anime List' : 'Manga List');
@@ -496,14 +571,31 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
         authState is Authenticated ? authState.user.scoreFormat : 'POINT_100';
     final provider = isAnime ? animeListControllerProvider : mangaListControllerProvider;
     final listState = isForeignList ? _foreignListState : ref.watch(provider);
+    final cacheMeta = isForeignList
+        ? const MediaListCacheMeta()
+        : ref.watch(mediaListCacheMetaProvider(widget.type));
 
-    // Compute entry count per status tab and total
+    // Compute entry count per standard tab, custom list tab, and total
+    // (never double-count custom list membership in the global badge).
+    final loadedLists = listState.valueOrNull ?? const <Map<String, dynamic>>[];
+    final tabs = _buildTabs(loadedLists);
+    _syncTabController(tabs);
+    final safeTabIndex = _selectedTabIndex.clamp(0, tabs.length - 1);
+
     int totalCount = 0;
     final Map<String, int> statusCounts = {};
+    final Map<String, int> customListCounts = {};
     listState.whenData((lists) {
       for (final listGroup in lists) {
-        final st = (listGroup['status'] as String?)?.toUpperCase() ?? '';
         final entries = (listGroup['entries'] as List?) ?? [];
+        if (listGroup['isCustomList'] == true) {
+          final name = (listGroup['name'] as String?)?.trim() ?? '';
+          if (name.isNotEmpty) {
+            customListCounts[name] = (customListCounts[name] ?? 0) + entries.length;
+          }
+          continue;
+        }
+        final st = (listGroup['status'] as String?)?.toUpperCase() ?? '';
         statusCounts[st] = (statusCounts[st] ?? 0) + entries.length;
         totalCount += entries.length;
       }
@@ -525,7 +617,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontWeight: FontWeight.w900,
                   fontSize: canPop ? 16 : 17.5,
                   color: context.appTextPrimary,
@@ -543,7 +634,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               child: Text(
                 '$totalCount',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: accentColor,
@@ -609,52 +699,24 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             tooltip: 'Random Pick',
             onPressed: () {
               final lists = listState.valueOrNull ?? const [];
-              final activeStatus = _statuses[_selectedTabIndex];
+              final activeTab = tabs[safeTabIndex];
               final candidates = <Map<String, dynamic>>[];
-              for (final group in lists) {
-                if ((group['status'] as String?)?.toUpperCase() == activeStatus) {
-                  final entries = (group['entries'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
-                  for (final e in entries) {
-                    final m = e['media'] as Map<String, dynamic>?;
-                    if (m != null) candidates.add(m);
-                  }
-                }
+              for (final e in _entriesForTab(lists, activeTab)) {
+                final m = e['media'] as Map<String, dynamic>?;
+                if (m != null) candidates.add(m);
               }
               RandomPickSheet.show(
                 context,
                 mediaList: candidates,
                 titlePreference: titleLang,
-                contextTitle: 'Random from ${_getStatusLabel(activeStatus)}',
+                contextTitle: 'Random from ${activeTab.label}',
               );
             },
           ),
-          IconButton(
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(36, 40),
-              padding: EdgeInsets.zero,
-            ),
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.sort_rounded, size: 20),
-            tooltip: 'Sort by',
-            onPressed: () => _showSortMenu(context),
-          ),
-          IconButton(
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(36, 40),
-              padding: EdgeInsets.zero,
-            ),
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
-            padding: EdgeInsets.zero,
-            icon: Icon(_getLayoutIcon(), size: 20),
-            tooltip: 'Switch layout',
-            onPressed: _cycleLayoutMode,
-          ),
         ],
       ),
-      body: Column(
+      body: MankaiAmbientScaffoldBody(
+        child: Column(
         children: [
           // Smooth Search Reveal
           AnimatedSize(
@@ -692,12 +754,14 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.p16),
               scrollDirection: Axis.horizontal,
-              itemCount: _statuses.length,
+              itemCount: tabs.length,
               separatorBuilder: (context, index) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
-                final status = _statuses[index];
-                final count = statusCounts[status] ?? 0;
-                final isSelected = _selectedTabIndex == index;
+                final tab = tabs[index];
+                final count = tab.isCustomList
+                    ? (customListCounts[tab.customListName] ?? 0)
+                    : (statusCounts[tab.status] ?? 0);
+                final isSelected = safeTabIndex == index;
 
                 return GestureDetector(
                   onTap: () {
@@ -728,16 +792,23 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (tab.isCustomList) ...[
+                          Icon(
+                            Icons.folder_special_rounded,
+                            size: 13,
+                            color: isSelected
+                                ? AppColors.foregroundOn(accentColor)
+                                : accentColor,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
                         Text(
-                          _getStatusLabel(status),
+                          tab.label,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 12,
                             fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                             color: isSelected
-                                ? (accentColor.computeLuminance() > 0.55
-                                    ? Colors.black
-                                    : Colors.white)
+                                ? (AppColors.foregroundOn(accentColor))
                                 : context.appTextSecondary,
                           ),
                         ),
@@ -746,22 +817,21 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? (accentColor.computeLuminance() > 0.55
-                                    ? Colors.black.withValues(alpha: 0.16)
-                                    : Colors.white.withValues(alpha: 0.25))
+                                ? AppColors.foregroundOn(accentColor).withValues(
+                                    alpha: AppColors.foregroundOn(accentColor) == Colors.black
+                                        ? 0.16
+                                        : 0.25,
+                                  )
                                 : (context.isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             '$count',
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               color: isSelected
-                                  ? (accentColor.computeLuminance() > 0.55
-                                      ? Colors.black
-                                      : Colors.white)
+                                  ? (AppColors.foregroundOn(accentColor))
                                   : context.appTextSecondary,
                             ),
                           ),
@@ -829,7 +899,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Overpass',
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: accentColor,
@@ -848,6 +917,12 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             ),
           ),
 
+          if (!isForeignList && cacheMeta.isOfflineStale)
+            OfflineCacheBanner(
+              cachedAtEpochSec: cacheMeta.cachedAtEpochSec,
+              onRetry: () => ref.read(provider.notifier).loadLists(),
+            ),
+
           // Main List View
           Expanded(
             child: listState.when(
@@ -864,13 +939,8 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               data: (lists) {
                 return TabBarView(
                   controller: _tabController,
-                  children: _statuses.map((status) {
-                    final listGroup = lists.firstWhere(
-                      (l) => (l['status'] as String?)?.toUpperCase() == status,
-                      orElse: () => {'entries': []},
-                    );
-
-                    final rawEntries = (listGroup['entries'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+                  children: tabs.map((tab) {
+                    final rawEntries = _entriesForTab(lists, tab);
 
                     // 1. Search Filter
                     var entries = rawEntries.where((entry) {
@@ -946,13 +1016,15 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
 
                     if (entries.isEmpty) {
                       return EmptyView(
-                        title: 'No entries in ${_getStatusLabel(status)}',
+                        title: 'No entries in ${tab.label}',
                         subtitle: _searchQuery.isNotEmpty
                             ? 'No matches found for "$_searchQuery".'
                             : (isForeignList
-                                ? 'Nothing recorded under ${_getStatusLabel(status)}.'
+                                ? 'Nothing recorded under ${tab.label}.'
                                 : 'Add items to your list to see them here.'),
-                        icon: Icons.movie_filter_outlined,
+                        icon: tab.isCustomList
+                            ? Icons.folder_special_outlined
+                            : Icons.movie_filter_outlined,
                       );
                     }
 
@@ -966,17 +1038,17 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                         duration: const Duration(milliseconds: 220),
                         switchInCurve: Curves.easeOutCubic,
                         child: KeyedSubtree(
-                          key: ValueKey('${_cardMode.name}_$status'),
+                          key: ValueKey('${_cardMode.name}_${tab.key}'),
                           child: _buildLayout(
                             entries,
-                            status: status,
+                            status: tab.status ?? 'CURRENT',
                             accentColor: accentColor,
                             scoreFormat: scoreFormat,
                             titleLanguage: titleLang,
                             onIncrementProgress: isForeignList
                                 ? null
                                 : (entryId, mediaId, currentProgress, maxCount, maxVolumes,
-                                    currentRepeat) {
+                                    currentRepeat, entryStatus) {
                                     HapticFeedback.lightImpact();
                                     ref.read(provider.notifier).incrementProgress(
                                           entryId: entryId,
@@ -984,14 +1056,14 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
                                           currentProgress: currentProgress,
                                           maxEpisodesOrChapters: maxCount,
                                           maxVolumes: maxVolumes,
-                                          currentStatus: status,
+                                          currentStatus: entryStatus,
                                           currentRepeat: currentRepeat,
                                         );
                                     if (maxCount != null && currentProgress + 1 >= maxCount) {
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                            status == 'REPEATING'
+                                            entryStatus == 'REPEATING'
                                                 ? 'Rewatch/Reread Completed (+1 Repeat, Finish Date set)!'
                                                 : 'Marked as Completed (Finish Date set)!',
                                           ),
@@ -1027,6 +1099,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -1057,7 +1130,6 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: context.appTextPrimary,
@@ -1067,6 +1139,82 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildMediaCardForEntry(
+    BuildContext context,
+    Map<String, dynamic> entry, {
+    required MediaCardMode mode,
+    required String fallbackStatus,
+    required Color accentColor,
+    required String scoreFormat,
+    required String titleLanguage,
+    required bool isManga,
+    void Function(
+      int entryId,
+      int mediaId,
+      int currentProgress,
+      int? maxCount,
+      int? maxVolumes,
+      int currentRepeat,
+      String entryStatus,
+    )? onIncrementProgress,
+    void Function(int entryId, int mediaId, int currentVols, int? maxVols)?
+        onIncrementVolume,
+    void Function(Map<String, dynamic> entry)? onUpdateScore,
+  }) {
+    final media = entry['media'] as Map<String, dynamic>;
+    final entryStatus = (entry['status'] as String?)?.toUpperCase() ?? fallbackStatus;
+    final progress = entry['progress'] as int? ?? 0;
+    final maxCount = media['episodes'] as int? ?? media['chapters'] as int?;
+    final volProgress = entry['progressVolumes'] as int? ?? 0;
+    final maxVols = media['volumes'] as int?;
+    final repeatCount = entry['repeat'] as int? ?? 0;
+    final canIncProg = onIncrementProgress != null &&
+        MediaProgressUtil.canIncrementProgress(
+          status: entryStatus,
+          progress: progress,
+          media: media,
+        );
+    final canIncVol = onIncrementVolume != null &&
+        MediaProgressUtil.canIncrementVolume(
+          status: entryStatus,
+          progressVolumes: volProgress,
+          media: media,
+        );
+
+    return MediaCard(
+      media: media,
+      mode: mode,
+      accentColor: accentColor,
+      titlePreference: titleLanguage,
+      listStatus: entryStatus,
+      userProgress: progress,
+      userVolumeProgress: isManga ? volProgress : null,
+      userScore: (entry['score'] as num?)?.toDouble(),
+      scoreFormat: scoreFormat,
+      onTap: () => _navigateToDetail(context, media['id']),
+      onUpdateScore: onUpdateScore != null ? () => onUpdateScore(entry) : null,
+      onIncrementProgress: canIncProg
+          ? () => onIncrementProgress(
+                entry['id'] as int,
+                media['id'] as int,
+                progress,
+                maxCount,
+                maxVols,
+                repeatCount,
+                entryStatus,
+              )
+          : null,
+      onIncrementVolume: canIncVol
+          ? () => onIncrementVolume(
+                entry['id'] as int,
+                media['id'] as int,
+                volProgress,
+                maxVols,
+              )
+          : null,
     );
   }
 
@@ -1083,6 +1231,7 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
       int? maxCount,
       int? maxVolumes,
       int currentRepeat,
+      String entryStatus,
     )? onIncrementProgress,
     void Function(int entryId, int mediaId, int currentVols, int? maxVols)?
         onIncrementVolume,
@@ -1101,59 +1250,19 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
             mainAxisSpacing: 12,
           ),
           itemCount: entries.length,
-          itemBuilder: (context, index) {
-            final entry = entries[index];
-            final media = entry['media'] as Map<String, dynamic>;
-            final progress = entry['progress'] as int? ?? 0;
-            final maxCount = media['episodes'] as int? ?? media['chapters'] as int?;
-            final volProgress = entry['progressVolumes'] as int? ?? 0;
-            final maxVols = media['volumes'] as int?;
-            final repeatCount = entry['repeat'] as int? ?? 0;
-            final canIncProg = onIncrementProgress != null &&
-                MediaProgressUtil.canIncrementProgress(
-                  status: status,
-                  progress: progress,
-                  media: media,
-                );
-            final canIncVol = onIncrementVolume != null &&
-                MediaProgressUtil.canIncrementVolume(
-                  status: status,
-                  progressVolumes: volProgress,
-                  media: media,
-                );
-
-            return MediaCard(
-              media: media,
-              mode: MediaCardMode.grid,
-              accentColor: accentColor,
-              titlePreference: titleLanguage,
-              listStatus: status,
-              userProgress: progress,
-              userVolumeProgress: isManga ? volProgress : null,
-              userScore: (entry['score'] as num?)?.toDouble(),
-              scoreFormat: scoreFormat,
-              onTap: () => _navigateToDetail(context, media['id']),
-              onUpdateScore: onUpdateScore != null ? () => onUpdateScore(entry) : null,
-              onIncrementProgress: canIncProg
-                  ? () => onIncrementProgress(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        progress,
-                        maxCount,
-                        maxVols,
-                        repeatCount,
-                      )
-                  : null,
-              onIncrementVolume: canIncVol
-                  ? () => onIncrementVolume(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        volProgress,
-                        maxVols,
-                      )
-                  : null,
-            );
-          },
+          itemBuilder: (context, index) => _buildMediaCardForEntry(
+            context,
+            entries[index],
+            mode: MediaCardMode.grid,
+            fallbackStatus: status,
+            accentColor: accentColor,
+            scoreFormat: scoreFormat,
+            titleLanguage: titleLanguage,
+            isManga: isManga,
+            onIncrementProgress: onIncrementProgress,
+            onIncrementVolume: onIncrementVolume,
+            onUpdateScore: onUpdateScore,
+          ),
         );
 
       case MediaCardMode.compact:
@@ -1161,59 +1270,19 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           itemCount: entries.length,
           separatorBuilder: (context, index) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final entry = entries[index];
-            final media = entry['media'] as Map<String, dynamic>;
-            final progress = entry['progress'] as int? ?? 0;
-            final maxCount = media['episodes'] as int? ?? media['chapters'] as int?;
-            final volProgress = entry['progressVolumes'] as int? ?? 0;
-            final maxVols = media['volumes'] as int?;
-            final repeatCount = entry['repeat'] as int? ?? 0;
-            final canIncProg = onIncrementProgress != null &&
-                MediaProgressUtil.canIncrementProgress(
-                  status: status,
-                  progress: progress,
-                  media: media,
-                );
-            final canIncVol = onIncrementVolume != null &&
-                MediaProgressUtil.canIncrementVolume(
-                  status: status,
-                  progressVolumes: volProgress,
-                  media: media,
-                );
-
-            return MediaCard(
-              media: media,
-              mode: MediaCardMode.compact,
-              accentColor: accentColor,
-              titlePreference: titleLanguage,
-              listStatus: status,
-              userProgress: progress,
-              userVolumeProgress: isManga ? volProgress : null,
-              userScore: (entry['score'] as num?)?.toDouble(),
-              scoreFormat: scoreFormat,
-              onTap: () => _navigateToDetail(context, media['id']),
-              onUpdateScore: onUpdateScore != null ? () => onUpdateScore(entry) : null,
-              onIncrementProgress: canIncProg
-                  ? () => onIncrementProgress(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        progress,
-                        maxCount,
-                        maxVols,
-                        repeatCount,
-                      )
-                  : null,
-              onIncrementVolume: canIncVol
-                  ? () => onIncrementVolume(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        volProgress,
-                        maxVols,
-                      )
-                  : null,
-            );
-          },
+          itemBuilder: (context, index) => _buildMediaCardForEntry(
+            context,
+            entries[index],
+            mode: MediaCardMode.compact,
+            fallbackStatus: status,
+            accentColor: accentColor,
+            scoreFormat: scoreFormat,
+            titleLanguage: titleLanguage,
+            isManga: isManga,
+            onIncrementProgress: onIncrementProgress,
+            onIncrementVolume: onIncrementVolume,
+            onUpdateScore: onUpdateScore,
+          ),
         );
 
       // Model 1: Neo-Card Detailed (Default)
@@ -1222,59 +1291,19 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           itemCount: entries.length,
           separatorBuilder: (context, index) => const SizedBox(height: 10),
-          itemBuilder: (context, index) {
-            final entry = entries[index];
-            final media = entry['media'] as Map<String, dynamic>;
-            final progress = entry['progress'] as int? ?? 0;
-            final maxCount = media['episodes'] as int? ?? media['chapters'] as int?;
-            final volProgress = entry['progressVolumes'] as int? ?? 0;
-            final maxVols = media['volumes'] as int?;
-            final repeatCount = entry['repeat'] as int? ?? 0;
-            final canIncProg = onIncrementProgress != null &&
-                MediaProgressUtil.canIncrementProgress(
-                  status: status,
-                  progress: progress,
-                  media: media,
-                );
-            final canIncVol = onIncrementVolume != null &&
-                MediaProgressUtil.canIncrementVolume(
-                  status: status,
-                  progressVolumes: volProgress,
-                  media: media,
-                );
-
-            return MediaCard(
-              media: media,
-              mode: MediaCardMode.list,
-              accentColor: accentColor,
-              titlePreference: titleLanguage,
-              listStatus: status,
-              userProgress: progress,
-              userVolumeProgress: isManga ? volProgress : null,
-              userScore: (entry['score'] as num?)?.toDouble(),
-              scoreFormat: scoreFormat,
-              onTap: () => _navigateToDetail(context, media['id']),
-              onUpdateScore: onUpdateScore != null ? () => onUpdateScore(entry) : null,
-              onIncrementProgress: canIncProg
-                  ? () => onIncrementProgress(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        progress,
-                        maxCount,
-                        maxVols,
-                        repeatCount,
-                      )
-                  : null,
-              onIncrementVolume: canIncVol
-                  ? () => onIncrementVolume(
-                        entry['id'] as int,
-                        media['id'] as int,
-                        volProgress,
-                        maxVols,
-                      )
-                  : null,
-            );
-          },
+          itemBuilder: (context, index) => _buildMediaCardForEntry(
+            context,
+            entries[index],
+            mode: MediaCardMode.list,
+            fallbackStatus: status,
+            accentColor: accentColor,
+            scoreFormat: scoreFormat,
+            titleLanguage: titleLanguage,
+            isManga: isManga,
+            onIncrementProgress: onIncrementProgress,
+            onIncrementVolume: onIncrementVolume,
+            onUpdateScore: onUpdateScore,
+          ),
         );
     }
   }

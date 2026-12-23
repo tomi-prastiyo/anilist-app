@@ -10,7 +10,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/utils/clipboard_util.dart';
 import '../../../core/utils/media_progress_util.dart';
+import '../../../core/utils/media_status_util.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../shared/badges/format_chip.dart';
 import '../../../shared/badges/score_badge.dart';
@@ -19,6 +21,7 @@ import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
 import '../../../shared/state/favourite_sync_store.dart';
 import '../../../shared/widgets/airing_countdown.dart';
+import '../../../shared/widgets/copyable_text_row.dart';
 import '../../../shared/widgets/external_link_chip.dart';
 import '../../../shared/widgets/favourite_icon_button.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -34,6 +37,7 @@ import 'widgets/media_detail_tabs.dart';
 import 'widgets/media_info_grid.dart';
 import 'widgets/media_mutual_friends_card.dart';
 import 'widgets/media_overview_sections.dart';
+import 'widgets/media_stats_and_tags_section.dart';
 import 'widgets/media_theme_songs_card.dart';
 
 class MediaDetailScreen extends ConsumerStatefulWidget {
@@ -387,22 +391,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
   }
 
   Color _statusButtonColor(BuildContext context, String? status) {
-    switch (status?.toUpperCase()) {
-      case 'CURRENT':
-        return context.isYuYuYu ? context.appAccent : AppColors.statusWatching;
-      case 'REPEATING':
-        return AppColors.statusRepeating;
-      case 'COMPLETED':
-        return AppColors.statusCompleted;
-      case 'PAUSED':
-        return AppColors.statusPaused;
-      case 'DROPPED':
-        return AppColors.statusDropped;
-      case 'PLANNING':
-        return AppColors.statusPlanning;
-      default:
-        return context.appAccent;
+    if (status?.toUpperCase() == 'CURRENT' && context.isYuYuYu) {
+      return context.appAccent;
     }
+    return MediaStatusUtil.statusColor(status, fallback: context.appAccent);
   }
 
   @override
@@ -455,7 +447,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontWeight: FontWeight.w800,
                   fontSize: 16,
                   color: context.appTextPrimary,
@@ -481,6 +472,77 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                   useDarkBackdrop: true,
                   onPressed: _toggleFavourite,
                 ),
+              Builder(
+                builder: (context) {
+                  final mediaTypeLower =
+                      (media['type'] as String? ?? 'ANIME').toLowerCase();
+                  final siteUrl = media['siteUrl'] as String? ??
+                      'https://anilist.co/$mediaTypeLower/${widget.mediaId}';
+                  return PopupMenuButton<String>(
+                    tooltip: 'Copy & share options',
+                    color: context.appSurface,
+                    icon: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.more_vert_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    onSelected: (value) {
+                      if (value == 'copy_title') {
+                        ClipboardUtil.copy(context, title, label: 'title');
+                      } else if (value == 'copy_link') {
+                        ClipboardUtil.copy(
+                          context,
+                          siteUrl,
+                          label: 'AniList link',
+                        );
+                      } else if (value == 'open_web') {
+                        _launchExternalUrl(siteUrl);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem<String>(
+                        value: 'copy_title',
+                        child: Row(
+                          children: [
+                            Icon(Icons.copy_rounded, size: 17),
+                            SizedBox(width: 8),
+                            Text('Copy Title', style: TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'copy_link',
+                        child: Row(
+                          children: [
+                            Icon(Icons.link_rounded, size: 17),
+                            SizedBox(width: 8),
+                            Text('Copy AniList Link',
+                                style: TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'open_web',
+                        child: Row(
+                          children: [
+                            Icon(Icons.open_in_new_rounded, size: 17),
+                            SizedBox(width: 8),
+                            Text('Open on AniList',
+                                style: TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -549,30 +611,65 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: 'Overpass',
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: context.appTextPrimary,
+                              InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () => ClipboardUtil.copy(
+                                  context,
+                                  title,
+                                  label: 'title',
+                                ),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 1),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            color: context.appTextPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Icon(
+                                          Icons.copy_rounded,
+                                          size: 13,
+                                          color: context.appTextMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               if ((media['title']?['english'] as String?) != null &&
                                   (media['title']?['english'] as String).isNotEmpty &&
                                   media['title']?['english'] != title) ...[
                                 const SizedBox(height: 2),
-                                Text(
-                                  media['title']['english'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: 'Overpass',
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: context.appTextSecondary,
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(4),
+                                  onTap: () => ClipboardUtil.copy(
+                                    context,
+                                    media['title']['english'] as String,
+                                    label: 'English title',
+                                  ),
+                                  child: Text(
+                                    media['title']['english'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.appTextSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -627,13 +724,11 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                             backgroundColor: entry != null
                                 ? _statusButtonColor(context, entry['status'] as String?)
                                 : context.appAccent,
-                            foregroundColor: (entry != null
-                                        ? _statusButtonColor(context, entry['status'] as String?)
-                                        : context.appAccent)
-                                    .computeLuminance() >
-                                0.55
-                                ? Colors.black
-                                : Colors.white,
+                            foregroundColor: AppColors.foregroundOn(
+                              entry != null
+                                  ? _statusButtonColor(context, entry['status'] as String?)
+                                  : context.appAccent,
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: AppSpacing.borderRadius12,
@@ -684,7 +779,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                 : Text(
                                     isAnime ? '+1 Ep' : '+1 Ch',
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13,
                                     ),
@@ -730,8 +824,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 labelColor: context.appAccent,
                 unselectedLabelColor: context.appTextSecondary,
                 labelPadding: EdgeInsets.zero,
-                labelStyle: const TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w800, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(fontFamily: 'Overpass', fontWeight: FontWeight.w600, fontSize: 13),
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 tabs: const [
                   Tab(text: 'Overview'),
                   Tab(text: 'Characters'),
@@ -742,18 +836,20 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
             ),
           ),
         ],
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildOverviewTab(media, titleLang: titleLang, includeAdult: includeAdult),
-            MediaCharactersTab(media: media),
-            MediaStaffTab(media: media),
-            MediaRelationsTab(
-              media: media,
-              titlePreference: titleLang,
-              includeAdult: includeAdult,
-            ),
-          ],
+        body: SelectionArea(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildOverviewTab(media, titleLang: titleLang, includeAdult: includeAdult),
+              MediaCharactersTab(media: media),
+              MediaStaffTab(media: media),
+              MediaRelationsTab(
+                media: media,
+                titlePreference: titleLang,
+                includeAdult: includeAdult,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -766,12 +862,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
   }) {
     final rawDescription = TextUtil.stripHtml(media['description'] as String?);
     final isAnime = media['type'] == 'ANIME';
-    final tags = (media['tags'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final rankings = (media['rankings'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final genres = (media['genres'] as List?)?.whereType<String>().toList() ?? const [];
+    final tags = (media['tags'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final rankings = (media['rankings'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final trailer = media['trailer'] as Map<String, dynamic>?;
-    final externalLinks = (media['externalLinks'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final externalLinks = (media['externalLinks'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final rawRecNodes =
-        (media['recommendations']?['nodes'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+        (media['recommendations']?['nodes'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final recNodes = includeAdult
         ? rawRecNodes
         : rawRecNodes
@@ -782,42 +879,120 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     final romajiTitle = titleObj?['romaji'] as String?;
     final englishTitle = titleObj?['english'] as String?;
     final nativeTitle = titleObj?['native'] as String?;
-    final synonyms = (media['synonyms'] as List?)?.cast<String>() ?? [];
+    final synonyms = (media['synonyms'] as List?)?.whereType<String>().toList() ?? const [];
+    final entry = media['mediaListEntry'] as Map<String, dynamic>?;
+    final personalNotes = (entry?['notes'] as String?)?.trim() ?? '';
 
-    // Synopsis truncation logic
-    final isLongSynopsis = rawDescription.length > 250;
+    // Word-safe synopsis truncation (never splits words or emojis)
+    final isLongSynopsis = rawDescription.characters.length > 260;
     final displayDescription = (!isLongSynopsis || _isSynopsisExpanded)
         ? rawDescription
-        : '${rawDescription.substring(0, 250)}...';
+        : TextUtil.truncateWords(rawDescription, maxChars: 260);
 
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       children: [
-        // Mutual Friends Activity
+        // 1. Mutual Friends Activity
         if (_followingFriends.isNotEmpty)
           MediaMutualFriendsCard(friends: _followingFriends, isAnime: isAnime),
 
-        // Synopsis Section
+        // 2. Compact Key Stats Strip (Score, Mean, Popularity, Favorites, Rank)
+        MediaKeyStatsStrip(media: media),
+
+        // 3. Personal Notes Card (only when user wrote notes on this entry)
+        if (personalNotes.isNotEmpty) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: context.appCard,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: context.appAccent.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.sticky_note_2_outlined,
+                        size: 16, color: context.appAccent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Personal Notes',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: context.appTextPrimary,
+                        ),
+                      ),
+                    ),
+                    CopyIconButton(
+                      text: personalNotes,
+                      label: 'notes',
+                      size: 15,
+                    ),
+                    TextButton(
+                      onPressed: _openEditor,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 28),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Edit',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: context.appAccent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  personalNotes,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: context.appTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        // 4. Synopsis Section (selectable + 1-tap copy + word-safe truncation)
         if (rawDescription.isNotEmpty) ...[
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Synopsis',
                 style: TextStyle(
-                  fontFamily: 'Overpass',
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: context.appTextPrimary,
                 ),
               ),
+              const SizedBox(width: 2),
+              CopyIconButton(
+                text: rawDescription,
+                label: 'synopsis',
+                size: 15,
+              ),
+              const Spacer(),
               if (isLongSynopsis)
                 GestureDetector(
                   onTap: () => setState(() => _isSynopsisExpanded = !_isSynopsisExpanded),
                   child: Text(
                     _isSynopsisExpanded ? 'Show Less' : 'Read More',
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: context.appAccent,
@@ -826,12 +1001,12 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           MarkdownBody(
             data: displayDescription,
+            selectable: true,
             styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
               p: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 13.5,
                 color: context.appTextSecondary,
                 height: 1.5,
@@ -841,11 +1016,17 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           const SizedBox(height: 18),
         ],
 
-        // Media Info Grid (Structured 2-column details)
+        // 5. Interactive Genres & Tags (prominent, spoiler-safe, expandable)
+        MediaGenresTagsSection(
+          genres: genres,
+          tags: tags,
+          isAnime: isAnime,
+        ),
+
+        // 6. Media Info Grid (Structured 2-column details)
         Text(
           'Information',
           style: TextStyle(
-            fontFamily: 'Overpass',
             fontSize: 16,
             fontWeight: FontWeight.w800,
             color: context.appTextPrimary,
@@ -859,23 +1040,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           isManga: !isAnime,
           anilistAverageScore: (media['averageScore'] as num?)?.toDouble(),
         ),
-        const SizedBox(height: 4),
-
-        // Official Rankings Highlights
         if (rankings.isNotEmpty) ...[
+          const SizedBox(height: 6),
           MediaRankingsStrip(rankings: rankings),
-          const SizedBox(height: 18),
         ],
+        const SizedBox(height: 18),
 
-        // Official Trailer Card (YouTube)
-        if (trailer != null &&
-            (trailer['site'] as String?)?.toLowerCase() == 'youtube' &&
-            (trailer['id'] as String?)?.isNotEmpty == true) ...[
-          MediaTrailerCard(trailer: trailer),
-          const SizedBox(height: 18),
-        ],
-
-        // Alternative Titles Section (All Versions: Romaji, English, Native, Synonyms)
+        // 7. Alternative Titles Section (1-tap copyable Romaji/English/Native/Synonyms)
         MediaTitlesCard(
           romaji: romajiTitle,
           english: englishTitle,
@@ -883,7 +1054,15 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           synonyms: synonyms,
         ),
 
-        // Opening & Ending Theme Songs (for Anime)
+        // 8. Official Trailer Card (YouTube)
+        if (trailer != null &&
+            (trailer['site'] as String?)?.toLowerCase() == 'youtube' &&
+            (trailer['id'] as String?)?.isNotEmpty == true) ...[
+          MediaTrailerCard(trailer: trailer),
+          const SizedBox(height: 18),
+        ],
+
+        // 9. Opening & Ending Theme Songs (for Anime)
         if (isAnime) ...[
           MediaThemeSongsCard(
             animeTitle: title,
@@ -891,69 +1070,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
             endings: _themes['endings'] ?? [],
             insertSongs: _themes['insertSongs'] ?? [],
             isLoading: _isLoadingThemes,
-          ),
-          const SizedBox(height: 18),
-        ],
-
-        // Tags with percentage rank
-        if (tags.isNotEmpty) ...[
-          Text(
-            'Tags',
-            style: TextStyle(
-              fontFamily: 'Overpass',
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: context.appTextPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: tags.take(12).map((tag) {
-              final name = tag['name'] as String? ?? '';
-              final rank = tag['rank'] as int? ?? 0;
-              final isSpoiler = tag['isMediaSpoiler'] as bool? ?? false;
-
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: isSpoiler
-                      ? AppColors.statusDropped.withValues(alpha: 0.15)
-                      : context.appCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSpoiler
-                        ? AppColors.statusDropped.withValues(alpha: 0.4)
-                        : context.appBorder,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isSpoiler ? AppColors.statusDropped : context.appTextPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$rank%',
-                      style: TextStyle(
-                        fontFamily: 'Overpass',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: context.appAccent,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
           ),
           const SizedBox(height: 18),
         ],
@@ -995,7 +1111,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                 Text(
                   'External Links',
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: context.appTextPrimary,
@@ -1030,7 +1145,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           Text(
             'Community Recommendations',
             style: TextStyle(
-              fontFamily: 'Overpass',
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: context.appTextPrimary,
@@ -1088,7 +1202,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   child: Text(
                                     '${recScore.toInt()}%',
                                     style: const TextStyle(
-                                      fontFamily: 'Overpass',
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFFFFB703),
@@ -1104,7 +1217,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: 'Overpass',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: context.appTextPrimary,

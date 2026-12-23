@@ -29,7 +29,7 @@ class ActivityFilterToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fgOnAccent =
-        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
+        AppColors.foregroundOn(accentColor);
 
     return Row(
       children: [
@@ -81,7 +81,6 @@ class ActivityFilterToolbar extends StatelessWidget {
                     Text(
                       'Post',
                       style: TextStyle(
-                        fontFamily: 'Overpass',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: fgOnAccent,
@@ -131,7 +130,6 @@ class ActivityFilterToolbar extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Overpass',
                 fontSize: 11.5,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 color: selected ? accentColor : context.appTextSecondary,

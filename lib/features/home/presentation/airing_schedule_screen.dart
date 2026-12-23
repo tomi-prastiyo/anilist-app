@@ -229,7 +229,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                           Text(
                             dayTitle,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                               color: isSelected ? onAccent : context.appTextPrimary,
@@ -239,7 +238,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                           Text(
                             dayNumber,
                             style: TextStyle(
-                              fontFamily: 'Overpass',
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                               color: isSelected
@@ -265,7 +263,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                 Text(
                   DateFormat('EEEE, MMMM d, yyyy').format(selectedDate),
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: context.appTextSecondary,
@@ -406,7 +403,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                                                         child: Text(
                                                           isAired ? 'Aired' : 'Ep $episode in $countdown',
                                                           style: TextStyle(
-                                                            fontFamily: 'Overpass',
                                                             fontSize: 9.5,
                                                             fontWeight: FontWeight.w800,
                                                             color: isAired ? AppColors.scoreHigh : AppColors.statusBehind,
@@ -419,7 +415,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                                                   Text(
                                                     exactTime,
                                                     style: TextStyle(
-                                                      fontFamily: 'Overpass',
                                                       fontSize: 10,
                                                       fontWeight: FontWeight.w700,
                                                       color: context.appTextMuted,
@@ -435,7 +430,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontWeight: FontWeight.w800,
                                                   fontSize: 13.5,
                                                   color: context.appTextPrimary,
@@ -449,7 +443,6 @@ class _AiringScheduleScreenState extends ConsumerState<AiringScheduleScreen> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontFamily: 'Overpass',
                                                   fontSize: 10.5,
                                                   color: context.appTextSecondary,
                                                 ),

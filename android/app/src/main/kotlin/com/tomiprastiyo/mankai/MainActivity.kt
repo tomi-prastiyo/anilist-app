@@ -3,12 +3,20 @@ package com.tomiprastiyo.mankai
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.MediaPlayer
 import android.media.MediaScannerConnection
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -22,6 +30,7 @@ import com.tomiprastiyo.mankai.notifications.MankaiNotificationManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -31,8 +40,13 @@ class MainActivity : FlutterActivity() {
         private const val PROFILE_MEDIA_CHANNEL = "com.tomiprastiyo.mankai/profile_media"
         private const val NOTIFICATIONS_CHANNEL = "com.tomiprastiyo.mankai/notifications"
         private const val AUTH_CALLBACK_CHANNEL = "com.tomiprastiyo.mankai/auth_callback"
+        private const val APP_INFO_CHANNEL = "com.tomiprastiyo.mankai/app_info"
+        private const val BACKUP_CHANNEL = "com.tomiprastiyo.mankai/backup"
         private const val REQUEST_PICK_IMAGE = 4102
         private const val REQUEST_NOTIF_PERMISSION = 4103
+        private const val REQUEST_CREATE_BACKUP = 4104
+        private const val REQUEST_OPEN_BACKUP = 4105
+        private const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
     }
 
     private var audioChannel: MethodChannel? = null
@@ -40,6 +54,9 @@ class MainActivity : FlutterActivity() {
     private var authCallbackChannel: MethodChannel? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingBackupSaveResult: MethodChannel.Result? = null
+    private var pendingBackupSaveJson: String? = null
+    private var pendingBackupOpenResult: MethodChannel.Result? = null
     private var pendingNotificationRoute: String? = null
     private var pendingAuthCallbackUri: String? = null
     private var themePlayer: MediaPlayer? = null
@@ -50,6 +67,77 @@ class MainActivity : FlutterActivity() {
     private var fadeRunnable: Runnable? = null
     private var currentFadeInMs: Int = 0
     private var currentTargetVolume: Float = 1.0f
+    private var currentTrackTitle: String? = null
+    private var currentTrackArtist: String? = null
+    private var currentTrackAnime: String? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus: Boolean = false
+    private var pausedByAudioFocus: Boolean = false
+    private var isDucked: Boolean = false
+    private var noisyReceiverRegistered: Boolean = false
+    private var mediaSession: MediaSession? = null
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        runOnUiThread {
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    pausedByAudioFocus = false
+                    isDucked = false
+                    pauseThemePlayer()
+                    abandonThemeAudioFocus()
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    val wasPlaying = try {
+                        themePlayer?.isPlaying == true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (wasPlaying) {
+                        pausedByAudioFocus = true
+                        pauseThemePlayer()
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    isDucked = true
+                    cancelFade()
+                    try {
+                        val duckedVol = (currentTargetVolume * 0.25f).coerceIn(0.05f, 1f)
+                        themePlayer?.setVolume(duckedVol, duckedVol)
+                    } catch (_: Exception) {}
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    isDucked = false
+                    if (pausedByAudioFocus) {
+                        pausedByAudioFocus = false
+                        resumeThemePlayer(fadeInMs = 300)
+                    } else {
+                        try {
+                            themePlayer?.setVolume(currentTargetVolume, currentTargetVolume)
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+    }
+
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                runOnUiThread {
+                    val isPlaying = try {
+                        themePlayer?.isPlaying == true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (isPlaying) {
+                        pausedByAudioFocus = false
+                        pauseThemePlayer()
+                    }
+                }
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -116,49 +204,29 @@ class MainActivity : FlutterActivity() {
                         val urls = call.argument<List<String>>("urls")
                         val fadeInMs = (call.argument<Number>("fadeInMs")?.toInt() ?: 0).coerceAtLeast(0)
                         val volume = (call.argument<Number>("volume")?.toFloat() ?: 1.0f).coerceIn(0f, 1f)
+                        val title = call.argument<String>("title")
+                        val artist = call.argument<String>("artist")
+                        val animeTitle = call.argument<String>("animeTitle")
                         if (trackId.isNullOrBlank() || urls.isNullOrEmpty()) {
                             result.error("INVALID_ARGS", "Missing trackId or URLs", null)
                             return@setMethodCallHandler
                         }
-                        playThemeUrls(trackId, urls, fadeInMs, volume)
+                        playThemeUrls(trackId, urls, fadeInMs, volume, title, artist, animeTitle)
                         result.success(true)
                     }
                     "pause" -> {
-                        cancelFade()
-                        try {
-                            if (themePlayer?.isPlaying == true) {
-                                themePlayer?.pause()
-                                notifyAudioState(currentTrackId, "paused")
-                            }
-                        } catch (_: Exception) {}
+                        pausedByAudioFocus = false
+                        pauseThemePlayer()
                         result.success(true)
                     }
                     "resume" -> {
                         val fadeInMs = (call.argument<Number>("fadeInMs")?.toInt() ?: 0).coerceAtLeast(0)
-                        try {
-                            val mp = themePlayer
-                            if (mp != null && !mp.isPlaying) {
-                                cancelFade()
-                                if (fadeInMs > 0) {
-                                    mp.setVolume(0f, 0f)
-                                    mp.start()
-                                    startFadeIn(mp, fadeInMs, currentTargetVolume)
-                                } else {
-                                    mp.setVolume(currentTargetVolume, currentTargetVolume)
-                                    mp.start()
-                                }
-                                notifyAudioState(currentTrackId, "playing")
-                            }
-                        } catch (_: Exception) {
-                            releaseThemePlayer()
-                            notifyAudioState(currentTrackId, "error")
-                        }
+                        pausedByAudioFocus = false
+                        resumeThemePlayer(fadeInMs)
                         result.success(true)
                     }
                     "stop" -> {
-                        val prevId = currentTrackId
-                        releaseThemePlayer()
-                        notifyAudioState(prevId, "stopped")
+                        stopThemePlayer()
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -316,15 +384,295 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_INFO_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppVersion" -> {
+                        val version = try {
+                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            pkgInfo.versionName ?: ""
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        result.success(version)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BACKUP_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveBackupFile" -> {
+                        val fileName = call.argument<String>("fileName") ?: "mankai-backup.json"
+                        val jsonContent = call.argument<String>("jsonContent")
+                        if (jsonContent.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Backup JSON content is empty.", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingBackupSaveResult?.success(false)
+                        pendingBackupSaveResult = result
+                        pendingBackupSaveJson = jsonContent
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        try {
+                            startActivityForResult(intent, REQUEST_CREATE_BACKUP)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingBackupSaveResult = null
+                            pendingBackupSaveJson = null
+                            result.error("NO_FILE_PICKER", "No document creator available on this device.", null)
+                        }
+                    }
+                    "pickBackupFile" -> {
+                        pendingBackupOpenResult?.success(null)
+                        pendingBackupOpenResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("application/json", "text/plain", "application/octet-stream")
+                            )
+                        }
+                        try {
+                            startActivityForResult(intent, REQUEST_OPEN_BACKUP)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingBackupOpenResult = null
+                            result.error("NO_FILE_PICKER", "No file picker available on this device.", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
-    private fun playThemeUrls(trackId: String, urls: List<String>, fadeInMs: Int = 0, volume: Float = 1.0f) {
+    private fun ensureAudioManager(): AudioManager? {
+        if (audioManager == null) {
+            audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }
+        return audioManager
+    }
+
+    private fun requestThemeAudioFocus(): Boolean {
+        val manager = ensureAudioManager() ?: return true
+        if (hasAudioFocus) return true
+        val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+                .also { audioFocusRequest = it }
+            manager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            manager.requestAudioFocus(
+                audioFocusListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+        }
+        hasAudioFocus = res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return hasAudioFocus
+    }
+
+    private fun abandonThemeAudioFocus() {
+        val manager = audioManager ?: return
+        if (!hasAudioFocus && audioFocusRequest == null) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                manager.abandonAudioFocus(audioFocusListener)
+            }
+        } catch (_: Exception) {}
+        hasAudioFocus = false
+    }
+
+    private fun registerNoisyReceiver() {
+        if (noisyReceiverRegistered) return
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(noisyReceiver, filter)
+            }
+            noisyReceiverRegistered = true
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterNoisyReceiver() {
+        if (!noisyReceiverRegistered) return
+        try {
+            unregisterReceiver(noisyReceiver)
+        } catch (_: Exception) {}
+        noisyReceiverRegistered = false
+    }
+
+    private fun ensureMediaSession(): MediaSession {
+        mediaSession?.let { return it }
+        return MediaSession(this, "MankaiThemeAudio").apply {
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() {
+                    pausedByAudioFocus = false
+                    resumeThemePlayer(fadeInMs = 0)
+                }
+
+                override fun onPause() {
+                    pausedByAudioFocus = false
+                    pauseThemePlayer()
+                }
+
+                override fun onStop() {
+                    stopThemePlayer()
+                }
+            })
+        }.also { mediaSession = it }
+    }
+
+    private fun updateMediaSessionMetadata(
+        title: String?,
+        artist: String?,
+        animeTitle: String?
+    ) {
+        val session = ensureMediaSession()
+        val metadata = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title ?: "Anime Theme")
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist ?: "Mankai")
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, animeTitle ?: "Mankai")
+            .build()
+        session.setMetadata(metadata)
+    }
+
+    private fun updateMediaSessionState(playbackState: Int) {
+        val session = mediaSession ?: if (
+            playbackState == PlaybackState.STATE_STOPPED ||
+            playbackState == PlaybackState.STATE_NONE
+        ) {
+            return
+        } else {
+            ensureMediaSession()
+        }
+        val actions = PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_STOP
+        val state = PlaybackState.Builder()
+            .setActions(actions)
+            .setState(playbackState, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+            .build()
+        session.setPlaybackState(state)
+        session.isActive = playbackState == PlaybackState.STATE_PLAYING ||
+            playbackState == PlaybackState.STATE_PAUSED ||
+            playbackState == PlaybackState.STATE_BUFFERING
+    }
+
+    private fun releaseMediaSession() {
+        try {
+            mediaSession?.let { session ->
+                session.isActive = false
+                session.release()
+            }
+        } catch (_: Exception) {}
+        mediaSession = null
+    }
+
+    private fun pauseThemePlayer() {
+        cancelFade()
+        try {
+            if (themePlayer?.isPlaying == true) {
+                themePlayer?.pause()
+                updateMediaSessionState(PlaybackState.STATE_PAUSED)
+                notifyAudioState(currentTrackId, "paused")
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun resumeThemePlayer(fadeInMs: Int) {
+        try {
+            val mp = themePlayer ?: return
+            if (mp.isPlaying) return
+            if (!requestThemeAudioFocus()) {
+                notifyAudioState(currentTrackId, "paused")
+                return
+            }
+            registerNoisyReceiver()
+            cancelFade()
+            val targetVol = if (isDucked) {
+                (currentTargetVolume * 0.25f).coerceIn(0.05f, 1f)
+            } else {
+                currentTargetVolume
+            }
+            if (fadeInMs > 0) {
+                mp.setVolume(0f, 0f)
+                mp.start()
+                startFadeIn(mp, fadeInMs, targetVol)
+            } else {
+                mp.setVolume(targetVol, targetVol)
+                mp.start()
+            }
+            updateMediaSessionState(PlaybackState.STATE_PLAYING)
+            notifyAudioState(currentTrackId, "playing")
+        } catch (_: Exception) {
+            val failedId = currentTrackId
+            releaseThemePlayer()
+            notifyAudioState(failedId, "error")
+        }
+    }
+
+    private fun stopThemePlayer() {
+        val prevId = currentTrackId
+        releaseThemePlayer()
+        notifyAudioState(prevId, "stopped")
+    }
+
+    private fun playThemeUrls(
+        trackId: String,
+        urls: List<String>,
+        fadeInMs: Int = 0,
+        volume: Float = 1.0f,
+        title: String? = null,
+        artist: String? = null,
+        animeTitle: String? = null
+    ) {
         releaseThemePlayer()
         currentTrackId = trackId
         pendingUrls = urls
         pendingUrlIndex = 0
         currentFadeInMs = fadeInMs
         currentTargetVolume = volume.coerceIn(0f, 1f)
+        currentTrackTitle = title?.takeIf { it.isNotBlank() }
+        currentTrackArtist = artist?.takeIf { it.isNotBlank() }
+        currentTrackAnime = animeTitle?.takeIf { it.isNotBlank() }
+        pausedByAudioFocus = false
+        isDucked = false
+
+        if (!requestThemeAudioFocus()) {
+            notifyAudioState(trackId, "paused")
+            return
+        }
+        registerNoisyReceiver()
+        updateMediaSessionMetadata(currentTrackTitle, currentTrackArtist, currentTrackAnime)
+        updateMediaSessionState(PlaybackState.STATE_BUFFERING)
         notifyAudioState(trackId, "loading")
         startNextUrl()
     }
@@ -333,6 +681,7 @@ class MainActivity : FlutterActivity() {
         val trackId = currentTrackId ?: return
         if (pendingUrlIndex >= pendingUrls.size) {
             releaseThemePlayer()
+            updateMediaSessionState(PlaybackState.STATE_ERROR)
             notifyAudioState(trackId, "error")
             return
         }
@@ -349,14 +698,20 @@ class MainActivity : FlutterActivity() {
                 setOnPreparedListener { mp ->
                     if (currentTrackId == trackId && themePlayer === mp) {
                         cancelFade()
+                        val targetVol = if (isDucked) {
+                            (currentTargetVolume * 0.25f).coerceIn(0.05f, 1f)
+                        } else {
+                            currentTargetVolume
+                        }
                         if (currentFadeInMs > 0) {
                             mp.setVolume(0f, 0f)
                             mp.start()
-                            startFadeIn(mp, currentFadeInMs, currentTargetVolume)
+                            startFadeIn(mp, currentFadeInMs, targetVol)
                         } else {
-                            mp.setVolume(currentTargetVolume, currentTargetVolume)
+                            mp.setVolume(targetVol, targetVol)
                             mp.start()
                         }
+                        updateMediaSessionState(PlaybackState.STATE_PLAYING)
                         notifyAudioState(trackId, "playing")
                     }
                 }
@@ -434,6 +789,8 @@ class MainActivity : FlutterActivity() {
 
     private fun releaseThemePlayer() {
         cancelFade()
+        unregisterNoisyReceiver()
+        abandonThemeAudioFocus()
         try {
             themePlayer?.let { mp ->
                 if (mp.isPlaying) mp.stop()
@@ -446,6 +803,12 @@ class MainActivity : FlutterActivity() {
         pendingUrlIndex = 0
         currentFadeInMs = 0
         currentTargetVolume = 1.0f
+        currentTrackTitle = null
+        currentTrackArtist = null
+        currentTrackAnime = null
+        pausedByAudioFocus = false
+        isDucked = false
+        updateMediaSessionState(PlaybackState.STATE_STOPPED)
     }
 
     private fun notifyAudioState(trackId: String?, status: String) {
@@ -523,7 +886,11 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         pendingImagePickResult = null
         pendingPermissionResult = null
+        pendingBackupSaveResult = null
+        pendingBackupSaveJson = null
+        pendingBackupOpenResult = null
         releaseThemePlayer()
+        releaseMediaSession()
         super.onDestroy()
     }
 
@@ -552,6 +919,72 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { cb.success(fileUri) }
                 } catch (_: Exception) {
                     runOnUiThread { cb.success(null) }
+                }
+            }.start()
+        } else if (requestCode == REQUEST_CREATE_BACKUP) {
+            val cb = pendingBackupSaveResult
+            val json = pendingBackupSaveJson
+            pendingBackupSaveResult = null
+            pendingBackupSaveJson = null
+            val targetUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (cb == null) return
+            if (targetUri == null || json == null) {
+                cb.success(false)
+                return
+            }
+            Thread {
+                try {
+                    contentResolver.openOutputStream(targetUri)?.use { output ->
+                        output.write(json.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                    } ?: throw IllegalStateException("Unable to open backup destination stream.")
+                    runOnUiThread { cb.success(true) }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        cb.error("SAVE_FAILED", e.message ?: "Failed to save backup file.", null)
+                    }
+                }
+            }.start()
+        } else if (requestCode == REQUEST_OPEN_BACKUP) {
+            val cb = pendingBackupOpenResult
+            pendingBackupOpenResult = null
+            val sourceUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (cb == null) return
+            if (sourceUri == null) {
+                cb.success(null)
+                return
+            }
+            Thread {
+                try {
+                    val out = ByteArrayOutputStream()
+                    var totalBytes = 0
+                    val buffer = ByteArray(8192)
+                    var exceeded = false
+                    contentResolver.openInputStream(sourceUri)?.use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            totalBytes += read
+                            if (totalBytes > MAX_BACKUP_BYTES) {
+                                exceeded = true
+                                break
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    } ?: throw IllegalStateException("Unable to open selected backup file.")
+
+                    if (exceeded) {
+                        runOnUiThread {
+                            cb.error("FILE_TOO_LARGE", "Backup file exceeds 2 MB limit.", null)
+                        }
+                        return@Thread
+                    }
+                    val content = out.toString(Charsets.UTF_8.name())
+                    runOnUiThread { cb.success(content) }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        cb.error("READ_FAILED", e.message ?: "Failed to read backup file.", null)
+                    }
                 }
             }.start()
         }

@@ -30,6 +30,12 @@ class _DelayedAuthRepository implements AuthRepository {
   Future<UserModel> getViewer() async => const UserModel(id: 1, name: 'Yuuna');
 
   @override
+  Future<void> cacheViewer(UserModel user) async {}
+
+  @override
+  UserModel? getCachedViewer() => null;
+
+  @override
   void loginAsGuest() {}
 
   @override

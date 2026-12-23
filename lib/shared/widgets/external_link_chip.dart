@@ -95,12 +95,11 @@ class ExternalLinkChip extends StatelessWidget {
 
   Widget _buildFallbackGlyph(Color brandColor) {
     final lower = site.toLowerCase();
-    final fg = brandColor.computeLuminance() > 0.6 ? Colors.black : Colors.white;
+    final fg = AppColors.foregroundOn(brandColor, threshold: 0.6);
     if (lower == 'anilist' || lower.contains('anilist')) {
       return Text(
         'AL',
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 9,
           fontWeight: FontWeight.w900,
           color: fg,
@@ -112,7 +111,6 @@ class ExternalLinkChip extends StatelessWidget {
       return Text(
         'MAL',
         style: TextStyle(
-          fontFamily: 'Overpass',
           fontSize: 7.5,
           fontWeight: FontWeight.w900,
           color: fg,
@@ -187,7 +185,6 @@ class ExternalLinkChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Overpass',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: context.appTextPrimary,
@@ -205,7 +202,6 @@ class ExternalLinkChip extends StatelessWidget {
                   child: Text(
                     langTag,
                     style: TextStyle(
-                      fontFamily: 'Overpass',
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
                       color: context.appTextSecondary,
