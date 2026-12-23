@@ -162,7 +162,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
     return null;
   }
 
-  Future<void> _togglePreview(String trackId, List<String> urls, ThemeAudioState audioState) async {
+  Future<void> _togglePreview(
+    String trackId,
+    List<String> urls,
+    ThemeAudioState audioState, {
+    String? title,
+    String? artist,
+  }) async {
     HapticFeedback.lightImpact();
     if (audioState.trackId == trackId) {
       if (audioState.status == ThemeAudioStatus.playing) {
@@ -178,7 +184,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
         return;
       }
     }
-    await ThemeAudioService.instance.play(trackId, urls);
+    await ThemeAudioService.instance.play(
+      trackId,
+      urls,
+      title: title,
+      artist: artist,
+      animeTitle: widget.animeTitle,
+    );
   }
 
   Future<void> _playVideoInApp(
@@ -509,7 +521,13 @@ class _MediaThemeSongsCardState extends State<MediaThemeSongsCard> {
                                       ),
                                 tooltip: isPlayingTrack ? 'Pause preview' : 'Play preview in app',
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => _togglePreview(trackId, audioUrls, audioState),
+                                onPressed: () => _togglePreview(
+                                  trackId,
+                                  audioUrls,
+                                  audioState,
+                                  title: name,
+                                  artist: artist,
+                                ),
                               ),
                             ),
 

@@ -14,6 +14,7 @@ import '../../../../shared/widgets/tactile_scale.dart';
 import '../../../character_staff/presentation/character_detail_screen.dart';
 import '../../../character_staff/presentation/staff_detail_screen.dart';
 import '../../../media_detail/presentation/media_detail_screen.dart';
+import '../../../studio/presentation/studio_detail_screen.dart';
 
 class ProfileFavoritesTab extends ConsumerStatefulWidget {
   final List<Map<String, dynamic>> favAnime;
@@ -867,7 +868,10 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
       children: favStudios.indexed.map((entry) {
         final idx = entry.$1;
         final s = entry.$2;
-        return Container(
+        final studioId = (s['id'] as num?)?.toInt();
+        final studioName = s['name'] as String? ?? 'Studio';
+        final canOpen = studioId != null && studioId > 0;
+        final chip = Container(
           padding: EdgeInsets.symmetric(
             horizontal: compactPadding ? 11 : 13,
             vertical: compactPadding ? 7 : 9,
@@ -909,15 +913,43 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                 ),
               ),
               const SizedBox(width: 7),
-              Text(
-                s['name'] as String? ?? 'Studio',
-                style: TextStyle(
-                  fontSize: compactPadding ? 12 : 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: context.appTextPrimary,
+              Flexible(
+                child: Text(
+                  studioName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compactPadding ? 12 : 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.appTextPrimary,
+                  ),
                 ),
               ),
+              if (canOpen) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 15,
+                  color: context.appTextMuted,
+                ),
+              ],
             ],
+          ),
+        );
+        if (!canOpen) return chip;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(11),
+            onTap: () => Navigator.of(context).push(
+              AppPageRoute(
+                page: StudioDetailScreen(
+                  studioId: studioId,
+                  studioName: studioName,
+                ),
+              ),
+            ),
+            child: chip,
           ),
         );
       }).toList(),

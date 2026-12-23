@@ -200,6 +200,7 @@ class MediaDetailRepository {
           repeat
           notes
           private
+          customLists
           startedAt {
             year
             month

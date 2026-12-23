@@ -39,6 +39,7 @@ class _FakeMediaListRepo extends MediaListRepository {
     int? repeat,
     String? notes,
     bool? isPrivate,
+    List<String>? customLists,
     Map<String, int>? startedAt,
     Map<String, int>? completedAt,
     bool clearStartedAt = false,

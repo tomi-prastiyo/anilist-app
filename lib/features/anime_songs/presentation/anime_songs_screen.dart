@@ -999,6 +999,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
       track.audioUrls,
       fadeInMs: fadeInMs,
       volume: 1.0,
+      title: track.songName,
+      artist: track.artist,
+      animeTitle: track.animeTitle,
     );
   }
 

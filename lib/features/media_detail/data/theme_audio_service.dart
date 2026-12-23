@@ -68,6 +68,9 @@ class ThemeAudioService {
     List<String> urls, {
     int fadeInMs = 0,
     double volume = 1.0,
+    String? title,
+    String? artist,
+    String? animeTitle,
   }) async {
     if (urls.isEmpty) return;
     state.value = ThemeAudioState(trackId: trackId, status: ThemeAudioStatus.loading);
@@ -77,6 +80,10 @@ class ThemeAudioService {
         'urls': urls,
         'fadeInMs': fadeInMs,
         'volume': volume,
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (artist != null && artist.trim().isNotEmpty) 'artist': artist.trim(),
+        if (animeTitle != null && animeTitle.trim().isNotEmpty)
+          'animeTitle': animeTitle.trim(),
       });
     } on MissingPluginException {
       state.value = const ThemeAudioState(status: ThemeAudioStatus.idle);

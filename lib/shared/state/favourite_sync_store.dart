@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum FavouriteKind { anime, manga, character, staff }
+enum FavouriteKind { anime, manga, character, staff, studio }
 
 class _FavouriteOverride {
   final bool isFavourite;

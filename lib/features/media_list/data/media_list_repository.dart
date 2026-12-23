@@ -31,6 +31,7 @@ class MediaListRepository {
             repeat
             notes
             private
+            customLists
             startedAt {
               year
               month
@@ -94,6 +95,7 @@ class MediaListRepository {
       $repeat: Int,
       $notes: String,
       $isPrivate: Boolean,
+      $customLists: [String],
       $startedAt: FuzzyDateInput,
       $completedAt: FuzzyDateInput
     ) {
@@ -107,6 +109,7 @@ class MediaListRepository {
         repeat: $repeat,
         notes: $notes,
         private: $isPrivate,
+        customLists: $customLists,
         startedAt: $startedAt,
         completedAt: $completedAt
       ) {
@@ -118,6 +121,7 @@ class MediaListRepository {
         repeat
         notes
         private
+        customLists
         startedAt {
           year
           month
@@ -253,6 +257,41 @@ class MediaListRepository {
     return mergeMediaListChunks(chunkedLists);
   }
 
+  /// Returns unique, ordered custom list names from raw `MediaListCollection.lists`.
+  static List<String> extractCustomListNames(List<Map<String, dynamic>> lists) {
+    final names = <String>[];
+    final seen = <String>{};
+    for (final group in lists) {
+      if (group['isCustomList'] != true) continue;
+      final name = (group['name'] as String?)?.trim();
+      if (name == null || name.isEmpty) continue;
+      if (seen.add(name)) names.add(name);
+    }
+    return names;
+  }
+
+  /// Parses AniList's `MediaList.customLists` defensively across Map and List formats.
+  static Set<String> parseEntryCustomLists(dynamic rawCustomLists) {
+    final result = <String>{};
+    if (rawCustomLists is Map) {
+      rawCustomLists.forEach((key, value) {
+        if (value == true && key is String && key.trim().isNotEmpty) {
+          result.add(key.trim());
+        }
+      });
+    } else if (rawCustomLists is List) {
+      for (final item in rawCustomLists) {
+        if (item is String && item.trim().isNotEmpty) {
+          result.add(item.trim());
+        } else if (item is Map && item['enabled'] == true) {
+          final name = (item['name'] as String?)?.trim();
+          if (name != null && name.isNotEmpty) result.add(name);
+        }
+      }
+    }
+    return result;
+  }
+
   Future<Map<String, dynamic>> saveMediaListEntry({
     int? id,
     required int mediaId,
@@ -263,6 +302,7 @@ class MediaListRepository {
     int? repeat,
     String? notes,
     bool? isPrivate,
+    List<String>? customLists,
     Map<String, int>? startedAt,
     Map<String, int>? completedAt,
     bool clearStartedAt = false,
@@ -277,6 +317,7 @@ class MediaListRepository {
     if (repeat != null) vars['repeat'] = repeat;
     if (notes != null) vars['notes'] = notes;
     if (isPrivate != null) vars['isPrivate'] = isPrivate;
+    if (customLists != null) vars['customLists'] = customLists;
     if (clearStartedAt) {
       vars['startedAt'] = {'year': null, 'month': null, 'day': null};
     } else if (startedAt != null) {

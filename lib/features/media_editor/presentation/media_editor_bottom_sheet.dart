@@ -57,6 +57,8 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
   bool _clearStartedAt = false;
   bool _clearCompletedAt = false;
   late final bool _isNewEntry;
+  final Set<String> _selectedCustomLists = {};
+  bool _hasCustomListsAvailable = false;
 
   final List<String> _statuses = [
     'CURRENT',
@@ -84,6 +86,36 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
       _startedAt = MediaProgressUtil.todayFuzzyDate();
     }
     _notesController = TextEditingController(text: entry?['notes'] as String? ?? '');
+    _selectedCustomLists.addAll(
+      MediaListRepository.parseEntryCustomLists(entry?['customLists']),
+    );
+    final cachedLists = ref
+            .read(
+              widget.mediaType == 'ANIME'
+                  ? animeListControllerProvider
+                  : mangaListControllerProvider,
+            )
+            .valueOrNull ??
+        const [];
+    final availableNames = MediaListRepository.extractCustomListNames(cachedLists);
+    _hasCustomListsAvailable = availableNames.isNotEmpty;
+    if (_selectedCustomLists.isEmpty && availableNames.isNotEmpty) {
+      for (final group in cachedLists) {
+        if (group['isCustomList'] != true) continue;
+        final name = (group['name'] as String?)?.trim();
+        if (name == null || name.isEmpty) continue;
+        final entries = (group['entries'] as List?) ?? const [];
+        for (final raw in entries) {
+          if (raw is! Map) continue;
+          final rawMedia = raw['media'];
+          final mId = rawMedia is Map ? (rawMedia['id'] as num?)?.toInt() : null;
+          if (mId == widget.mediaId) {
+            _selectedCustomLists.add(name);
+            break;
+          }
+        }
+      }
+    }
   }
 
   @override
@@ -220,6 +252,9 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
         completedAt: _completedAt,
         clearStartedAt: _clearStartedAt,
         clearCompletedAt: _clearCompletedAt,
+        customLists: _hasCustomListsAvailable
+            ? (_selectedCustomLists.toList()..sort())
+            : null,
         notes: _notesController.text.trim(),
       );
 
@@ -666,6 +701,81 @@ class _MediaEditorBottomSheetState extends ConsumerState<MediaEditorBottomSheet>
               ],
             ),
             const SizedBox(height: AppSpacing.p12),
+
+            // Custom Lists (shown only when user has custom lists for this media type)
+            Builder(
+              builder: (context) {
+                final lists = ref
+                        .watch(
+                          widget.mediaType == 'ANIME'
+                              ? animeListControllerProvider
+                              : mangaListControllerProvider,
+                        )
+                        .valueOrNull ??
+                    const [];
+                final availableCustomLists =
+                    MediaListRepository.extractCustomListNames(lists);
+                if (availableCustomLists.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                _hasCustomListsAvailable = true;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.p12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Custom Lists',
+                        style: AppTypography.style(
+                          fontSize: 12.5,
+                          color: context.appTextSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: availableCustomLists.map((listName) {
+                          final selected = _selectedCustomLists.contains(listName);
+                          return FilterChip(
+                            label: Text(
+                              listName,
+                              style: AppTypography.style(
+                                fontSize: 11.5,
+                                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                                color: selected
+                                    ? AppColors.foregroundOn(accent)
+                                    : context.appTextSecondary,
+                              ),
+                            ),
+                            selected: selected,
+                            selectedColor: accent,
+                            backgroundColor: context.appInputSurface,
+                            checkmarkColor: AppColors.foregroundOn(accent),
+                            side: BorderSide(
+                              color: selected ? accent : context.appBorder,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onSelected: (next) {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                if (next) {
+                                  _selectedCustomLists.add(listName);
+                                } else {
+                                  _selectedCustomLists.remove(listName);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
 
             // Notes
             Text(

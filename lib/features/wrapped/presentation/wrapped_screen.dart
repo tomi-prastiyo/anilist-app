@@ -455,6 +455,9 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
       track.audioUrls,
       fadeInMs: fadeInMs,
       volume: 0.65,
+      title: track.songName,
+      artist: track.artist,
+      animeTitle: track.animeTitle,
     );
   }
 
