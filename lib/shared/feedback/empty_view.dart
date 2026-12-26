@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
+import '../../core/constants/pripri_assets.dart';
 import '../../core/constants/yuyuyu_assets.dart';
 import '../../core/theme/theme_provider.dart';
 import '../widgets/mankai_cute_companion.dart';
@@ -24,7 +25,9 @@ class EmptyView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isYuYuYu = context.isYuYuYu;
+    final isPriPri = context.isPrincessPrincipal;
     final heroine = ref.watch(yuyuyuHeroineProvider);
+    final agent = ref.watch(pripriAgentProvider);
 
     return Center(
       child: Padding(
@@ -76,6 +79,62 @@ class EmptyView extends ConsumerWidget {
                   ),
                 ],
               )
+            else if (isPriPri)
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 126,
+                    height: 126,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: agent.accentColor.withValues(alpha: 0.10),
+                      border: Border.all(
+                        color: PriPriAssets.antiqueBrass.withValues(alpha: 0.55),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: Container(
+                        color: PriPriAssets.albionCard,
+                        child: Image.asset(
+                          agent.avatarAsset,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          cacheWidth: 256,
+                          errorBuilder: (context, error, stackTrace) => Icon(
+                            icon,
+                            size: 46,
+                            color: agent.accentColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: PriPriAssets.albionSurface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color:
+                              PriPriAssets.antiqueBrass.withValues(alpha: 0.75),
+                          width: 1,
+                        ),
+                      ),
+                      child: PriPriGearCrestGlyph(
+                        size: 14,
+                        color: agent.accentColor,
+                      ),
+                    ),
+                  ),
+                ],
+              )
             else
               Container(
                 padding: const EdgeInsets.all(AppSpacing.p16),
@@ -107,6 +166,17 @@ class EmptyView extends ConsumerWidget {
               const SizedBox(height: AppSpacing.p8),
               Text(
                 '${heroine.clubTenet} — ${heroine.name.split(' ').first}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontStyle: FontStyle.italic,
+                  color: context.appTextMuted,
+                ),
+              ),
+            ] else if (isPriPri) ...[
+              const SizedBox(height: AppSpacing.p8),
+              Text(
+                '${agent.quote} — ${agent.shortName}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,

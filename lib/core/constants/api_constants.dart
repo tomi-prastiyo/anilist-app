@@ -11,6 +11,7 @@ class ApiConstants {
   static const String anilistAuthUrl =
       '$anilistWebsiteUrl/api/v2/oauth/authorize?client_id=$anilistClientId&response_type=token';
   static const String anilistSignupUrl = '$anilistWebsiteUrl/signup';
+  static const String anilistSettingsUrl = '$anilistWebsiteUrl/settings';
   static const String anilistDeveloperUrl =
       '$anilistWebsiteUrl/settings/developer';
   static const String githubRepoUrl =
@@ -18,7 +19,7 @@ class ApiConstants {
   static const String githubReleasesUrl = '$githubRepoUrl/releases';
   static const String githubLatestReleaseApiUrl =
       'https://api.github.com/repos/tomi-prastiyo/anilist-app/releases/latest';
-  static const String appVersionFallback = '1.11.0';
+  static const String appVersionFallback = '1.12.0';
   static const List<String> amqCdnBases = [
     'https://eudist.animemusicquiz.com',
     'https://naedist.animemusicquiz.com',

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../shared/image/app_network_image.dart';
 
@@ -13,6 +15,8 @@ class YtmGlassFilmStage extends StatelessWidget {
   final String fallbackAsset;
   final Color accentColor;
   final Color secondaryColor;
+  final Color? bgColor;
+  final bool isPriPri;
   final bool snap;
   final Widget child;
 
@@ -23,6 +27,8 @@ class YtmGlassFilmStage extends StatelessWidget {
     required this.fallbackAsset,
     required this.accentColor,
     this.secondaryColor = YuYuYuAssets.shinjuGold,
+    this.bgColor,
+    this.isPriPri = false,
     this.snap = false,
     required this.child,
   });
@@ -60,7 +66,13 @@ class YtmGlassFilmStage extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 borderRadius: BorderRadius.zero,
                               )
-                            : Image.asset(fallbackAsset, fit: BoxFit.contain),
+                            : Image.asset(
+                                fallbackAsset,
+                                fit: isPriPri ? BoxFit.cover : BoxFit.contain,
+                                alignment: isPriPri
+                                    ? const Alignment(0.15, -0.35)
+                                    : Alignment.center,
+                              ),
                       ),
                     ),
                   ),
@@ -79,7 +91,11 @@ class YtmGlassFilmStage extends StatelessWidget {
                 colors: [
                   accentColor.withValues(alpha: 0.28),
                   secondaryColor.withValues(alpha: 0.12),
-                  YuYuYuAssets.twilightBg.withValues(alpha: 0.62),
+                  (bgColor ??
+                          (isPriPri
+                              ? PriPriAssets.albionBg
+                              : YuYuYuAssets.twilightBg))
+                      .withValues(alpha: 0.62),
                 ],
                 stops: const [0.0, 0.45, 1.0],
               ),
@@ -111,6 +127,8 @@ class YtmGlassFilmStage extends StatelessWidget {
                 painter: _SakuraFilmPainter(
                   progress: snap ? 0.35 : ambient.value,
                   accentColor: accentColor,
+                  secondaryColor: secondaryColor,
+                  isPriPri: isPriPri,
                 ),
               ),
             ),
@@ -125,8 +143,15 @@ class YtmGlassFilmStage extends StatelessWidget {
 class _SakuraFilmPainter extends CustomPainter {
   final double progress;
   final Color accentColor;
+  final Color secondaryColor;
+  final bool isPriPri;
 
-  const _SakuraFilmPainter({required this.progress, required this.accentColor});
+  const _SakuraFilmPainter({
+    required this.progress,
+    required this.accentColor,
+    this.secondaryColor = YuYuYuAssets.shinjuGold,
+    this.isPriPri = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -138,13 +163,19 @@ class _SakuraFilmPainter extends CustomPainter {
       final cx = xNorm * size.width;
       final cy = yNorm * (size.height + 24) - 12;
       final isGold = i % 3 == 0;
-      petalPaint.color = (isGold ? YuYuYuAssets.shinjuGold : accentColor)
+      petalPaint.color = (isGold ? secondaryColor : accentColor)
           .withValues(alpha: isGold ? 0.24 : 0.20);
 
       canvas.save();
       canvas.translate(cx, cy);
       canvas.rotate(progress * 2 * math.pi * (i.isEven ? 1 : -1) + i);
-      if (isGold) {
+      if (isPriPri) {
+        if (isGold) {
+          canvas.drawRect(const Rect.fromLTWH(-2.4, -2.4, 4.8, 4.8), petalPaint);
+        } else {
+          canvas.drawCircle(Offset.zero, 2.5, petalPaint);
+        }
+      } else if (isGold) {
         canvas.drawCircle(Offset.zero, 2.2, petalPaint);
       } else {
         canvas.drawOval(const Rect.fromLTWH(-4, -2.2, 8, 4.4), petalPaint);
@@ -155,7 +186,10 @@ class _SakuraFilmPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SakuraFilmPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.accentColor != accentColor;
+      oldDelegate.progress != progress ||
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.secondaryColor != secondaryColor ||
+      oldDelegate.isPriPri != isPriPri;
 }
 
 /// Translucent frosted pill/surface styled for YT Music Glass Film.
@@ -177,9 +211,11 @@ class YtmGlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseCard = context.isPrincessPrincipal
+        ? PriPriAssets.albionCard
+        : YuYuYuAssets.twilightCard;
     final frostedFill =
-        Color.lerp(YuYuYuAssets.twilightCard, Colors.white, fillAlpha)!
-            .withValues(alpha: 0.62);
+        Color.lerp(baseCard, Colors.white, fillAlpha)!.withValues(alpha: 0.62);
     return Container(
       padding: padding,
       decoration: BoxDecoration(
@@ -429,6 +465,9 @@ class WrappedCircularGauge extends StatelessWidget {
             painter: _CircularGaugePainter(
               fraction: (progress * animationProgress).clamp(0.0, 1.0),
               accentColor: accentColor,
+              secondaryColor: context.isPrincessPrincipal
+                  ? PriPriAssets.antiqueBrass
+                  : YuYuYuAssets.shinjuGold,
             ),
           ),
           centerChild,
@@ -441,8 +480,13 @@ class WrappedCircularGauge extends StatelessWidget {
 class _CircularGaugePainter extends CustomPainter {
   final double fraction;
   final Color accentColor;
+  final Color secondaryColor;
 
-  const _CircularGaugePainter({required this.fraction, required this.accentColor});
+  const _CircularGaugePainter({
+    required this.fraction,
+    required this.accentColor,
+    this.secondaryColor = YuYuYuAssets.shinjuGold,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -469,7 +513,7 @@ class _CircularGaugePainter extends CustomPainter {
           ..shader = SweepGradient(
             startAngle: -math.pi / 2,
             endAngle: 1.5 * math.pi,
-            colors: [accentColor, YuYuYuAssets.shinjuGold],
+            colors: [accentColor, secondaryColor],
           ).createShader(rect)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 10
@@ -480,7 +524,9 @@ class _CircularGaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CircularGaugePainter oldDelegate) =>
-      oldDelegate.fraction != fraction || oldDelegate.accentColor != accentColor;
+      oldDelegate.fraction != fraction ||
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.secondaryColor != secondaryColor;
 }
 
 /// Subtle sweeping diagonal golden shimmer for the Finale Bento Poster & #1 Crown.

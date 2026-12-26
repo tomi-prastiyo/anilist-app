@@ -2,16 +2,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../../shared/feedback/error_view.dart';
 import '../../../shared/image/app_network_image.dart';
+import '../../../shared/widgets/mankai_motifs.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../media_detail/data/theme_audio_service.dart';
 import '../data/wrapped_export_service.dart';
 import '../data/wrapped_models.dart';
 import '../data/wrapped_repository.dart';
 import '../data/wrapped_soundtrack_service.dart';
+import '../data/wrapped_theme_profile.dart';
 import 'widgets/wrapped_bento_poster.dart';
 import 'widgets/wrapped_charts.dart';
 import 'widgets/wrapped_motion.dart';
@@ -79,6 +84,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   bool _bentoWidescreen = false;
   int _currentSlide = 0;
   String? _heroOverrideId; // null => Auto sync Persona matchedHeroId
+  String? _agentOverrideId; // null => Auto sync PriPri matched agent
   bool _isExporting = false;
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
@@ -539,11 +545,63 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     return YuYuYuAssets.byId(id);
   }
 
+  PriPriAgent _resolveAutoPriPriAgent(WrappedSummary summary) {
+    final ranked = <({String genre, double score})>[
+      for (int i = 0;
+          i < summary.radarAxes.length && i < summary.genreRadarCurrent.length;
+          i++)
+        (genre: summary.radarAxes[i], score: summary.genreRadarCurrent[i]),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+    final topGenres = ranked.where((e) => e.score > 0).map((e) => e.genre).toList();
+    return PriPriAssets.matchWrappedAgent(
+      topGenres: topGenres,
+      rewatches: summary.animeRewatches + summary.mangaRereads,
+      episodesWatched: summary.episodesWatched,
+    );
+  }
+
+  PriPriAgent _resolvePriPriAgent(WrappedSummary summary) {
+    if (_agentOverrideId != null) {
+      return PriPriAssets.byId(_agentOverrideId);
+    }
+    return _resolveAutoPriPriAgent(summary);
+  }
+
+  Color get _pGold => context.isPrincessPrincipal
+      ? PriPriAssets.antiqueBrass
+      : YuYuYuAssets.shinjuGold;
+  Color get _pGoldSoft => context.isPrincessPrincipal
+      ? PriPriAssets.antiqueBrassSoft
+      : YuYuYuAssets.shinjuGoldSoft;
+  Color get _pSurface => context.isPrincessPrincipal
+      ? PriPriAssets.albionSurface
+      : YuYuYuAssets.twilightSurface;
+  Color get _pCard => context.isPrincessPrincipal
+      ? PriPriAssets.albionCard
+      : YuYuYuAssets.twilightCard;
+  Color get _pTextSecondary => context.isPrincessPrincipal
+      ? PriPriAssets.parchmentSecondary
+      : YuYuYuAssets.blossomTextSecondary;
+
+  WrappedThemeProfile _resolveProfile(WrappedSummary? summary) {
+    if (context.isPrincessPrincipal) {
+      final agent = summary != null
+          ? _resolvePriPriAgent(summary)
+          : ref.read(pripriAgentProvider);
+      return WrappedThemeProfile.fromPriPri(agent);
+    }
+    final hero = summary != null
+        ? _resolveHero(summary)
+        : YuYuYuAssets.heroines.first;
+    return WrappedThemeProfile.fromYuYuYu(hero);
+  }
+
   Future<void> _handleExport({required bool share}) async {
     final summary = _summary;
     if (summary == null || _isExporting) return;
 
     final hero = _resolveHero(summary);
+    final profile = _resolveProfile(summary);
     final titleLanguage = ref.read(titleLanguageProvider);
     final chapters = _buildChapters(summary, hero, titleLanguage);
     final safeIdx = _currentSlide.clamp(0, chapters.length - 1);
@@ -566,16 +624,17 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         return;
       }
 
-      final heroId = hero.id;
+      final partnerId = profile.id;
+      final prefix = profile.isPriPri ? 'Albion_Wrapped' : 'Mankai_Wrapped';
       final fileName = isPosterTarget
-          ? 'Mankai_Wrapped_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$heroId.png'
-          : 'Mankai_Wrapped_${summary.periodLabel}_S${safeIdx + 1}_${activeChapter.slug}_$heroId.png';
+          ? '${prefix}_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$partnerId.png'
+          : '${prefix}_${summary.periodLabel}_S${safeIdx + 1}_${activeChapter.slug}_$partnerId.png';
 
       if (share) {
         await WrappedExportService.sharePng(
           bytes: bytes,
           fileName: fileName,
-          caption: 'My ${summary.periodLabel} Mankai AniList Wrapped 🌸',
+          caption: 'My ${summary.periodLabel} ${profile.titlePrefix} ${profile.shareEmoji}',
         );
       } else {
         final savedPath = await WrappedExportService.savePngToGallery(
@@ -614,10 +673,11 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
 
     final summary = _summary;
     final hero = summary != null ? _resolveHero(summary) : YuYuYuAssets.heroines.first;
-    final accent = hero.accentColor;
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
 
     return Scaffold(
-      backgroundColor: YuYuYuAssets.twilightBg,
+      backgroundColor: profile.bg,
       body: Container(
         decoration: BoxDecoration(
           gradient: RadialGradient(
@@ -625,8 +685,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
             radius: 1.35,
             colors: [
               accent.withValues(alpha: 0.22),
-              YuYuYuAssets.twilightSurface,
-              YuYuYuAssets.twilightBg,
+              profile.surface,
+              profile.bg,
             ],
             stops: const [0.0, 0.45, 1.0],
           ),
@@ -639,12 +699,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
                     children: [
                       CircularProgressIndicator(color: accent),
                       const SizedBox(height: 14),
-                      const Text(
-                        'Crafting your Mankai Wrapped...',
+                      Text(
+                        'Crafting your ${profile.titlePrefix}...',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: profile.textPrimary,
                         ),
                       ),
                     ],

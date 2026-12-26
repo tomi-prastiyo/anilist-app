@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
+import 'pripri_assets.dart';
 import 'yuyuyu_assets.dart';
+
+enum AnimeThemeStyle {
+  none,
+  yuyuyu,
+  princessPrincipal,
+}
 
 @immutable
 class AppThemePalette extends ThemeExtension<AppThemePalette> {
@@ -13,7 +20,12 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
   final Color textMuted;
   final Color accent;
   final Color secondaryAccent;
-  final bool isYuYuYu;
+  final AnimeThemeStyle animeStyle;
+
+  bool get isYuYuYu => animeStyle == AnimeThemeStyle.yuyuyu;
+  bool get isPrincessPrincipal =>
+      animeStyle == AnimeThemeStyle.princessPrincipal;
+  bool get isAnimeTheme => animeStyle != AnimeThemeStyle.none;
 
   const AppThemePalette({
     required this.background,
@@ -26,7 +38,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
     required this.textMuted,
     required this.accent,
     required this.secondaryAccent,
-    this.isYuYuYu = false,
+    this.animeStyle = AnimeThemeStyle.none,
   });
 
   static const dark = AppThemePalette(
@@ -40,7 +52,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
     textMuted: AppColors.darkTextMuted,
     accent: AppColors.brandBlue,
     secondaryAccent: AppColors.brandDarkBlue,
-    isYuYuYu: false,
+    animeStyle: AnimeThemeStyle.none,
   );
 
   static const light = AppThemePalette(
@@ -54,7 +66,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
     textMuted: AppColors.lightTextMuted,
     accent: AppColors.brandBlue,
     secondaryAccent: AppColors.brandDarkBlue,
-    isYuYuYu: false,
+    animeStyle: AnimeThemeStyle.none,
   );
 
   static AppThemePalette yuyuyu([Color accent = const Color(0xFFF472B6)]) => AppThemePalette(
@@ -68,7 +80,24 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
         textMuted: YuYuYuAssets.blossomTextMuted,
         accent: accent,
         secondaryAccent: YuYuYuAssets.shinjuGold,
-        isYuYuYu: true,
+        animeStyle: AnimeThemeStyle.yuyuyu,
+      );
+
+  static AppThemePalette princessPrincipal([
+    Color accent = const Color(0xFF38D9F5),
+  ]) =>
+      AppThemePalette(
+        background: PriPriAssets.albionBg,
+        surface: PriPriAssets.albionSurface,
+        card: PriPriAssets.albionCard,
+        border: PriPriAssets.albionBorder,
+        inputSurface: PriPriAssets.albionInput,
+        textPrimary: PriPriAssets.parchmentPrimary,
+        textSecondary: PriPriAssets.parchmentSecondary,
+        textMuted: PriPriAssets.parchmentMuted,
+        accent: accent,
+        secondaryAccent: PriPriAssets.antiqueBrass,
+        animeStyle: AnimeThemeStyle.princessPrincipal,
       );
 
   @override
@@ -83,7 +112,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
     Color? textMuted,
     Color? accent,
     Color? secondaryAccent,
-    bool? isYuYuYu,
+    AnimeThemeStyle? animeStyle,
   }) {
     return AppThemePalette(
       background: background ?? this.background,
@@ -96,7 +125,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
       textMuted: textMuted ?? this.textMuted,
       accent: accent ?? this.accent,
       secondaryAccent: secondaryAccent ?? this.secondaryAccent,
-      isYuYuYu: isYuYuYu ?? this.isYuYuYu,
+      animeStyle: animeStyle ?? this.animeStyle,
     );
   }
 
@@ -114,7 +143,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
       secondaryAccent: Color.lerp(secondaryAccent, other.secondaryAccent, t)!,
-      isYuYuYu: t < 0.5 ? isYuYuYu : other.isYuYuYu,
+      animeStyle: t < 0.5 ? animeStyle : other.animeStyle,
     );
   }
 }
@@ -232,6 +261,9 @@ extension ThemeContext on BuildContext {
   Color get appAccent => appPalette.accent;
   Color get appOnAccent => AppColors.foregroundOn(appAccent);
   Color get appSecondaryAccent => appPalette.secondaryAccent;
+  AnimeThemeStyle get animeThemeStyle => appPalette.animeStyle;
   bool get isYuYuYu => appPalette.isYuYuYu;
+  bool get isPrincessPrincipal => appPalette.isPrincessPrincipal;
+  bool get isAnimeTheme => appPalette.isAnimeTheme;
 }
 

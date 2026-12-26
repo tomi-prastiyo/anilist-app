@@ -669,6 +669,66 @@ void main() {
       expect(find.text("FriendUser's Anime Songs"), findsOneWidget);
     });
 
+    testWidgets('Pushed own ProfileScreen separates Back button and Edit Banner without overlap', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeProfileRepo = FakeProfileMediaTestRepository();
+      final fakeMediaRepo = FakeShelfAnimeRepository();
+      final animeController = MediaListController(fakeMediaRepo, 123, 'ANIME');
+      final mangaController = MediaListController(fakeMediaRepo, 123, 'MANGA');
+
+      tester.view.physicalSize = const Size(1440, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            profileRepositoryProvider.overrideWithValue(fakeProfileRepo),
+            animeListControllerProvider.overrideWith((ref) => animeController),
+            mangaListControllerProvider.overrideWith((ref) => mangaController),
+            authControllerProvider.overrideWith((ref) {
+              final repo = ref.watch(authRepositoryProvider);
+              return StaticAuthController(repo);
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.yuyuyuTheme(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ProfileScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Profile'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Profile'));
+      await tester.pumpAndSettle();
+
+      final backFinder = find.byIcon(Icons.arrow_back_rounded);
+      final editBannerFinder = find.text('Edit Banner');
+      expect(backFinder, findsOneWidget);
+      expect(editBannerFinder, findsOneWidget);
+      expect(
+        tester.getRect(backFinder).overlaps(tester.getRect(editBannerFinder)),
+        isFalse,
+      );
+    });
+
     test('parseAnimeVintage, filterBySeasonAndYear, sortSongs, and seasonal extractAnimeMetasForStatus', () {
       expect(AnimeSongsRepository.parseAnimeVintage('Fall 2023'), ('FALL', 2023));
       expect(AnimeSongsRepository.parseAnimeVintage('Autumn 2022'), ('FALL', 2022));

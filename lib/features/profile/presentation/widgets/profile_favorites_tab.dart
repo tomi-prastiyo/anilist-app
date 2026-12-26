@@ -229,8 +229,8 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
     required int studioCount,
     required Color accentColor,
   }) {
-    final borderColor = context.isYuYuYu
-        ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.34)
+    final borderColor = context.isAnimeTheme
+        ? context.appSecondaryAccent.withValues(alpha: 0.34)
         : accentColor.withValues(alpha: 0.3);
 
     return Container(
@@ -268,9 +268,11 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                   border: Border.all(color: accentColor.withValues(alpha: 0.45)),
                 ),
                 alignment: Alignment.center,
-                child: context.isYuYuYu
-                    ? MankaiBlossomGlyph(size: 18, color: accentColor)
-                    : Icon(Icons.favorite_rounded, size: 18, color: accentColor),
+                child: AnimeThemeGlyph(
+                  size: 18,
+                  color: accentColor,
+                  fallbackIcon: Icons.favorite_rounded,
+                ),
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -496,7 +498,9 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
     final Color bgColor;
     final Color fgColor;
     if (isTop1) {
-      bgColor = YuYuYuAssets.shinjuGold;
+      bgColor = context.isAnimeTheme
+          ? context.appSecondaryAccent
+          : YuYuYuAssets.shinjuGold;
       fgColor = Colors.black;
     } else if (isTop2) {
       bgColor = const Color(0xFFE2E8F0);
@@ -523,7 +527,10 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
         boxShadow: isTop1
             ? [
                 BoxShadow(
-                  color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.45),
+                  color: (context.isAnimeTheme
+                          ? context.appSecondaryAccent
+                          : YuYuYuAssets.shinjuGold)
+                      .withValues(alpha: 0.45),
                   blurRadius: 6,
                 ),
               ]
@@ -578,14 +585,20 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isTop1
-                ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.7)
+                ? (context.isAnimeTheme
+                        ? context.appSecondaryAccent
+                        : YuYuYuAssets.shinjuGold)
+                    .withValues(alpha: 0.7)
                 : context.appBorder,
             width: isTop1 ? 1.6 : 1,
           ),
           boxShadow: isTop1
               ? [
                   BoxShadow(
-                    color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.22),
+                    color: (context.isAnimeTheme
+                            ? context.appSecondaryAccent
+                            : YuYuYuAssets.shinjuGold)
+                        .withValues(alpha: 0.22),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -643,10 +656,12 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.star_rounded,
                         size: 11,
-                        color: YuYuYuAssets.shinjuGold,
+                        color: context.isAnimeTheme
+                            ? context.appSecondaryAccent
+                            : YuYuYuAssets.shinjuGold,
                       ),
                       const SizedBox(width: 2),
                       Text(
@@ -742,7 +757,10 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isTop1
-                ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.72)
+                ? (context.isAnimeTheme
+                        ? context.appSecondaryAccent
+                        : YuYuYuAssets.shinjuGold)
+                    .withValues(alpha: 0.72)
                 : context.appBorder,
             width: isTop1 ? 1.6 : 1,
           ),
@@ -888,7 +906,10 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
             borderRadius: BorderRadius.circular(11),
             border: Border.all(
               color: idx == 0
-                  ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.55)
+                  ? (context.isAnimeTheme
+                          ? context.appSecondaryAccent
+                          : YuYuYuAssets.shinjuGold)
+                      .withValues(alpha: 0.55)
                   : accentColor.withValues(alpha: 0.25),
             ),
           ),
@@ -899,7 +920,9 @@ class _ProfileFavoritesTabState extends ConsumerState<ProfileFavoritesTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                 decoration: BoxDecoration(
                   color: idx == 0
-                      ? YuYuYuAssets.shinjuGold
+                      ? (context.isAnimeTheme
+                          ? context.appSecondaryAccent
+                          : YuYuYuAssets.shinjuGold)
                       : accentColor.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(5),
                 ),

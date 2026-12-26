@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/storage/local_storage_service.dart';
 import '../../../core/utils/text_util.dart';
@@ -337,19 +336,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   }
 
   Color _getTabAccentColor(int index) {
-    if (context.isYuYuYu) {
+    if (context.isAnimeTheme) {
       switch (index) {
         case 0:
-          return context.appAccent; // Anime: Active Heroine
+          return context.appAccent; // Anime: Active Companion
         case 1:
-          return const Color(0xFFC084FC); // Manga: Twilight Orchid
+          return context.isPrincessPrincipal
+              ? const Color(0xFFA78BFA) // Manga: Clockwork Violet
+              : const Color(0xFFC084FC); // Manga: Twilight Orchid
         case 2:
-          return YuYuYuAssets.shinjuGold; // Characters: Shinju Gold
+          return context.appSecondaryAccent; // Characters: Gold / Antique Brass
         case 3:
           return const Color(0xFF4CC38A); // Staff: Emerald Leaf
         case 4:
         default:
-          return const Color(0xFFF472B6); // Users: Mankai Sakura
+          return context.isPrincessPrincipal
+              ? const Color(0xFFE85D75) // Users: Crimson Velvet
+              : const Color(0xFFF472B6); // Users: Mankai Sakura
       }
     }
     switch (index) {
@@ -682,7 +685,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                 _buildExploreChip(
                   icon: Icons.auto_awesome_rounded,
                   label: 'Seasonal Chart',
-                  color: context.isYuYuYu ? YuYuYuAssets.shinjuGold : AppColors.brandBlue,
+                  color: context.isAnimeTheme
+                      ? context.appSecondaryAccent
+                      : AppColors.brandBlue,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SeasonalScreen()),
                   ),

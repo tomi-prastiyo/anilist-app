@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../data/wrapped_models.dart';
 
@@ -65,6 +67,9 @@ class WrappedDualLineChart extends StatelessWidget {
               current: current,
               previous: previous,
               accentColor: accentColor,
+              secondaryColor: context.isPrincessPrincipal
+                  ? PriPriAssets.antiqueBrass
+                  : YuYuYuAssets.shinjuGold,
               progress: animationProgress.clamp(0.0, 1.0),
             ),
           ),
@@ -110,12 +115,14 @@ class _DualLinePainter extends CustomPainter {
   final List<int> current;
   final List<int> previous;
   final Color accentColor;
+  final Color secondaryColor;
   final double progress;
 
   _DualLinePainter({
     required this.current,
     required this.previous,
     required this.accentColor,
+    this.secondaryColor = YuYuYuAssets.shinjuGold,
     required this.progress,
   });
 
@@ -234,7 +241,7 @@ class _DualLinePainter extends CustomPainter {
 
     final dotFill = Paint()..color = accentColor;
     final dotStroke = Paint()
-      ..color = YuYuYuAssets.shinjuGold
+      ..color = secondaryColor
       ..strokeWidth = 1.1
       ..style = PaintingStyle.stroke;
 
@@ -265,6 +272,7 @@ class _DualLinePainter extends CustomPainter {
       oldDelegate.current != current ||
       oldDelegate.previous != previous ||
       oldDelegate.accentColor != accentColor ||
+      oldDelegate.secondaryColor != secondaryColor ||
       oldDelegate.progress != progress;
 }
 
@@ -292,6 +300,9 @@ class WrappedGenreRadarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goldColor = context.isPrincessPrincipal
+        ? PriPriAssets.antiqueBrass
+        : YuYuYuAssets.shinjuGold;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -317,7 +328,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            _LegendDot(color: YuYuYuAssets.shinjuGold, label: previousLabel),
+            _LegendDot(color: goldColor, label: previousLabel),
             const SizedBox(width: 7),
             _LegendDot(color: accentColor, label: currentLabel),
           ],
@@ -332,6 +343,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
               current: current,
               previous: previous,
               accentColor: accentColor,
+              secondaryColor: goldColor,
               progress: animationProgress.clamp(0.0, 1.0),
             ),
           ),
@@ -346,6 +358,7 @@ class _RadarPainter extends CustomPainter {
   final List<double> current;
   final List<double> previous;
   final Color accentColor;
+  final Color secondaryColor;
   final double progress;
 
   _RadarPainter({
@@ -353,6 +366,7 @@ class _RadarPainter extends CustomPainter {
     required this.current,
     required this.previous,
     required this.accentColor,
+    this.secondaryColor = YuYuYuAssets.shinjuGold,
     required this.progress,
   });
 
@@ -441,13 +455,13 @@ class _RadarPainter extends CustomPainter {
       canvas.drawPath(
         prevPoly,
         Paint()
-          ..color = YuYuYuAssets.shinjuGold.withValues(alpha: 0.12)
+          ..color = secondaryColor.withValues(alpha: 0.12)
           ..style = PaintingStyle.fill,
       );
       canvas.drawPath(
         prevPoly,
         Paint()
-          ..color = YuYuYuAssets.shinjuGold.withValues(alpha: 0.78)
+          ..color = secondaryColor.withValues(alpha: 0.78)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );
@@ -474,6 +488,7 @@ class _RadarPainter extends CustomPainter {
       oldDelegate.current != current ||
       oldDelegate.previous != previous ||
       oldDelegate.accentColor != accentColor ||
+      oldDelegate.secondaryColor != secondaryColor ||
       oldDelegate.progress != progress;
 }
 
@@ -493,6 +508,9 @@ class WrappedScoreHistogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goldColor = context.isPrincessPrincipal
+        ? PriPriAssets.antiqueBrass
+        : YuYuYuAssets.shinjuGold;
     final maxVal = bins.isEmpty ? 1 : math.max(1, bins.reduce(math.max));
     final prog = animationProgress.clamp(0.0, 1.0);
     return SizedBox(
@@ -535,7 +553,7 @@ class WrappedScoreHistogram extends StatelessWidget {
                           color: count == 0
                               ? Colors.white.withValues(alpha: 0.12)
                               : (isHigh
-                                  ? YuYuYuAssets.shinjuGold
+                                  ? goldColor
                                   : accentColor.withValues(alpha: 0.85)),
                           borderRadius: BorderRadius.circular(4),
                         ),
@@ -575,9 +593,12 @@ class WrappedFormatDonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final goldColor = context.isPrincessPrincipal
+        ? PriPriAssets.antiqueBrass
+        : YuYuYuAssets.shinjuGold;
     final colors = [
       accentColor,
-      YuYuYuAssets.shinjuGold,
+      goldColor,
       const Color(0xFF60A5FA),
       const Color(0xFF34D399),
     ];

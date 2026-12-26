@@ -27,8 +27,8 @@ class MediaInProgressShelf extends ConsumerWidget {
     final listState = ref.watch(controllerProvider);
     final titleLang = ref.watch(titleLanguageProvider);
     final accent = isManga
-        ? (context.isYuYuYu ? context.appSecondaryAccent : AppColors.statusRepeating)
-        : (context.isYuYuYu ? context.appAccent : AppColors.brandBlue);
+        ? (context.isAnimeTheme ? context.appSecondaryAccent : AppColors.statusRepeating)
+        : (context.isAnimeTheme ? context.appAccent : AppColors.brandBlue);
 
     return listState.maybeWhen(
       data: (lists) {
@@ -177,7 +177,7 @@ class MediaInProgressShelf extends ConsumerWidget {
                                   currentStatus: entryStatus,
                                   currentRepeat: repeatCount,
                                 );
-                            if (context.isYuYuYu) {
+                            if (context.isAnimeTheme) {
                               ref
                                   .read(yuyuyuInlineStatusProvider.notifier)
                                   .showProgressSaved(
@@ -197,7 +197,7 @@ class MediaInProgressShelf extends ConsumerWidget {
                                   currentVolumes: progressVolumes,
                                   maxVolumes: totalVolumes,
                                 );
-                            if (context.isYuYuYu) {
+                            if (context.isAnimeTheme) {
                               ref
                                   .read(yuyuyuInlineStatusProvider.notifier)
                                   .showMessage('✓ Vol ${progressVolumes + 1} saved inline');

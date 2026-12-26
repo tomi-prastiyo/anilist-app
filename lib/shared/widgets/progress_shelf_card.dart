@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/image/app_network_image.dart';
 import '../../../../shared/widgets/media_progress_bar.dart';
@@ -52,9 +51,9 @@ class ProgressShelfCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final backdrop = bannerUrl ?? coverUrl;
-    final isYuYuYu = context.isYuYuYu;
-    final cardBorderColor = isYuYuYu
-        ? Color.lerp(context.appBorder, YuYuYuAssets.shinjuGold, 0.28)!
+    final isAnimeTheme = context.isAnimeTheme;
+    final cardBorderColor = isAnimeTheme
+        ? Color.lerp(context.appBorder, context.appSecondaryAccent, 0.28)!
         : context.appBorder;
 
     return TactileScale(
@@ -71,7 +70,7 @@ class ProgressShelfCard extends StatelessWidget {
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
-            if (isYuYuYu)
+            if (isAnimeTheme)
               BoxShadow(
                 color: accentColor.withValues(alpha: 0.14),
                 blurRadius: 10,
@@ -114,11 +113,11 @@ class ProgressShelfCard extends StatelessWidget {
                   Hero(
                     tag: HeroTags.mediaCover(mediaId, heroScope),
                     child: Container(
-                      decoration: isYuYuYu
+                      decoration: isAnimeTheme
                           ? BoxDecoration(
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.35),
+                                color: context.appSecondaryAccent.withValues(alpha: 0.35),
                                 width: 1,
                               ),
                             )

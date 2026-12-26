@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/utils/clipboard_util.dart';
 import '../../../core/utils/media_progress_util.dart';
@@ -391,7 +390,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
   }
 
   Color _statusButtonColor(BuildContext context, String? status) {
-    if (status?.toUpperCase() == 'CURRENT' && context.isYuYuYu) {
+    if (status?.toUpperCase() == 'CURRENT' && context.isAnimeTheme) {
       return context.appAccent;
     }
     return MediaStatusUtil.statusColor(status, fallback: context.appAccent);
@@ -579,9 +578,9 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: AppSpacing.borderRadius8,
-                            border: context.isYuYuYu
+                            border: context.isAnimeTheme
                                 ? Border.all(
-                                    color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.45),
+                                    color: context.appSecondaryAccent.withValues(alpha: 0.45),
                                     width: 1.2,
                                   )
                                 : null,
@@ -591,7 +590,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                 blurRadius: 12,
                                 offset: const Offset(0, 4),
                               ),
-                              if (context.isYuYuYu)
+                              if (context.isAnimeTheme)
                                 BoxShadow(
                                   color: context.appAccent.withValues(alpha: 0.25),
                                   blurRadius: 14,

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/utils/text_util.dart';
 import '../../../core/utils/theme_song_util.dart';
@@ -1233,7 +1232,7 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
     final playableVisible = visibleSongs.where((s) => s.hasAudio).toList();
     final activeAccent = _selectedTab == 0
         ? context.appAccent
-        : (context.isYuYuYu ? YuYuYuAssets.shinjuGold : _opColor);
+        : (context.isAnimeTheme ? context.appSecondaryAccent : _opColor);
     final listTabLabel =
         _isViewingOtherUser ? "${_targetUserName ?? 'User'}'s List" : 'My List';
 
@@ -1307,7 +1306,9 @@ class _AnimeSongsScreenState extends ConsumerState<AnimeSongsScreen>
                     index: 1,
                     label: 'Explore',
                     icon: Icons.explore_rounded,
-                    color: context.isYuYuYu ? YuYuYuAssets.shinjuGold : _opColor,
+                    color: context.isAnimeTheme
+                        ? context.appSecondaryAccent
+                        : _opColor,
                   ),
                 ),
               ],

@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/clipboard_util.dart';
 import '../../../core/utils/media_status_util.dart';
@@ -545,9 +544,9 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                           Container(
                             decoration: BoxDecoration(
                               borderRadius: AppSpacing.borderRadius8,
-                              border: context.isYuYuYu
+                              border: context.isAnimeTheme
                                   ? Border.all(
-                                      color: YuYuYuAssets.shinjuGold
+                                      color: context.appSecondaryAccent
                                           .withValues(alpha: 0.7),
                                       width: 1.5,
                                     )
@@ -558,7 +557,7 @@ class _MalMediaDetailScreenState extends ConsumerState<MalMediaDetailScreen> {
                                   blurRadius: 12,
                                   offset: const Offset(0, 6),
                                 ),
-                                if (context.isYuYuYu)
+                                if (context.isAnimeTheme)
                                   BoxShadow(
                                     color: context.appAccent
                                         .withValues(alpha: 0.25),

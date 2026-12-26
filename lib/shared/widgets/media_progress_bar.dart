@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/yuyuyu_assets.dart';
 
 /// Calm, non-bouncing progress bar for both known-total and ongoing (`?`) media.
 class MediaProgressBar extends StatelessWidget {
@@ -20,7 +19,7 @@ class MediaProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool hasTotal = total != null && total! > 0;
-    final bool isYuYuYu = context.isYuYuYu;
+    final bool isAnimeTheme = context.isAnimeTheme;
     final double ratio;
     if (hasTotal) {
       ratio = (progress / total!).clamp(0.0, 1.0);
@@ -44,19 +43,19 @@ class MediaProgressBar extends StatelessWidget {
               child: Container(
                 height: height,
                 decoration: BoxDecoration(
-                  color: isYuYuYu && hasTotal
+                  color: isAnimeTheme && hasTotal
                       ? null
                       : (hasTotal ? color : color.withValues(alpha: 0.65)),
-                  gradient: isYuYuYu && hasTotal
+                  gradient: isAnimeTheme && hasTotal
                       ? LinearGradient(
                           colors: [
                             color,
-                            Color.lerp(color, YuYuYuAssets.shinjuGold, 0.42)!,
+                            Color.lerp(color, context.appSecondaryAccent, 0.42)!,
                           ],
                         )
                       : null,
                   borderRadius: BorderRadius.circular(4),
-                  boxShadow: isYuYuYu && hasTotal
+                  boxShadow: isAnimeTheme && hasTotal
                       ? [
                           BoxShadow(
                             color: color.withValues(alpha: 0.35),

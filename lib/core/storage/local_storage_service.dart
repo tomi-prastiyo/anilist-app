@@ -17,6 +17,7 @@ class LocalStorageService {
 
   static const String keyAppTheme = 'key_app_theme';
   static const String keyYuyuyuHeroine = 'key_yuyuyu_heroine';
+  static const String keyPripriAgent = 'key_pripri_agent';
   static const String keyYuyuyuAmbientWallpaper = 'key_yuyuyu_ambient_wallpaper';
   static const String keyYuyuyuSubtlePetals = 'key_yuyuyu_subtle_petals';
   static const String keyIsGuest = 'key_is_guest';

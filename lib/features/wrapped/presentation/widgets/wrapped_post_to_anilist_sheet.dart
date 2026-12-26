@@ -11,11 +11,13 @@ import '../../../activity/data/activity_repository.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../data/wrapped_anilist_markdown.dart';
 import '../../data/wrapped_models.dart';
+import '../../data/wrapped_theme_profile.dart';
 
 Future<void> showWrappedPostToAniListSheet(
   BuildContext context, {
   required WrappedSummary summary,
   required YuYuYuHeroine hero,
+  WrappedThemeProfile? themeProfile,
   required String titleLanguage,
   required int currentUserId,
 }) {
@@ -27,6 +29,7 @@ Future<void> showWrappedPostToAniListSheet(
     builder: (_) => WrappedPostToAniListSheet(
       summary: summary,
       hero: hero,
+      themeProfile: themeProfile,
       titleLanguage: titleLanguage,
       currentUserId: currentUserId,
     ),
@@ -36,6 +39,7 @@ Future<void> showWrappedPostToAniListSheet(
 class WrappedPostToAniListSheet extends ConsumerStatefulWidget {
   final WrappedSummary summary;
   final YuYuYuHeroine hero;
+  final WrappedThemeProfile? themeProfile;
   final String titleLanguage;
   final int currentUserId;
 
@@ -43,6 +47,7 @@ class WrappedPostToAniListSheet extends ConsumerStatefulWidget {
     super.key,
     required this.summary,
     required this.hero,
+    this.themeProfile,
     required this.titleLanguage,
     required this.currentUserId,
   });
@@ -85,10 +90,14 @@ class _WrappedPostToAniListSheetState
     super.dispose();
   }
 
+  WrappedThemeProfile get _p =>
+      widget.themeProfile ?? WrappedThemeProfile.fromYuYuYu(widget.hero);
+
   String _buildMarkdown() {
     return WrappedAniListMarkdownBuilder.build(
       summary: widget.summary,
       hero: widget.hero,
+      themeProfile: _p,
       titleLanguage: widget.titleLanguage,
       preset: _preset,
       includeManga: _includeManga,
@@ -170,34 +179,34 @@ class _WrappedPostToAniListSheetState
     final mode = await showDialog<String>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: YuYuYuAssets.twilightSurface,
+        backgroundColor: _p.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: widget.hero.accentColor.withValues(alpha: 0.35),
+            color: _p.accent.withValues(alpha: 0.35),
           ),
         ),
-        title: const Text(
+        title: Text(
           'Add Wrapped to Profile Bio',
           style: TextStyle(
             fontWeight: FontWeight.w900,
-            color: YuYuYuAssets.blossomTextPrimary,
+            color: _p.textPrimary,
           ),
         ),
-        content: const Text(
+        content: Text(
           'Append this Wrapped card below your current AniList bio, or replace your bio entirely?',
           style: TextStyle(
             fontSize: 13,
-            color: YuYuYuAssets.blossomTextSecondary,
+            color: _p.textSecondary,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text(
+            child: Text(
               'Cancel',
               style: TextStyle(
-                color: YuYuYuAssets.blossomTextSecondary,
+                color: _p.textSecondary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -212,8 +221,8 @@ class _WrappedPostToAniListSheetState
           ElevatedButton(
             onPressed: () => Navigator.of(dialogCtx).pop('append'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: widget.hero.accentColor,
-              foregroundColor: AppColors.foregroundOn(widget.hero.accentColor),
+              backgroundColor: _p.accent,
+              foregroundColor: _p.onAccent,
             ),
             child: const Text(
               'Append to Bio',
@@ -291,7 +300,7 @@ class _WrappedPostToAniListSheetState
             decoration: BoxDecoration(
               color: selected
                   ? accent.withValues(alpha: 0.18)
-                  : YuYuYuAssets.twilightCard.withValues(alpha: 0.8),
+                  : _p.card.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: selected
@@ -305,7 +314,7 @@ class _WrappedPostToAniListSheetState
                 Icon(
                   icon,
                   size: 13.5,
-                  color: selected ? accent : YuYuYuAssets.blossomTextSecondary,
+                  color: selected ? accent : _p.textSecondary,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -313,7 +322,7 @@ class _WrappedPostToAniListSheetState
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: selected ? Colors.white : YuYuYuAssets.blossomTextSecondary,
+                    color: selected ? Colors.white : _p.textSecondary,
                   ),
                 ),
               ],
@@ -355,8 +364,8 @@ class _WrappedPostToAniListSheetState
               fontSize: 12,
               fontWeight: FontWeight.w900,
               color: selected
-                  ? const Color(0xFF160824)
-                  : YuYuYuAssets.blossomTextSecondary,
+                  ? AppColors.foregroundOn(accent)
+                  : _p.textSecondary,
             ),
           ),
         ),
@@ -366,13 +375,13 @@ class _WrappedPostToAniListSheetState
 
   @override
   Widget build(BuildContext context) {
-    final accent = widget.hero.accentColor;
+    final accent = _p.accent;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
       margin: const EdgeInsets.only(top: 28),
       decoration: BoxDecoration(
-        color: YuYuYuAssets.twilightSurface,
+        color: _p.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
@@ -419,7 +428,7 @@ class _WrappedPostToAniListSheetState
                               ),
                             ),
                             Text(
-                              'Mankai Wrapped ${widget.summary.periodLabel} · ${widget.hero.shortName}',
+                              '${_p.titlePrefix} ${widget.summary.periodLabel} · ${_p.shortName}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -443,10 +452,10 @@ class _WrappedPostToAniListSheetState
                           _controller.text.length >= 1000
                               ? '${(_controller.text.length / 1000).toStringAsFixed(1)}k'
                               : '${_controller.text.length} ch',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            color: YuYuYuAssets.blossomTextSecondary,
+                            color: _p.textSecondary,
                           ),
                         ),
                       ),
@@ -509,7 +518,7 @@ class _WrappedPostToAniListSheetState
                                 label: 'Banner',
                                 icon: Icons.panorama_rounded,
                                 selected: _includeBanner,
-                                accent: YuYuYuAssets.shinjuGold,
+                                accent: _p.secondaryAccent,
                                 onTap: () {
                                   _includeBanner = !_includeBanner;
                                   _regenerateTemplate();
@@ -520,7 +529,7 @@ class _WrappedPostToAniListSheetState
                                 label: 'Manga',
                                 icon: Icons.menu_book_rounded,
                                 selected: _includeManga,
-                                accent: YuYuYuAssets.shinjuGold,
+                                accent: _p.secondaryAccent,
                                 onTap: () {
                                   _includeManga = !_includeManga;
                                   _regenerateTemplate();
@@ -531,7 +540,7 @@ class _WrappedPostToAniListSheetState
                                 label: 'Spoiler Analytics',
                                 icon: Icons.visibility_off_rounded,
                                 selected: _collapseAnalyticsInSpoiler,
-                                accent: YuYuYuAssets.shinjuGold,
+                                accent: _p.secondaryAccent,
                                 onTap: () {
                                   _collapseAnalyticsInSpoiler =
                                       !_collapseAnalyticsInSpoiler;
@@ -543,7 +552,7 @@ class _WrappedPostToAniListSheetState
                                 label: 'Details Spoiler',
                                 icon: Icons.visibility_off_rounded,
                                 selected: _includeSpoilers,
-                                accent: YuYuYuAssets.shinjuGold,
+                                accent: _p.secondaryAccent,
                                 onTap: () {
                                   _includeSpoilers = !_includeSpoilers;
                                   _regenerateTemplate();
@@ -554,7 +563,7 @@ class _WrappedPostToAniListSheetState
                                 label: 'Hero Quote',
                                 icon: Icons.format_quote_rounded,
                                 selected: _includeQuote,
-                                accent: YuYuYuAssets.shinjuGold,
+                                accent: _p.secondaryAccent,
                                 onTap: () {
                                   _includeQuote = !_includeQuote;
                                   _regenerateTemplate();
@@ -601,7 +610,7 @@ class _WrappedPostToAniListSheetState
                             TextButton(
                               onPressed: _isSubmitting ? null : _regenerateTemplate,
                               style: TextButton.styleFrom(
-                                foregroundColor: YuYuYuAssets.shinjuGold,
+                                foregroundColor: _p.secondaryAccent,
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 minimumSize: const Size(0, 32),
                               ),
@@ -713,9 +722,9 @@ class _WrappedPostToAniListSheetState
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: YuYuYuAssets.shinjuGold,
+                              foregroundColor: _p.secondaryAccent,
                               side: BorderSide(
-                                color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6),
+                                color: _p.secondaryAccent.withValues(alpha: 0.6),
                               ),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,

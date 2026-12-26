@@ -671,7 +671,7 @@ class _ActivityCommentsBottomSheetState extends ConsumerState<ActivityCommentsBo
                                                     Icons.send_rounded,
                                                     size: 16,
                                                     color: canSend
-                                                        ? (context.isYuYuYu
+                                                        ? (context.isAnimeTheme
                                                             ? AppColors.foregroundOn(accent)
                                                             : Colors.white)
                                                         : context.appTextMuted,

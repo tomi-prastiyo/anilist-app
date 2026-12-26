@@ -98,7 +98,7 @@ class HomeActivityFeedState extends ConsumerState<HomeActivityFeed>
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
     final titleLang = ref.watch(titleLanguageProvider);
-    final accentColor = context.isYuYuYu
+    final accentColor = context.isAnimeTheme
         ? context.appAccent
         : (auth is Authenticated
             ? AppColors.getProfileAccentColor(auth.user.profileColor)

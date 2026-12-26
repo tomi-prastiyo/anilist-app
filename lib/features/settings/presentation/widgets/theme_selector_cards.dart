@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
@@ -9,26 +10,37 @@ import '../../../../shared/image/app_network_image.dart';
 import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../../../shared/widgets/tactile_scale.dart';
 
-/// Showcase card enabling the YuYuYu Mankai anime theme with the active heroine.
-class YuYuYuThemeCard extends ConsumerWidget {
+/// Shared showcase card used by YuYuYu Mankai and Princess Principal anime themes.
+class AnimeThemeShowcaseCard extends StatelessWidget {
   final bool selected;
-  final YuYuYuHeroine heroine;
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final Color scrimBase;
+  final Color scrimMid;
+  final String backdropAsset;
+  final Alignment backdropAlignment;
+  final Widget avatar;
+  final VoidCallback onTap;
 
-  const YuYuYuThemeCard({
+  const AnimeThemeShowcaseCard({
     super.key,
     required this.selected,
-    required this.heroine,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.scrimBase,
+    required this.scrimMid,
+    required this.backdropAsset,
+    this.backdropAlignment = Alignment.center,
+    required this.avatar,
+    required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accent = heroine.accentColor;
-    final backdrop = YuYuYuAssets.backdropFor(heroine);
+  Widget build(BuildContext context) {
     return TactileScale(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        ref.read(themeModeProvider.notifier).setThemeMode(AppThemeMode.yuyuyu);
-      },
+      onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         height: 78,
@@ -53,8 +65,8 @@ class YuYuYuThemeCard extends ConsumerWidget {
           fit: StackFit.expand,
           children: [
             MankaiBackdropImage(
-              assetPath: backdrop.assetPath,
-              alignment: backdrop.alignment,
+              assetPath: backdropAsset,
+              alignment: backdropAlignment,
               cacheWidth: 640,
             ),
             Container(
@@ -63,9 +75,9 @@ class YuYuYuThemeCard extends ConsumerWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    YuYuYuAssets.twilightBg.withValues(alpha: 0.92),
-                    YuYuYuAssets.twilightSurface.withValues(alpha: 0.78),
-                    YuYuYuAssets.twilightBg.withValues(alpha: 0.55),
+                    scrimBase.withValues(alpha: 0.92),
+                    scrimMid.withValues(alpha: 0.78),
+                    scrimBase.withValues(alpha: 0.55),
                   ],
                 ),
               ),
@@ -80,15 +92,7 @@ class YuYuYuThemeCard extends ConsumerWidget {
                       shape: BoxShape.circle,
                       border: Border.all(color: accent, width: 2),
                     ),
-                    child: ClipOval(
-                      child: AppNetworkImage(
-                        imageUrl: heroine.imageUrl,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0, -0.35),
-                      ),
-                    ),
+                    child: ClipOval(child: avatar),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -97,7 +101,7 @@ class YuYuYuThemeCard extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'YuYuYu Mankai',
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -108,7 +112,7 @@ class YuYuYuThemeCard extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${heroine.name} • ${heroine.flowerMotif}',
+                          subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -121,11 +125,14 @@ class YuYuYuThemeCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4.5,
+                    ),
                     decoration: BoxDecoration(
-                      color:
-                          selected ? accent : Colors.white.withValues(alpha: 0.14),
+                      color: selected
+                          ? accent
+                          : Colors.white.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -145,6 +152,92 @@ class YuYuYuThemeCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Showcase card enabling the YuYuYu Mankai anime theme with the active heroine.
+class YuYuYuThemeCard extends ConsumerWidget {
+  final bool selected;
+  final YuYuYuHeroine heroine;
+
+  const YuYuYuThemeCard({
+    super.key,
+    required this.selected,
+    required this.heroine,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final backdrop = YuYuYuAssets.backdropFor(heroine);
+    return AnimeThemeShowcaseCard(
+      selected: selected,
+      title: 'YuYuYu Mankai',
+      subtitle: '${heroine.name} • ${heroine.flowerMotif}',
+      accent: heroine.accentColor,
+      scrimBase: YuYuYuAssets.twilightBg,
+      scrimMid: YuYuYuAssets.twilightSurface,
+      backdropAsset: backdrop.assetPath,
+      backdropAlignment: backdrop.alignment,
+      avatar: AppNetworkImage(
+        imageUrl: heroine.imageUrl,
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -0.35),
+      ),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        ref.read(themeModeProvider.notifier).setThemeMode(AppThemeMode.yuyuyu);
+      },
+    );
+  }
+}
+
+/// Showcase card enabling the Princess Principal ("Albion Nocturne") theme.
+class PriPriThemeCard extends ConsumerWidget {
+  final bool selected;
+  final PriPriAgent agent;
+
+  const PriPriThemeCard({
+    super.key,
+    required this.selected,
+    required this.agent,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AnimeThemeShowcaseCard(
+      selected: selected,
+      title: 'Princess Principal',
+      subtitle: '${agent.shortName} • ${agent.roleTitle}',
+      accent: agent.accentColor,
+      scrimBase: PriPriAssets.albionBg,
+      scrimMid: PriPriAssets.albionSurface,
+      backdropAsset: agent.heroBackdropAsset,
+      backdropAlignment: const Alignment(0.18, -0.42),
+      avatar: Container(
+        width: 44,
+        height: 44,
+        color: PriPriAssets.albionCard,
+        child: Image.asset(
+          agent.avatarAsset,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          cacheWidth: 128,
+          errorBuilder: (context, error, stackTrace) => Icon(
+            Icons.person_rounded,
+            color: agent.accentColor,
+            size: 22,
+          ),
+        ),
+      ),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        ref
+            .read(themeModeProvider.notifier)
+            .setThemeMode(AppThemeMode.princessPrincipal);
+      },
     );
   }
 }
@@ -258,12 +351,16 @@ class YuYuYuVisualSettingsPanel extends ConsumerWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             activeTrackColor: accent,
-            title: const Text(
-              'Subtle Petals',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            title: Text(
+              context.isPrincessPrincipal
+                  ? 'Subtle Atmosphere'
+                  : 'Subtle Petals',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
-              'Slow heroine-specific floral petals',
+              context.isPrincessPrincipal
+                  ? 'Slow agent-specific Victorian & C-Ball motifs'
+                  : 'Slow heroine-specific floral petals',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10.5, color: context.appTextSecondary),

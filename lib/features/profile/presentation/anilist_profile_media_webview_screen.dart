@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../shared/feedback/error_view.dart';
 
@@ -16,7 +17,7 @@ class AniListProfileMediaWebViewScreen extends StatefulWidget {
 
 class _AniListProfileMediaWebViewScreenState
     extends State<AniListProfileMediaWebViewScreen> {
-  static const String _settingsUrl = 'https://anilist.co/settings';
+  static const String _settingsUrl = ApiConstants.anilistSettingsUrl;
   static const MethodChannel _mediaChannel =
       MethodChannel('com.tomiprastiyo.mankai/profile_media');
 

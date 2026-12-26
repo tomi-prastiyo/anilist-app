@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/utils/clipboard_util.dart';
 import '../../../../core/utils/date_util.dart';
 import '../../../../core/utils/text_util.dart';
@@ -93,7 +92,7 @@ class ActivityCard extends StatelessWidget {
         color: context.appSurface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: context.isYuYuYu
+          color: context.isAnimeTheme
               ? accentColor.withValues(alpha: 0.22)
               : context.appBorder,
         ),
@@ -165,8 +164,8 @@ class ActivityCard extends StatelessWidget {
                                                 style: TextStyle(
                                                   fontSize: 12.2,
                                                   fontWeight: FontWeight.w800,
-                                                  color: context.isYuYuYu
-                                                      ? YuYuYuAssets.shinjuGold
+                                                  color: context.isAnimeTheme
+                                                      ? context.appSecondaryAccent
                                                       : accentColor,
                                                 ),
                                               ),

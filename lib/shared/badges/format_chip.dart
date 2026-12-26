@@ -24,7 +24,7 @@ class FormatChip extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.16)
         : accent.withValues(alpha: 0.35);
     final textColor = overImage
-        ? (context.isYuYuYu ? accent : AppColors.brandBlue)
+        ? (context.isAnimeTheme ? accent : AppColors.brandBlue)
         : accent;
 
     return Container(

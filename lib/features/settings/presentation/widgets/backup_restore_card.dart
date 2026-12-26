@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/services/app_info_service.dart';
 import '../../../../core/settings/content_settings_provider.dart';
@@ -28,6 +29,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
     final oathState = ref.read(oathControllerProvider);
     final themeMode = ref.read(themeModeProvider);
     final heroine = ref.read(yuyuyuHeroineProvider);
+    final pripriAgent = ref.read(pripriAgentProvider);
     final visualSettings = ref.read(yuyuyuVisualSettingsProvider);
     final titleLanguage = ref.read(titleLanguageProvider);
     final displayAdult = ref.read(adultContentProvider);
@@ -43,6 +45,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
       preferences: MankaiBackupPreferences(
         themeMode: themeMode.name,
         yuyuyuHeroineId: heroine.id,
+        pripriAgentId: pripriAgent.id,
         yuyuyuAmbientWallpaper: visualSettings.ambientWallpaper,
         yuyuyuSubtlePetals: visualSettings.subtlePetals,
         titleLanguage: titleLanguage,
@@ -139,6 +142,9 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
         ref
             .read(yuyuyuHeroineProvider.notifier)
             .setHeroine(YuYuYuAssets.byId(prefs.yuyuyuHeroineId));
+        ref
+            .read(pripriAgentProvider.notifier)
+            .setAgent(PriPriAssets.byId(prefs.pripriAgentId));
         ref.read(yuyuyuVisualSettingsProvider.notifier).applySettings(
               YuYuYuVisualSettings(
                 ambientWallpaper: prefs.yuyuyuAmbientWallpaper,
@@ -313,7 +319,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
           ),
           const SizedBox(height: 4),
           Text(
-            '$oathCount Oath(s) • Theme, Heroine, content & alert prefs (no login tokens)',
+            '$oathCount Oath(s) • Theme, Companion, content & alert prefs (no login tokens)',
             style: TextStyle(
               fontSize: 11.5,
               color: context.appTextSecondary,

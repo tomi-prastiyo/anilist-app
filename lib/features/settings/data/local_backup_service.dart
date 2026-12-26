@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
+import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../oath/domain/oath_model.dart';
 
@@ -18,6 +19,7 @@ class LocalBackupException implements Exception {
 class MankaiBackupPreferences extends Equatable {
   final String themeMode;
   final String yuyuyuHeroineId;
+  final String pripriAgentId;
   final bool yuyuyuAmbientWallpaper;
   final bool yuyuyuSubtlePetals;
   final String titleLanguage;
@@ -33,6 +35,7 @@ class MankaiBackupPreferences extends Equatable {
   const MankaiBackupPreferences({
     this.themeMode = 'yuyuyu',
     this.yuyuyuHeroineId = 'yuuna',
+    this.pripriAgentId = 'ange',
     this.yuyuyuAmbientWallpaper = false,
     this.yuyuyuSubtlePetals = true,
     this.titleLanguage = 'ROMAJI',
@@ -49,6 +52,7 @@ class MankaiBackupPreferences extends Equatable {
   Map<String, dynamic> toJson() => {
         'themeMode': themeMode,
         'yuyuyuHeroineId': yuyuyuHeroineId,
+        'pripriAgentId': pripriAgentId,
         'yuyuyuAmbientWallpaper': yuyuyuAmbientWallpaper,
         'yuyuyuSubtlePetals': yuyuyuSubtlePetals,
         'titleLanguage': titleLanguage,
@@ -66,11 +70,20 @@ class MankaiBackupPreferences extends Equatable {
     if (json == null) return const MankaiBackupPreferences();
 
     final rawTheme = (json['themeMode'] as String?)?.trim().toLowerCase();
-    const validThemes = {'yuyuyu', 'dark', 'light', 'system'};
-    final themeMode = validThemes.contains(rawTheme) ? rawTheme! : 'yuyuyu';
+    const themeAliases = {
+      'yuyuyu': 'yuyuyu',
+      'princessprincipal': 'princessPrincipal',
+      'dark': 'dark',
+      'light': 'light',
+      'system': 'system',
+    };
+    final themeMode = themeAliases[rawTheme] ?? 'yuyuyu';
 
     final rawHeroine = (json['yuyuyuHeroineId'] as String?)?.trim();
     final heroineId = YuYuYuAssets.byId(rawHeroine).id;
+
+    final rawAgent = (json['pripriAgentId'] as String?)?.trim();
+    final pripriAgentId = PriPriAssets.byId(rawAgent).id;
 
     final rawLang = (json['titleLanguage'] as String?)?.trim().toUpperCase();
     const validLangs = {'ROMAJI', 'ENGLISH', 'NATIVE'};
@@ -82,6 +95,7 @@ class MankaiBackupPreferences extends Equatable {
     return MankaiBackupPreferences(
       themeMode: themeMode,
       yuyuyuHeroineId: heroineId,
+      pripriAgentId: pripriAgentId,
       yuyuyuAmbientWallpaper: json['yuyuyuAmbientWallpaper'] == true,
       yuyuyuSubtlePetals: json['yuyuyuSubtlePetals'] is bool
           ? json['yuyuyuSubtlePetals'] as bool
@@ -112,6 +126,7 @@ class MankaiBackupPreferences extends Equatable {
   List<Object?> get props => [
         themeMode,
         yuyuyuHeroineId,
+        pripriAgentId,
         yuyuyuAmbientWallpaper,
         yuyuyuSubtlePetals,
         titleLanguage,
