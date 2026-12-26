@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -36,11 +37,23 @@ class MediaListCacheService {
   static const int schemaVersion = 1;
 
   final Future<Directory> Function() _baseDirectoryProvider;
+  final Map<String, Future<void>> _pendingWrites = {};
 
   MediaListCacheService({
     Future<Directory> Function()? baseDirectoryProvider,
   }) : _baseDirectoryProvider =
             baseDirectoryProvider ?? getApplicationSupportDirectory;
+
+  String _cacheKey(int userId, String type) =>
+      '${userId}_${type.trim().toUpperCase()}';
+
+  /// Waits for all in-flight serialized cache writes to finish.
+  @visibleForTesting
+  Future<void> flushPendingWrites() async {
+    while (_pendingWrites.isNotEmpty) {
+      await Future.wait(_pendingWrites.values.toList());
+    }
+  }
 
   Future<Directory> _cacheDir() async {
     final base = await _baseDirectoryProvider();
@@ -63,6 +76,10 @@ class MediaListCacheService {
   }) async {
     File? file;
     try {
+      final pending = _pendingWrites[_cacheKey(userId, type)];
+      if (pending != null) {
+        await pending.catchError((_) {});
+      }
       file = await _cacheFile(userId: userId, type: type);
       if (!await file.exists()) return null;
 
@@ -129,7 +146,36 @@ class MediaListCacheService {
   }
 
   /// Writes [lists] atomically via a temporary file and background [Isolate.run].
+  /// Serializes concurrent writes per user/type so `.tmp` renames never collide.
   Future<void> write({
+    required int userId,
+    required String type,
+    required List<Map<String, dynamic>> lists,
+    int? cachedAtEpochSec,
+  }) {
+    final key = _cacheKey(userId, type);
+    final previous = _pendingWrites[key] ?? Future<void>.value();
+    late final Future<void> current;
+    current = previous
+        .catchError((_) {})
+        .then(
+          (_) => _writeInternal(
+            userId: userId,
+            type: type,
+            lists: lists,
+            cachedAtEpochSec: cachedAtEpochSec,
+          ),
+        )
+        .whenComplete(() {
+          if (identical(_pendingWrites[key], current)) {
+            _pendingWrites.remove(key);
+          }
+        });
+    _pendingWrites[key] = current;
+    return current;
+  }
+
+  Future<void> _writeInternal({
     required int userId,
     required String type,
     required List<Map<String, dynamic>> lists,
@@ -192,6 +238,7 @@ class MediaListCacheService {
   /// Deletes all cached Anime/Manga list files (e.g., on logout or clear cache).
   Future<void> clearAll() async {
     try {
+      await flushPendingWrites();
       final dir = await _cacheDir();
       if (await dir.exists()) {
         await dir.delete(recursive: true);

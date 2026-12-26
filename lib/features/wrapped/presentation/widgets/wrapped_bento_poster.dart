@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../shared/image/app_network_image.dart';
+import '../../../../shared/widgets/mankai_motifs.dart';
 import '../../data/wrapped_models.dart';
+import '../../data/wrapped_theme_profile.dart';
 import 'wrapped_charts.dart';
 
 class WrappedBentoPoster extends StatelessWidget {
   final WrappedSummary summary;
   final YuYuYuHeroine hero;
+  final WrappedThemeProfile? themeProfile;
   final bool isWidescreen;
   final String titleLanguage;
 
@@ -14,13 +17,18 @@ class WrappedBentoPoster extends StatelessWidget {
     super.key,
     required this.summary,
     required this.hero,
+    this.themeProfile,
     required this.isWidescreen,
     this.titleLanguage = 'ROMAJI',
   });
 
+  WrappedThemeProfile get _p =>
+      themeProfile ?? WrappedThemeProfile.fromYuYuYu(hero);
+
   @override
   Widget build(BuildContext context) {
-    final accent = hero.accentColor;
+    final p = _p;
+    final accent = p.accent;
     final content = Container(
       width: isWidescreen ? 1080.0 : 540.0,
       decoration: BoxDecoration(
@@ -31,8 +39,8 @@ class WrappedBentoPoster extends StatelessWidget {
           radius: 1.35,
           colors: [
             accent.withValues(alpha: 0.24),
-            YuYuYuAssets.twilightSurface,
-            YuYuYuAssets.twilightBg,
+            p.surface,
+            p.bg,
           ],
           stops: const [0.0, 0.45, 1.0],
         ),
@@ -69,6 +77,7 @@ class WrappedBentoPoster extends StatelessWidget {
   }
 
   Widget _buildBannerHeader(Color accent) {
+    final p = _p;
     return SizedBox(
       width: double.infinity,
       child: Stack(
@@ -82,6 +91,17 @@ class WrappedBentoPoster extends StatelessWidget {
                   fit: BoxFit.cover,
                 ),
               ),
+            )
+          else if (p.isPriPri)
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.42,
+                child: Image.asset(
+                  p.backdropAsset,
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0.15, -0.35),
+                ),
+              ),
             ),
           Positioned.fill(
             child: DecoratedBox(
@@ -90,9 +110,9 @@ class WrappedBentoPoster extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    YuYuYuAssets.twilightBg.withValues(alpha: 0.35),
-                    YuYuYuAssets.twilightSurface.withValues(alpha: 0.85),
-                    YuYuYuAssets.twilightBg,
+                    p.bg.withValues(alpha: 0.35),
+                    p.surface.withValues(alpha: 0.85),
+                    p.bg,
                   ],
                 ),
               ),
@@ -111,8 +131,8 @@ class WrappedBentoPoster extends StatelessWidget {
                       height: 56,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: YuYuYuAssets.shinjuGold, width: 2),
-                        color: YuYuYuAssets.twilightCard,
+                        border: Border.all(color: p.secondaryAccent, width: 2),
+                        color: p.card,
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: summary.avatarUrl != null && summary.avatarUrl!.isNotEmpty
@@ -149,11 +169,11 @@ class WrappedBentoPoster extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  summary.personaTitle,
-                                  style: const TextStyle(
+                                  p.resolvePersonaTitle(summary),
+                                  style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w900,
-                                    color: Color(0xFF160824),
+                                    color: p.onAccent,
                                   ),
                                 ),
                               ),
@@ -166,12 +186,12 @@ class WrappedBentoPoster extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                'Mankai Wrapped ${summary.periodLabel}  •  ${hero.shortName}',
+                                '${p.titlePrefix} ${summary.periodLabel}  •  ${p.shortName}',
                                 maxLines: 1,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: YuYuYuAssets.shinjuGoldSoft,
+                                  color: p.secondaryAccentSoft,
                                 ),
                               ),
                             ),
@@ -183,28 +203,72 @@ class WrappedBentoPoster extends StatelessWidget {
                     SizedBox(
                       width: 82,
                       height: 68,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Positioned(
-                            left: 0,
-                            bottom: 2,
-                            child: Image.asset(
-                              hero.fairyAsset,
-                              width: 34,
-                              height: 34,
-                              fit: BoxFit.contain,
+                      child: p.isPriPri
+                          ? Stack(
+                              clipBehavior: Clip.none,
+                              alignment: Alignment.centerRight,
+                              children: [
+                                Container(
+                                  width: 60,
+                                  height: 60,
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: p.secondaryAccent,
+                                      width: 1.8,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      p.primaryAsset,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 6,
+                                  bottom: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: p.surface,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: p.secondaryAccent,
+                                        width: 1.2,
+                                      ),
+                                    ),
+                                    child: PriPriGearCrestGlyph(
+                                      size: 13,
+                                      color: p.accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Stack(
+                              clipBehavior: Clip.none,
+                              alignment: Alignment.bottomRight,
+                              children: [
+                                Positioned(
+                                  left: 0,
+                                  bottom: 2,
+                                  child: Image.asset(
+                                    hero.fairyAsset,
+                                    width: 34,
+                                    height: 34,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                                Image.asset(
+                                  hero.chibiAsset,
+                                  width: 62,
+                                  height: 62,
+                                  fit: BoxFit.contain,
+                                ),
+                              ],
                             ),
-                          ),
-                          Image.asset(
-                            hero.chibiAsset,
-                            width: 62,
-                            height: 62,
-                            fit: BoxFit.contain,
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -213,18 +277,20 @@ class WrappedBentoPoster extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: YuYuYuAssets.twilightCard.withValues(alpha: 0.78),
+                    color: p.card.withValues(alpha: 0.78),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: accent.withValues(alpha: 0.35)),
                   ),
                   child: Text(
-                    '💬 ${hero.shortName}: "${hero.cuteGreeting}"  •  ${hero.chapterLabel}',
+                    p.isPriPri
+                        ? '${p.shareEmoji} ${p.shortName}: ${p.greeting}  •  ${p.chapterLabel}'
+                        : '💬 ${hero.shortName}: "${hero.cuteGreeting}"  •  ${hero.chapterLabel}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: YuYuYuAssets.blossomTextPrimary,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
@@ -319,7 +385,7 @@ class WrappedBentoPoster extends StatelessWidget {
                       leftAccent: const Color(0xFF67E8F9),
                       rightTitle: 'Rewatches ${summary.year}',
                       rightItems: summary.topRewatchAnime,
-                      rightAccent: YuYuYuAssets.shinjuGoldSoft,
+                      rightAccent: _p.secondaryAccentSoft,
                       accent: accent,
                       splitSlots: 4,
                       isAnimeRow: true,
@@ -343,7 +409,7 @@ class WrappedBentoPoster extends StatelessWidget {
                             dropped: summary.mangaDropped,
                             paused: summary.mangaPaused,
                             meanScore: summary.mangaMeanScore,
-                            accent: YuYuYuAssets.shinjuGold,
+                            accent: _p.secondaryAccent,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -352,7 +418,7 @@ class WrappedBentoPoster extends StatelessWidget {
                           child: _buildTop5Card(
                             'Top Manga',
                             summary.topManga,
-                            YuYuYuAssets.shinjuGold,
+                            _p.secondaryAccent,
                             maxSlots: 5,
                           ),
                         ),
@@ -368,8 +434,8 @@ class WrappedBentoPoster extends StatelessWidget {
                       leftAccent: const Color(0xFF67E8F9),
                       rightTitle: 'Rereads ${summary.year}',
                       rightItems: summary.topRereadManga,
-                      rightAccent: YuYuYuAssets.shinjuGoldSoft,
-                      accent: YuYuYuAssets.shinjuGold,
+                      rightAccent: _p.secondaryAccentSoft,
+                      accent: _p.secondaryAccent,
                       splitSlots: 4,
                       isAnimeRow: false,
                     ),
@@ -482,7 +548,7 @@ class WrappedBentoPoster extends StatelessWidget {
             leftAccent: const Color(0xFF67E8F9),
             rightTitle: 'Rewatches ${summary.year}',
             rightItems: summary.topRewatchAnime,
-            rightAccent: YuYuYuAssets.shinjuGoldSoft,
+            rightAccent: _p.secondaryAccentSoft,
             accent: accent,
             splitSlots: 3,
             isAnimeRow: true,
@@ -500,10 +566,10 @@ class WrappedBentoPoster extends StatelessWidget {
           dropped: summary.mangaDropped,
           paused: summary.mangaPaused,
           meanScore: summary.mangaMeanScore,
-          accent: YuYuYuAssets.shinjuGold,
+          accent: _p.secondaryAccent,
         ),
         const SizedBox(height: 6),
-        _buildTop5Card('Top Manga', summary.topManga, YuYuYuAssets.shinjuGold, maxSlots: 5),
+        _buildTop5Card('Top Manga', summary.topManga, _p.secondaryAccent, maxSlots: 5),
         if (summary.year != null &&
             (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
           const SizedBox(height: 6),
@@ -513,8 +579,8 @@ class WrappedBentoPoster extends StatelessWidget {
             leftAccent: const Color(0xFF67E8F9),
             rightTitle: 'Rereads ${summary.year}',
             rightItems: summary.topRereadManga,
-            rightAccent: YuYuYuAssets.shinjuGoldSoft,
-            accent: YuYuYuAssets.shinjuGold,
+            rightAccent: _p.secondaryAccentSoft,
+            accent: _p.secondaryAccent,
             splitSlots: 3,
             isAnimeRow: false,
           ),
@@ -622,7 +688,7 @@ class WrappedBentoPoster extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: YuYuYuAssets.twilightCard.withValues(alpha: 0.78),
+        color: _p.card.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: accent.withValues(alpha: 0.28)),
       ),
@@ -642,8 +708,8 @@ class WrappedBentoPoster extends StatelessWidget {
       ('Posts', '${summary.statusPostsCount}'),
       ('Messages', '${summary.messagesReceivedCount}'),
       ('List Acts', '${summary.listActivityCount}'),
-      ('Club Vibe', summary.sociabilityLabel),
-      ('Purification', summary.purificationLabel),
+      (_p.vibeLabel, _p.resolveSociabilityLabel(summary)),
+      (_p.clearanceLabel, _p.resolvePurificationLabel(summary)),
       (
         'Top Fan',
         summary.biggestFanLikes > 0
@@ -665,10 +731,10 @@ class WrappedBentoPoster extends StatelessWidget {
                   Text(
                     kv.$1,
                     maxLines: 1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
-                      color: YuYuYuAssets.blossomTextSecondary,
+                      color: _p.textSecondary,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -737,10 +803,10 @@ class WrappedBentoPoster extends StatelessWidget {
             child: Text(
               k,
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w600,
-                color: YuYuYuAssets.blossomTextSecondary,
+                color: _p.textSecondary,
               ),
             ),
           ),
@@ -769,9 +835,19 @@ class WrappedBentoPoster extends StatelessWidget {
   Widget _buildMilestoneColumn(Color accent) {
     return Column(
       children: [
-        _milestoneCard('Hero Club Rank', summary.heroRank, 'Mankai Grade', accent),
+        _milestoneCard(
+          _p.isPriPri ? 'Agent Rank' : 'Hero Club Rank',
+          summary.heroRank,
+          _p.isPriPri ? 'White Pigeon' : 'Mankai Grade',
+          accent,
+        ),
         const SizedBox(height: 7),
-        _milestoneCard('Udon Energy', '${summary.udonBowlsEquivalent} 🍜', 'Sanuki Bowls', YuYuYuAssets.shinjuGold),
+        _milestoneCard(
+          _p.isPriPri ? 'Black Tea' : 'Udon Energy',
+          '${summary.udonBowlsEquivalent} ${_p.fuelEmoji}',
+          _p.isPriPri ? 'Brewed Cups' : 'Sanuki Bowls',
+          _p.secondaryAccent,
+        ),
         const SizedBox(height: 7),
         _milestoneCard(
           'Rewatch Lore',
@@ -786,9 +862,16 @@ class WrappedBentoPoster extends StatelessWidget {
   Widget _buildMilestoneRow(Color accent) {
     return Row(
       children: [
-        Expanded(child: _milestoneCard('Hero Rank', summary.heroRank, 'Grade', accent)),
+        Expanded(child: _milestoneCard(_p.rankCardLabel, summary.heroRank, 'Grade', accent)),
         const SizedBox(width: 6),
-        Expanded(child: _milestoneCard('Udon', '${summary.udonBowlsEquivalent}🍜', 'Bowls', YuYuYuAssets.shinjuGold)),
+        Expanded(
+          child: _milestoneCard(
+            _p.fuelCardLabel,
+            '${summary.udonBowlsEquivalent}${_p.fuelEmoji}',
+            _p.fuelUnit,
+            _p.secondaryAccent,
+          ),
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: _milestoneCard(
@@ -813,10 +896,10 @@ class WrappedBentoPoster extends StatelessWidget {
             child: Text(
               label,
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
-                color: YuYuYuAssets.blossomTextSecondary,
+                color: _p.textSecondary,
               ),
             ),
           ),
@@ -825,10 +908,10 @@ class WrappedBentoPoster extends StatelessWidget {
             child: Text(
               big,
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w900,
-                color: YuYuYuAssets.shinjuGold,
+                color: _p.secondaryAccent,
               ),
             ),
           ),
@@ -942,10 +1025,10 @@ class WrappedBentoPoster extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             statA.$1,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
-              color: YuYuYuAssets.blossomTextSecondary,
+              color: _p.textSecondary,
             ),
           ),
           Text(
@@ -961,20 +1044,20 @@ class WrappedBentoPoster extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             statB.$1,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
-              color: YuYuYuAssets.blossomTextSecondary,
+              color: _p.textSecondary,
             ),
           ),
           Text(
             statB.$2,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: YuYuYuAssets.blossomTextPrimary,
+              color: _p.textPrimary,
             ),
           ),
         ],
@@ -1062,10 +1145,10 @@ class WrappedBentoPoster extends StatelessWidget {
             '🐢 ${summary.backlogSurvivorLabel}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: YuYuYuAssets.blossomTextSecondary,
+              color: _p.textSecondary,
             ),
           ),
           if (summary.oldestTitleLabel != '-' && summary.oldestTitleLabel.trim().isNotEmpty) ...[
@@ -1074,10 +1157,10 @@ class WrappedBentoPoster extends StatelessWidget {
               '🕰️ ${summary.oldestTitleLabel}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w600,
-                color: YuYuYuAssets.blossomTextSecondary,
+                color: _p.textSecondary,
               ),
             ),
           ],
@@ -1098,13 +1181,13 @@ class WrappedBentoPoster extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            '🌸 Mankai × AniList Wrapped ${summary.periodLabel}  •  ${summary.userName}  •  ${hero.name}',
+            '${_p.shareEmoji} ${_p.footerLinePrefix} ${summary.periodLabel}  •  ${summary.userName}  •  ${_p.name}',
             maxLines: 1,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: YuYuYuAssets.shinjuGoldSoft.withValues(alpha: 0.9),
+              color: _p.secondaryAccentSoft.withValues(alpha: 0.9),
             ),
           ),
         ),
@@ -1158,14 +1241,14 @@ class WrappedBentoPoster extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (shown.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: Text(
                   'No titles recorded for this period',
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _p.textSecondary,
                   ),
                 ),
               ),
@@ -1194,7 +1277,7 @@ class WrappedBentoPoster extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
-                            color: isFirst ? YuYuYuAssets.shinjuGold : accent,
+                            color: isFirst ? _p.secondaryAccent : accent,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -1205,11 +1288,11 @@ class WrappedBentoPoster extends StatelessWidget {
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: isFirst
-                                    ? YuYuYuAssets.shinjuGold
+                                    ? _p.secondaryAccent
                                     : Colors.white.withValues(alpha: 0.16),
                                 width: isFirst ? 1.8 : 1.0,
                               ),
-                              color: YuYuYuAssets.twilightInput,
+                              color: _p.input,
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: item.coverUrl != null
@@ -1343,10 +1426,10 @@ class WrappedBentoPoster extends StatelessWidget {
                   child: Text(
                     _fmtShortDelta(primaryDelta),
                     maxLines: 1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
-                      color: YuYuYuAssets.blossomTextSecondary,
+                      color: _p.textSecondary,
                     ),
                   ),
                 ),
@@ -1362,19 +1445,19 @@ class WrappedBentoPoster extends StatelessWidget {
                 child: Text(
                   meanScore > 0 ? '${meanScore.toStringAsFixed(1)}% Mean' : '- Mean',
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
-                    color: YuYuYuAssets.shinjuGold,
+                    color: _p.secondaryAccent,
                   ),
                 ),
               ),
               Text(
                 '${dropped}D · ${paused}P',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 9.5,
                   fontWeight: FontWeight.w700,
-                  color: YuYuYuAssets.blossomTextSecondary,
+                  color: _p.textSecondary,
                 ),
               ),
             ],
@@ -1432,10 +1515,10 @@ class WrappedBentoPoster extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _p.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -1457,10 +1540,10 @@ class WrappedBentoPoster extends StatelessWidget {
                 Text(
                   subLabel,
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _p.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 7),
@@ -1482,10 +1565,10 @@ class WrappedBentoPoster extends StatelessWidget {
                 Text(
                   primaryLabel,
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _p.textSecondary,
                   ),
                 ),
               ],
@@ -1498,35 +1581,35 @@ class WrappedBentoPoster extends StatelessWidget {
             children: [
               Text(
                 '$dropped Dropped',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: YuYuYuAssets.blossomTextSecondary,
+                  color: _p.textSecondary,
                 ),
               ),
               Text(
                 '$paused Paused',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: YuYuYuAssets.blossomTextSecondary,
+                  color: _p.textSecondary,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 meanScore > 0 ? '${meanScore.toStringAsFixed(1)}%' : '-',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
-                  color: YuYuYuAssets.shinjuGold,
+                  color: _p.secondaryAccent,
                 ),
               ),
-              const Text(
+              Text(
                 'Mean Score',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
-                  color: YuYuYuAssets.blossomTextSecondary,
+                  color: _p.textSecondary,
                 ),
               ),
             ],
@@ -1554,11 +1637,11 @@ class WrappedBentoPoster extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (shownTags.isEmpty)
-            const Text(
+            Text(
               'No dominant tags for this period.',
               style: TextStyle(
                 fontSize: 11,
-                color: YuYuYuAssets.blossomTextSecondary,
+                color: _p.textSecondary,
               ),
             )
           else
@@ -1570,8 +1653,8 @@ class WrappedBentoPoster extends StatelessWidget {
                 final color = i % 3 == 0
                     ? accent
                     : (i % 3 == 1
-                        ? YuYuYuAssets.shinjuGold
-                        : YuYuYuAssets.blossomTextPrimary);
+                        ? _p.secondaryAccent
+                        : _p.textPrimary);
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   decoration: BoxDecoration(
@@ -1615,7 +1698,7 @@ class WrappedBentoPoster extends StatelessWidget {
             children: [
               Expanded(child: _miniLabeledCover(summary.firstCompleted, 'First', accent)),
               const SizedBox(width: 6),
-              Expanded(child: _miniLabeledCover(summary.lastCompleted, 'Last', YuYuYuAssets.shinjuGold)),
+              Expanded(child: _miniLabeledCover(summary.lastCompleted, 'Last', _p.secondaryAccent)),
             ],
           ),
         ],
@@ -1632,7 +1715,7 @@ class WrappedBentoPoster extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(7),
               border: Border.all(color: accent.withValues(alpha: 0.4)),
-              color: YuYuYuAssets.twilightInput,
+              color: _p.input,
             ),
             clipBehavior: Clip.antiAlias,
             child: entry?.coverUrl != null
@@ -1672,11 +1755,11 @@ class WrappedBentoPoster extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           if (ht == null)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 'Need rated titles',
-                style: TextStyle(fontSize: 10.5, color: YuYuYuAssets.blossomTextSecondary),
+                style: TextStyle(fontSize: 10.5, color: _p.textSecondary),
               ),
             )
           else
@@ -1693,9 +1776,9 @@ class WrappedBentoPoster extends StatelessWidget {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(7),
                             border: Border.all(
-                              color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.55),
+                              color: _p.secondaryAccent.withValues(alpha: 0.55),
                             ),
-                            color: YuYuYuAssets.twilightInput,
+                            color: _p.input,
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: ht.entry.coverUrl != null
@@ -1738,10 +1821,10 @@ class WrappedBentoPoster extends StatelessWidget {
                             child: Text(
                               '${ht.entry.normalizedScore.round()}% vs ${ht.entry.globalAverageScore}% avg',
                               maxLines: 1,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w600,
-                                color: YuYuYuAssets.blossomTextSecondary,
+                                color: _p.textSecondary,
                               ),
                             ),
                           ),

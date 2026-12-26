@@ -154,7 +154,7 @@ class _UserFollowsScreenState extends ConsumerState<UserFollowsScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
-    final accentColor = context.isYuYuYu
+    final accentColor = context.isAnimeTheme
         ? context.appAccent
         : (auth is Authenticated
             ? AppColors.getProfileAccentColor(auth.user.profileColor)

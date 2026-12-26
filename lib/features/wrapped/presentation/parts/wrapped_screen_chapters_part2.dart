@@ -6,7 +6,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
     YuYuYuHeroine hero,
     bool snap,
   ) {
-    final accent = hero.accentColor;
+    final accent = _resolveProfile(summary).accent;
     final topPairs = <({String axis, double val})>[
       for (int i = 0; i < summary.radarAxes.length && i < summary.genreRadarCurrent.length; i++)
         (axis: summary.radarAxes[i], val: summary.genreRadarCurrent[i]),
@@ -55,15 +55,15 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
           runSpacing: 6,
           children: topPairs.take(3).map((p) {
             return YtmGlassSurface(
-              borderColor: YuYuYuAssets.shinjuGold,
+              borderColor: _pGold,
               borderRadius: 999,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               child: Text(
                 '${p.axis} ${p.val.round()}%',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
-                  color: YuYuYuAssets.shinjuGold,
+                  color: _pGold,
                 ),
               ),
             );
@@ -78,7 +78,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
     YuYuYuHeroine hero,
     bool snap,
   ) {
-    final accent = hero.accentColor;
+    final accent = _resolveProfile(summary).accent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -113,7 +113,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
         if (summary.topTags.isNotEmpty) ...[
           const SizedBox(height: 12),
           YtmGlassSurface(
-            borderColor: YuYuYuAssets.shinjuGold,
+            borderColor: _pGold,
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -125,7 +125,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: t.tier == 3
-                          ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.6)
+                          ? _pGold.withValues(alpha: 0.6)
                           : Colors.white.withValues(alpha: 0.16),
                     ),
                   ),
@@ -134,7 +134,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                     style: TextStyle(
                       fontSize: t.tier == 3 ? 12.5 : 11,
                       fontWeight: FontWeight.w700,
-                      color: t.tier == 3 ? YuYuYuAssets.shinjuGold : Colors.white,
+                      color: t.tier == 3 ? _pGold : Colors.white,
                     ),
                   ),
                 );
@@ -151,12 +151,12 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
     YuYuYuHeroine hero,
     bool snap,
   ) {
-    final accent = hero.accentColor;
+    final accent = _resolveProfile(summary).accent;
     final tensCount = summary.scoreHistogram.length == 10 ? summary.scoreHistogram[9] : 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _chapterEyebrow('SCORES & STUDIOS', YuYuYuAssets.shinjuGold),
+        _chapterEyebrow('SCORES & STUDIOS', _pGold),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -174,7 +174,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
         ),
         const SizedBox(height: 14),
         YtmGlassSurface(
-          borderColor: YuYuYuAssets.shinjuGold,
+          borderColor: _pGold,
           child: AnimatedBuilder(
             animation: _slideAnimController,
             builder: (context, _) {
@@ -199,12 +199,12 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'TOP STUDIOS & PUBLISHERS',
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _pTextSecondary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -264,7 +264,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: YtmGlassSurface(
-              borderColor: i == 0 ? YuYuYuAssets.shinjuGold : accent,
+              borderColor: i == 0 ? _pGold : accent,
               padding: const EdgeInsets.all(10),
               child: Row(
                 children: [
@@ -275,7 +275,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
-                        color: i == 0 ? YuYuYuAssets.shinjuGold : accent,
+                        color: i == 0 ? _pGold : accent,
                       ),
                     ),
                   ),
@@ -323,7 +323,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
-                      color: i == 0 ? YuYuYuAssets.shinjuGold : Colors.white,
+                      color: i == 0 ? _pGold : Colors.white,
                     ),
                   ),
                 ],
@@ -359,11 +359,11 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
         const SizedBox(height: 12),
         WrappedGoldShimmer(
           ambient: _ambientController,
-          shimmerColor: YuYuYuAssets.shinjuGold,
+          shimmerColor: _pGold,
           borderRadius: BorderRadius.circular(20),
           snap: snap,
           child: YtmGlassSurface(
-            borderColor: YuYuYuAssets.shinjuGold,
+            borderColor: _pGold,
             child: Row(
               children: [
                 SizedBox(
@@ -384,7 +384,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                         decoration: BoxDecoration(
-                          color: YuYuYuAssets.shinjuGold,
+                          color: _pGold,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: const Text(
@@ -410,10 +410,10 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                       const SizedBox(height: 4),
                       Text(
                         '${crown.normalizedScore.round()}% • ${crown.studios.firstOrNull ?? crown.format}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: YuYuYuAssets.shinjuGoldSoft,
+                          color: _pGoldSoft,
                         ),
                       ),
                     ],
@@ -477,7 +477,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
   }
 
   Widget _buildMangaTotalsChapter(WrappedSummary summary, bool snap) {
-    const gold = YuYuYuAssets.shinjuGold;
+    final gold = _pGold;
     final chDeltaPrefix = summary.chaptersDelta >= 0 ? '+' : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -501,7 +501,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                   animation: _slideAnimController,
                   value: summary.chaptersRead,
                   snap: snap,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 64,
                     height: 0.95,
                     fontWeight: FontWeight.w900,
@@ -527,7 +527,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: Text(
                     '$chDeltaPrefix${summary.chaptersDelta} vs ${summary.prevPeriodLabel}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: gold,
@@ -580,7 +580,8 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
     YuYuYuHeroine hero,
     bool snap,
   ) {
-    final accent = hero.accentColor;
+    final accent = _resolveProfile(summary).accent;
+    final profile = _resolveProfile(summary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -590,9 +591,14 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _chapterEyebrow('HERO CLUB PERSONA • 22 CHARACTERS', accent),
+                  _chapterEyebrow(
+                    profile.isPriPri
+                        ? 'WHITE PIGEON DOSSIER • 5 AGENTS'
+                        : 'HERO CLUB PERSONA • 22 CHARACTERS',
+                    accent,
+                  ),
                   Text(
-                    summary.personaTitle,
+                    profile.resolvePersonaTitle(summary),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -608,15 +614,15 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: YuYuYuAssets.shinjuGold,
+                color: profile.secondaryAccent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
                 summary.heroRank,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFF160824),
+                  color: profile.onSecondary,
                 ),
               ),
             ),
@@ -630,17 +636,61 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
               SizedBox(
                 width: 94,
                 height: 94,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Image.asset(hero.chibiAsset, width: 90, height: 90, fit: BoxFit.contain),
-                    Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Image.asset(hero.fairyAsset, width: 38, height: 38, fit: BoxFit.contain),
-                    ),
-                  ],
-                ),
+                child: profile.isPriPri
+                    ? Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 84,
+                            height: 84,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: profile.secondaryAccent,
+                                width: 1.8,
+                              ),
+                            ),
+                            child: ClipOval(
+                              child: Image.asset(
+                                profile.primaryAsset,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 2,
+                            bottom: 2,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: profile.surface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: profile.secondaryAccent,
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: PriPriGearCrestGlyph(
+                                size: 13,
+                                color: profile.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Image.asset(hero.chibiAsset, width: 90, height: 90, fit: BoxFit.contain),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Image.asset(hero.fairyAsset, width: 38, height: 38, fit: BoxFit.contain),
+                          ),
+                        ],
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -648,15 +698,17 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hero.name,
-                      style: const TextStyle(
+                      profile.name,
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
-                        color: YuYuYuAssets.shinjuGold,
+                        color: profile.secondaryAccent,
                       ),
                     ),
                     Text(
-                      '${hero.chapterLabel} • ${hero.flowerMotif}',
+                      profile.isPriPri
+                          ? profile.chapterLabel
+                          : '${hero.chapterLabel} • ${hero.flowerMotif}',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -665,7 +717,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      summary.personaQuote,
+                      profile.resolvePersonaQuote(summary),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.white,
@@ -693,7 +745,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                         children: [
                           Expanded(
                             child: Text(
-                              summary.rpgStats[i].label,
+                              profile.resolveRpgStatLabel(summary.rpgStats[i].label),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -734,10 +786,10 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
         OutlinedButton.icon(
           onPressed: () => _showHeroThemeSheet(summary),
           icon: const Icon(Icons.palette_rounded),
-          label: const Text('Switch Theme (22 YuYuYu Heroes)'),
+          label: Text(profile.personaButtonLabel),
           style: OutlinedButton.styleFrom(
-            foregroundColor: YuYuYuAssets.shinjuGold,
-            side: BorderSide(color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6)),
+            foregroundColor: profile.secondaryAccent,
+            side: BorderSide(color: profile.secondaryAccent.withValues(alpha: 0.6)),
           ),
         ),
       ],
@@ -766,6 +818,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
       context,
       summary: summary,
       hero: hero,
+      themeProfile: _resolveProfile(summary),
       titleLanguage: titleLanguage,
       currentUserId: currentUserId,
     );
@@ -778,12 +831,13 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
     bool snap,
   ) {
     final ownUserId = _ownAuthenticatedUserId();
+    final profile = _resolveProfile(summary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WrappedGoldShimmer(
           ambient: _ambientController,
-          shimmerColor: YuYuYuAssets.shinjuGold,
+          shimmerColor: profile.secondaryAccent,
           borderRadius: BorderRadius.circular(24),
           snap: snap,
           child: SizedBox(
@@ -796,6 +850,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                 child: WrappedBentoPoster(
                   summary: summary,
                   hero: hero,
+                  themeProfile: profile,
                   isWidescreen: false,
                   titleLanguage: titleLanguage,
                 ),
@@ -812,8 +867,8 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                 icon: const Icon(Icons.download_rounded),
                 label: Text(_isExporting ? 'Saving...' : 'Save PNG'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: YuYuYuAssets.shinjuGold,
-                  side: BorderSide(color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6)),
+                  foregroundColor: profile.secondaryAccent,
+                  side: BorderSide(color: profile.secondaryAccent.withValues(alpha: 0.6)),
                 ),
               ),
             ),
@@ -824,8 +879,8 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                 icon: const Icon(Icons.share_rounded),
                 label: const Text('Share'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: hero.accentColor,
-                  foregroundColor: const Color(0xFF160824),
+                  backgroundColor: profile.accent,
+                  foregroundColor: profile.onAccent,
                 ),
               ),
             ),
@@ -845,8 +900,8 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
             icon: const Icon(Icons.campaign_rounded, size: 18),
             label: const Text('Post to AniList'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: hero.accentColor,
-              side: BorderSide(color: hero.accentColor.withValues(alpha: 0.65)),
+              foregroundColor: profile.accent,
+              side: BorderSide(color: profile.accent.withValues(alpha: 0.65)),
             ),
           ),
         ],

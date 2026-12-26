@@ -2,14 +2,180 @@ part of '../wrapped_screen.dart';
 
 extension _WrappedScreenChrome on _WrappedScreenState {
   void _showHeroThemeSheet(WrappedSummary summary) {
+    final isPriPri = context.isPrincessPrincipal;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: YuYuYuAssets.twilightSurface,
+      backgroundColor:
+          isPriPri ? PriPriAssets.albionSurface : _pSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        if (isPriPri) {
+          final currentAgent = _resolvePriPriAgent(summary);
+          final autoAgent = _resolveAutoPriPriAgent(summary);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '5 White Pigeon Agents',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: PriPriAssets.parchmentPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Auto-Synced: ${autoAgent.name}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: PriPriAssets.parchmentSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _updateState(() => _agentOverrideId = null);
+                          Navigator.pop(ctx);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _agentOverrideId == null
+                                ? PriPriAssets.antiqueBrass
+                                : PriPriAssets.albionCard,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: PriPriAssets.antiqueBrass.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Text(
+                            '✨ Auto Sync',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: _agentOverrideId == null
+                                  ? Colors.black
+                                  : PriPriAssets.antiqueBrass,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 0.86,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                    ),
+                    itemCount: PriPriAssets.agents.length,
+                    itemBuilder: (_, idx) {
+                      final agent = PriPriAssets.agents[idx];
+                      final selected = currentAgent.id == agent.id;
+                      final isMatch = agent.id == autoAgent.id;
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _updateState(() => _agentOverrideId = agent.id);
+                          Navigator.pop(ctx);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: PriPriAssets.albionCard,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: selected
+                                  ? agent.accentColor
+                                  : PriPriAssets.antiqueBrass.withValues(alpha: 0.18),
+                              width: selected ? 2.2 : 1.0,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 54,
+                                height: 54,
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: agent.accentColor, width: 1.6),
+                                ),
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    agent.avatarAsset,
+                                    fit: BoxFit.cover,
+                                    alignment: Alignment.center,
+                                    cacheWidth: 128,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                agent.shortName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? agent.accentColor
+                                      : PriPriAssets.parchmentPrimary,
+                                ),
+                              ),
+                              Text(
+                                isMatch
+                                    ? '★ Auto Match'
+                                    : agent.roleTitle.split('•').first.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: isMatch ? FontWeight.w800 : FontWeight.w500,
+                                  color: isMatch
+                                      ? PriPriAssets.antiqueBrass
+                                      : PriPriAssets.parchmentSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         String chapter = 'All';
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
@@ -51,9 +217,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                   ),
                                   Text(
                                     'Auto-Synced: ${YuYuYuAssets.byId(summary.matchedHeroId).name}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color: YuYuYuAssets.blossomTextSecondary,
+                                      color: _pTextSecondary,
                                     ),
                                   ),
                                 ],
@@ -69,11 +235,11 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
                                   color: _heroOverrideId == null
-                                      ? YuYuYuAssets.shinjuGold
-                                      : YuYuYuAssets.twilightCard,
+                                      ? _pGold
+                                      : _pCard,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.6),
+                                    color: _pGold.withValues(alpha: 0.6),
                                   ),
                                 ),
                                 child: Text(
@@ -83,7 +249,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                     fontWeight: FontWeight.w800,
                                     color: _heroOverrideId == null
                                         ? const Color(0xFF160824)
-                                        : YuYuYuAssets.shinjuGold,
+                                        : _pGold,
                                   ),
                                 ),
                               ),
@@ -108,7 +274,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                 decoration: BoxDecoration(
                                   color: active
                                       ? currentHero.accentColor
-                                      : YuYuYuAssets.twilightCard,
+                                      : _pCard,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
                                     color: active
@@ -123,7 +289,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                     fontWeight: FontWeight.w800,
                                     color: active
                                         ? const Color(0xFF160824)
-                                        : YuYuYuAssets.blossomTextSecondary,
+                                        : _pTextSecondary,
                                   ),
                                 ),
                               ),
@@ -155,7 +321,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                               child: Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: YuYuYuAssets.twilightCard,
+                                  color: _pCard,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: selected
@@ -194,8 +360,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                             ? FontWeight.w800
                                             : FontWeight.w500,
                                         color: h.id == summary.matchedHeroId
-                                            ? YuYuYuAssets.shinjuGold
-                                            : YuYuYuAssets.blossomTextSecondary,
+                                            ? _pGold
+                                            : _pTextSecondary,
                                       ),
                                     ),
                                   ],
@@ -217,7 +383,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
   }
 
   Widget _buildYearLoadingCanvas(YuYuYuHeroine hero) {
-    final accent = hero.accentColor;
+    final profile = _resolveProfile(_summary);
+    final accent = profile.accent;
     final targetLabel = _selectedYear?.toString() ?? 'All-Time';
     final backLabel = _previousYear?.toString() ?? 'All-Time';
     return Center(
@@ -228,7 +395,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           child: Container(
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
             decoration: BoxDecoration(
-              color: YuYuYuAssets.twilightCard,
+              color: _pCard,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: accent.withValues(alpha: 0.45),
@@ -254,12 +421,21 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
                   ),
                   alignment: Alignment.center,
-                  child: Image.asset(
-                    hero.chibiAsset,
-                    width: 72,
-                    height: 72,
-                    fit: BoxFit.contain,
-                  ),
+                  child: context.isPrincessPrincipal
+                      ? ClipOval(
+                          child: Image.asset(
+                            _resolveProfile(_summary).primaryAsset,
+                            width: 84,
+                            height: 84,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Image.asset(
+                          hero.chibiAsset,
+                          width: 72,
+                          height: 72,
+                          fit: BoxFit.contain,
+                        ),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -291,13 +467,13 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'You can switch years or go back anytime.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.35,
-                    color: YuYuYuAssets.blossomTextSecondary,
+                    color: _pTextSecondary,
                   ),
                 ),
                 if (_hasPreviousYear) ...[
@@ -331,6 +507,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
   }
 
   Widget _buildTopBar(WrappedSummary summary, YuYuYuHeroine hero) {
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
     final yearsList = <int?>[...summary.availableYears, null];
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -355,7 +533,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'Mankai Wrapped ${_selectedYear?.toString() ?? 'All-Time'}',
+                        '${profile.titlePrefix} ${_selectedYear?.toString() ?? 'All-Time'}',
                         maxLines: 1,
                         style: const TextStyle(
                           fontSize: 15,
@@ -368,12 +546,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '${summary.userName} • ${hero.shortName}',
+                        '${summary.userName} • ${profile.shortName}',
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: hero.accentColor,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -383,28 +561,43 @@ extension _WrappedScreenChrome on _WrappedScreenState {
               const SizedBox(width: 4),
               GestureDetector(
                 onTap: () => _showHeroThemeSheet(summary),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: YuYuYuAssets.twilightCard,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: hero.accentColor.withValues(alpha: 0.6)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(hero.chibiAsset, width: 20, height: 20),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'Heroes',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
+                child: Builder(
+                  builder: (context) {
+                    final p = _resolveProfile(summary);
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: p.accent.withValues(alpha: 0.6)),
                       ),
-                    ],
-                  ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (p.isPriPri)
+                            ClipOval(
+                              child: Image.asset(
+                                p.primaryAsset,
+                                width: 20,
+                                height: 20,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          else
+                            Image.asset(p.primaryAsset, width: 20, height: 20),
+                          const SizedBox(width: 4),
+                          Text(
+                            p.switcherButtonLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 5),
@@ -425,16 +618,16 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                    color: _showBentoView ? hero.accentColor : YuYuYuAssets.twilightCard,
+                    color: _showBentoView ? accent : _pCard,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: hero.accentColor.withValues(alpha: 0.5)),
+                    border: Border.all(color: accent.withValues(alpha: 0.5)),
                   ),
                   child: Text(
                     _showBentoView ? 'Story' : 'Bento',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
-                      color: _showBentoView ? const Color(0xFF160824) : Colors.white,
+                      color: _showBentoView ? profile.onAccent : Colors.white,
                     ),
                   ),
                 ),
@@ -458,7 +651,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isSelected ? hero.accentColor : YuYuYuAssets.twilightCard,
+                    color: isSelected ? accent : _pCard,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: isSelected
@@ -470,12 +663,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (isSelected && _isLoadingYearActivity) ...[
-                        const SizedBox(
+                        SizedBox(
                           width: 11,
                           height: 11,
                           child: CircularProgressIndicator(
                             strokeWidth: 1.8,
-                            color: Color(0xFF160824),
+                            color: profile.onAccent,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -486,8 +679,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: isSelected
-                              ? const Color(0xFF160824)
-                              : YuYuYuAssets.blossomTextSecondary,
+                              ? profile.onAccent
+                              : _pTextSecondary,
                         ),
                       ),
                     ],
@@ -504,6 +697,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
   }
 
   Widget _buildSoundtrackBar(WrappedSummary summary, YuYuYuHeroine hero) {
+    final accent = _resolveProfile(summary).accent;
     final track = _currentTrack;
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
@@ -524,11 +718,11 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   decoration: BoxDecoration(
-                    color: YuYuYuAssets.twilightCard.withValues(alpha: 0.94),
+                    color: _pCard.withValues(alpha: 0.94),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isPlaying
-                          ? hero.accentColor.withValues(alpha: 0.65)
+                          ? accent.withValues(alpha: 0.65)
                           : Colors.white.withValues(alpha: 0.14),
                     ),
                   ),
@@ -547,14 +741,14 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                 height: 15,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: hero.accentColor,
+                                  color: accent,
                                 ),
                               )
                             : Container(
                                 width: 26,
                                 height: 26,
                                 decoration: BoxDecoration(
-                                  color: hero.accentColor.withValues(
+                                  color: accent.withValues(
                                     alpha: isPlaying ? 0.24 : 0.14,
                                   ),
                                   shape: BoxShape.circle,
@@ -564,7 +758,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                       ? Icons.pause_rounded
                                       : Icons.play_arrow_rounded,
                                   size: 18,
-                                  color: hero.accentColor,
+                                  color: accent,
                                 ),
                               ),
                       ),
@@ -605,7 +799,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                   WrappedSoundtrackEqualizer(
                                     ambient: _ambientController,
                                     isPlaying: isPlaying,
-                                    color: hero.accentColor,
+                                    color: accent,
                                   ),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -626,10 +820,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                 '${track.artist} · ${track.animeTitle}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 9.8,
                                   fontWeight: FontWeight.w600,
-                                  color: YuYuYuAssets.blossomTextSecondary,
+                                  color: _pTextSecondary,
                                 ),
                               ),
                             ],
@@ -689,10 +883,11 @@ extension _WrappedScreenChrome on _WrappedScreenState {
 
   void _showPlaylistSheet(WrappedSummary summary, YuYuYuHeroine hero) {
     if (_playlist.isEmpty) return;
+    final accent = _resolveProfile(summary).accent;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: YuYuYuAssets.twilightSurface,
+      backgroundColor: _pSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -724,7 +919,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.music_note_rounded, color: hero.accentColor, size: 20),
+                        Icon(Icons.music_note_rounded, color: accent, size: 20),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
@@ -738,10 +933,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                         ),
                         Text(
                           '${_playlist.length} tracks',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: YuYuYuAssets.blossomTextSecondary,
+                            color: _pTextSecondary,
                           ),
                         ),
                       ],
@@ -749,9 +944,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: YuYuYuAssets.blossomTextSecondary,
+                        color: _pTextSecondary,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -776,8 +971,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                               ? const Color(0xFF00B4D8)
                               : const Color(0xFFE040FB);
                           final sourceColor = item.fromNewAnime
-                              ? YuYuYuAssets.shinjuGold
-                              : hero.accentColor;
+                              ? _pGold
+                              : accent;
 
                           return InkWell(
                             borderRadius: BorderRadius.circular(14),
@@ -790,12 +985,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? hero.accentColor.withValues(alpha: 0.14)
-                                    : YuYuYuAssets.twilightCard,
+                                    ? accent.withValues(alpha: 0.14)
+                                    : _pCard,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: isSelected
-                                      ? hero.accentColor.withValues(alpha: 0.7)
+                                      ? accent.withValues(alpha: 0.7)
                                       : Colors.white.withValues(alpha: 0.1),
                                 ),
                               ),
@@ -871,10 +1066,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                           item.artist,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: YuYuYuAssets.blossomTextSecondary,
+                                            color: _pTextSecondary,
                                           ),
                                         ),
                                         Text(
@@ -884,7 +1079,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                           style: TextStyle(
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
-                                            color: hero.accentColor,
+                                            color: accent,
                                           ),
                                         ),
                                       ],
@@ -897,7 +1092,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: hero.accentColor,
+                                        color: accent,
                                       ),
                                     )
                                   else
@@ -906,7 +1101,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                           ? Icons.graphic_eq_rounded
                                           : Icons.play_circle_outline_rounded,
                                       color: isSelected
-                                          ? hero.accentColor
+                                          ? accent
                                           : Colors.white54,
                                       size: 22,
                                     ),
@@ -932,7 +1127,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     YuYuYuHeroine hero,
     String titleLanguage,
   ) {
-    final accent = hero.accentColor;
+    final accent = _resolveProfile(summary).accent;
     final chapters = <_WrappedChapter>[];
 
     chapters.add(
@@ -1015,7 +1210,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           artworkUrl: summary.hottestTake?.entry.coverUrl ??
               summary.guiltyPleasure?.coverUrl ??
               summary.topAnime.firstOrNull?.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildHotTakeChapter(summary, hero, titleLanguage, snap),
         ),
       );
@@ -1073,7 +1268,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
         artworkUrl: summary.topAnime.elementAtOrNull(4)?.coverUrl ??
             summary.topAnime.firstOrNull?.coverUrl ??
             summary.bannerUrl,
-        secondaryColor: YuYuYuAssets.shinjuGold,
+        secondaryColor: _pGold,
         builder: (snap) => _buildScoresAndStudiosChapter(summary, hero, snap),
       ),
     );
@@ -1103,12 +1298,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'rewatch_anime',
           hookText: 'Beloved worlds you came back to in ${summary.year}.',
           artworkUrl: summary.topRewatchAnime.first.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildCollectionShowcaseChapter(
             eyebrow: 'COMFORT REWATCHES • ${summary.year}',
             title: 'Top Rewatches ${summary.year}',
             items: summary.topRewatchAnime,
-            accent: YuYuYuAssets.shinjuGold,
+            accent: _pGold,
             titleLanguage: titleLanguage,
             snap: snap,
           ),
@@ -1122,7 +1317,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'top5_anime',
           hookText: 'Out of ${summary.animeCompleted} anime, one wore the crown.',
           artworkUrl: summary.topAnime.first.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildTop5CrownChapter(
             eyebrow: 'HALL OF FAME • ANIME',
             title: 'Top 5 Anime',
@@ -1143,7 +1338,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'manga_totals',
           hookText: 'Beyond anime, your ${summary.periodLabel} Manga chapter.',
           artworkUrl: summary.topManga.firstOrNull?.coverUrl ?? summary.bannerUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildMangaTotalsChapter(summary, snap),
         ),
       );
@@ -1155,12 +1350,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'new_manga',
           hookText: 'Fresh ${summary.year} manga pages discovered.',
           artworkUrl: summary.topNewManga.first.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildCollectionShowcaseChapter(
             eyebrow: 'NEW MANGA DISCOVERIES • ${summary.year}',
             title: 'New Manga ${summary.year}',
             items: summary.topNewManga,
-            accent: YuYuYuAssets.shinjuGoldSoft,
+            accent: _pGoldSoft,
             titleLanguage: titleLanguage,
             snap: snap,
           ),
@@ -1174,12 +1369,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'reread_manga',
           hookText: 'Favorite manga volumes reread in ${summary.year}.',
           artworkUrl: summary.topRereadManga.first.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildCollectionShowcaseChapter(
             eyebrow: 'MANGA REREADS • ${summary.year}',
             title: 'Reread Manga ${summary.year}',
             items: summary.topRereadManga,
-            accent: YuYuYuAssets.shinjuGold,
+            accent: _pGold,
             titleLanguage: titleLanguage,
             snap: snap,
           ),
@@ -1193,12 +1388,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           slug: 'top5_manga',
           hookText: 'Your highest-rated manga stories of ${summary.periodLabel}.',
           artworkUrl: summary.topManga.first.coverUrl,
-          secondaryColor: YuYuYuAssets.shinjuGold,
+          secondaryColor: _pGold,
           builder: (snap) => _buildTop5CrownChapter(
             eyebrow: 'HALL OF FAME • MANGA',
             title: 'Top 5 Manga',
             items: summary.topManga,
-            accent: YuYuYuAssets.shinjuGold,
+            accent: _pGold,
             titleLanguage: titleLanguage,
             snap: snap,
           ),
@@ -1233,6 +1428,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     String titleLanguage,
   ) {
     final chapters = _buildChapters(summary, hero, titleLanguage);
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
     final safeSlide = _currentSlide.clamp(0, chapters.length - 1);
     final snap = _isExporting;
     final count = chapters.length;
@@ -1281,7 +1478,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                               return FractionallySizedBox(
                                 alignment: Alignment.centerLeft,
                                 widthFactor: fill.clamp(0.0, 1.0),
-                                child: Container(color: hero.accentColor),
+                                child: Container(color: accent),
                               );
                             },
                           ),
@@ -1304,7 +1501,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                           ? Icons.pause_rounded
                           : Icons.play_arrow_rounded,
                       size: 16,
-                      color: hero.accentColor,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -1385,10 +1582,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     child: Text(
                       '${safeSlide + 1} / $count',
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: YuYuYuAssets.blossomTextSecondary,
+                        color: _pTextSecondary,
                       ),
                     ),
                   ),
@@ -1397,16 +1594,16 @@ extension _WrappedScreenChrome on _WrappedScreenState {
               _storyExportIconButton(
                 icon: Icons.download_rounded,
                 tooltip: 'Save Slide PNG',
-                fillColor: YuYuYuAssets.shinjuGold,
-                iconColor: const Color(0xFF160824),
+                fillColor: _pGold,
+                iconColor: profile.onSecondary,
                 onTap: _isExporting ? null : () => _handleExport(share: false),
               ),
               const SizedBox(width: 5),
               _storyExportIconButton(
                 icon: Icons.share_rounded,
                 tooltip: 'Share Slide',
-                fillColor: hero.accentColor,
-                iconColor: const Color(0xFF160824),
+                fillColor: accent,
+                iconColor: profile.onAccent,
                 onTap: _isExporting ? null : () => _handleExport(share: true),
               ),
               const SizedBox(width: 6),
@@ -1422,8 +1619,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: hero.accentColor,
-                  foregroundColor: const Color(0xFF160824),
+                  backgroundColor: accent,
+                  foregroundColor: profile.onAccent,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                   minimumSize: const Size(0, 34),
@@ -1490,7 +1687,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    final accent = hero.accentColor;
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
     final body = chapter.builder(snap);
     final stagedBody = chapter.slug == 'cover'
         ? body
@@ -1527,9 +1725,13 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   child: YtmGlassFilmStage(
                     ambient: _ambientController,
                     artworkUrl: chapter.artworkUrl,
-                    fallbackAsset: hero.chibiAsset,
+                    fallbackAsset: _resolveProfile(summary).isPriPri
+                        ? _resolveProfile(summary).backdropAsset
+                        : hero.chibiAsset,
                     accentColor: accent,
                     secondaryColor: chapter.secondaryColor,
+                    bgColor: _resolveProfile(summary).bg,
+                    isPriPri: _resolveProfile(summary).isPriPri,
                     snap: snap,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
@@ -1553,13 +1755,13 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                     vertical: 5,
                                   ),
                                   child: Text(
-                                    '🌸 Mankai Wrapped ${summary.periodLabel} • ${summary.userName} • ${hero.shortName}',
+                                    '${_resolveProfile(summary).shareEmoji} ${_resolveProfile(summary).titlePrefix} ${summary.periodLabel} • ${summary.userName} • ${_resolveProfile(summary).shortName}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
-                                      color: YuYuYuAssets.blossomTextPrimary,
+                                      color: _resolveProfile(summary).textPrimary,
                                     ),
                                   ),
                                 ),
@@ -1598,11 +1800,13 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     String titleLanguage,
   ) {
     final ownUserId = _ownAuthenticatedUserId();
+    final profile = _resolveProfile(summary);
     final poster = RepaintBoundary(
       key: _showBentoView ? _posterBoundaryKey : null,
       child: WrappedBentoPoster(
         summary: summary,
         hero: hero,
+        themeProfile: profile,
         isWidescreen: _bentoWidescreen,
         titleLanguage: titleLanguage,
       ),
@@ -1620,7 +1824,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                 child: _modeChip(
                   label: 'Portrait (9:16)',
                   selected: !_bentoWidescreen,
-                  accent: hero.accentColor,
+                  accent: profile.accent,
                   onTap: () => _updateState(() => _bentoWidescreen = false),
                 ),
               ),
@@ -1630,7 +1834,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                 child: _modeChip(
                   label: 'Widescreen Bento',
                   selected: _bentoWidescreen,
-                  accent: hero.accentColor,
+                  accent: profile.accent,
                   onTap: () => _updateState(() => _bentoWidescreen = true),
                 ),
               ),
@@ -1643,18 +1847,18 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: false),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: YuYuYuAssets.shinjuGold,
-                      foregroundColor: const Color(0xFF160824),
+                      backgroundColor: _pGold,
+                      foregroundColor: profile.onSecondary,
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
                     child: _isExporting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 14,
                             height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Color(0xFF160824),
+                              color: profile.onSecondary,
                             ),
                           )
                         : const Icon(Icons.download_rounded, size: 17),
@@ -1670,8 +1874,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   child: ElevatedButton(
                     onPressed: _isExporting ? null : () => _handleExport(share: true),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: hero.accentColor,
-                      foregroundColor: const Color(0xFF160824),
+                      backgroundColor: profile.accent,
+                      foregroundColor: profile.onAccent,
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
@@ -1696,11 +1900,11 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                                 ownUserId,
                               ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: YuYuYuAssets.twilightCard,
-                        foregroundColor: hero.accentColor,
+                        backgroundColor: _pCard,
+                        foregroundColor: profile.accent,
                         shape: CircleBorder(
                           side: BorderSide(
-                            color: hero.accentColor.withValues(alpha: 0.7),
+                            color: profile.accent.withValues(alpha: 0.7),
                           ),
                         ),
                         padding: EdgeInsets.zero,
@@ -1713,10 +1917,67 @@ extension _WrappedScreenChrome on _WrappedScreenState {
             ],
           ),
         ),
-        // Quick horizontal strip of all 22 Chibi Heroes
+        // Quick horizontal strip of active theme companions (22 Heroes or 5 Agents)
         SizedBox(
           height: 52,
-          child: ListView.separated(
+          child: context.isPrincessPrincipal
+              ? ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: PriPriAssets.agents.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (_, idx) {
+                    final agent = PriPriAssets.agents[idx];
+                    final selected = agent.id == profile.id;
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _updateState(() => _agentOverrideId = agent.id);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? agent.accentColor.withValues(alpha: 0.22)
+                              : PriPriAssets.albionCard,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? agent.accentColor
+                                : PriPriAssets.antiqueBrass.withValues(alpha: 0.20),
+                            width: selected ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipOval(
+                              child: Image.asset(
+                                agent.avatarAsset,
+                                width: 32,
+                                height: 32,
+                                fit: BoxFit.cover,
+                                cacheWidth: 96,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              agent.shortName,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: selected
+                                    ? agent.accentColor
+                                    : PriPriAssets.parchmentPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             scrollDirection: Axis.horizontal,
             itemCount: YuYuYuAssets.heroines.length,
@@ -1734,7 +1995,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   decoration: BoxDecoration(
                     color: selected
                         ? h.accentColor.withValues(alpha: 0.22)
-                        : YuYuYuAssets.twilightCard,
+                        : _pCard,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: selected
@@ -1808,7 +2069,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? accent : YuYuYuAssets.twilightCard,
+          color: selected ? accent : _pCard,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? Colors.transparent : Colors.white.withValues(alpha: 0.16),
@@ -1823,7 +2084,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
-                color: selected ? const Color(0xFF160824) : Colors.white,
+                color: selected ? AppColors.foregroundOn(accent) : Colors.white,
               ),
             ),
           ),

@@ -1,5 +1,6 @@
 import '../../../core/constants/yuyuyu_assets.dart';
 import 'wrapped_models.dart';
+import 'wrapped_theme_profile.dart';
 
 enum WrappedPostPreset {
   bento,
@@ -184,6 +185,7 @@ class WrappedAniListMarkdownBuilder {
     required WrappedSummary summary,
     required YuYuYuHeroine hero,
     required String titleLanguage,
+    WrappedThemeProfile? themeProfile,
     WrappedPostPreset preset = WrappedPostPreset.bento,
     bool includeManga = true,
     bool includeSpoilers = true,
@@ -191,10 +193,12 @@ class WrappedAniListMarkdownBuilder {
     bool includeQuote = true,
     bool includeBanner = true,
   }) {
+    final profile = themeProfile ?? WrappedThemeProfile.fromYuYuYu(hero);
     if (preset == WrappedPostPreset.bento) {
       return _buildBento(
         summary: summary,
         hero: hero,
+        profile: profile,
         titleLanguage: titleLanguage,
         includeManga: includeManga,
         collapseAnalyticsInSpoiler: collapseAnalyticsInSpoiler,
@@ -216,7 +220,7 @@ class WrappedAniListMarkdownBuilder {
 
     _appendCenteredHtml(
       buf,
-      '✦ <b>MANKAI WRAPPED ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
+      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
     );
     buf.writeln('## ~~~**${summary.userName} • ${summary.periodLabel} Recap**~~~');
 
@@ -224,15 +228,15 @@ class WrappedAniListMarkdownBuilder {
         ? '${summary.animeMeanScore.toStringAsFixed(1)}%'
         : '-';
     final heroSections = <String>[
-      '<b>${_escHtml(hero.name)}</b> • <i>${_escHtml(summary.personaTitle)}</i> • '
+      '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
-      if (isFull && includeQuote && hero.cuteGreeting.trim().isNotEmpty)
-        '<i>“${_escHtml(hero.cuteGreeting)}”</i> — <b>${_escHtml(hero.shortName)}</b>',
+      if (isFull && includeQuote && profile.greeting.trim().isNotEmpty)
+        '<i>${_escHtml(profile.isPriPri ? profile.greeting : '“${profile.greeting}”')}</i> — <b>${_escHtml(profile.shortName)}</b>',
       '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
           '<b>${formatCount(summary.animeCompleted)}</b> Done • '
           '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
           '<b>${_escHtml(meanTxt)}</b> Mean<br>'
-          '🍜 <b>${formatCount(summary.udonBowlsEquivalent)}</b> Udon • '
+          '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
           '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch',
     ];
     _appendCenteredHtml(buf, heroSections.join('<br><br>'));
@@ -331,13 +335,14 @@ class WrappedAniListMarkdownBuilder {
     }
 
     _appendDivider(buf);
-    buf.write('<center>🌸 <i>Crafted with Mankai</i></center>');
+    buf.write('<center>${profile.shareEmoji} <i>Crafted with Mankai</i></center>');
     return buf.toString();
   }
 
   static String _buildBento({
     required WrappedSummary summary,
     required YuYuYuHeroine hero,
+    required WrappedThemeProfile profile,
     required String titleLanguage,
     required bool includeManga,
     required bool collapseAnalyticsInSpoiler,
@@ -358,7 +363,7 @@ class WrappedAniListMarkdownBuilder {
     // 1. Editorial Hero Header & KPI Strip
     _appendCenteredHtml(
       buf,
-      '✦ <b>MANKAI WRAPPED ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
+      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
     );
     buf.writeln('## ~~~**${summary.userName} • ${summary.periodLabel} Recap**~~~');
 
@@ -366,17 +371,17 @@ class WrappedAniListMarkdownBuilder {
         ? '${summary.animeMeanScore.toStringAsFixed(1)}%'
         : '-';
     final bentoHeroSections = <String>[
-      '<b>${_escHtml(hero.name)}</b> • <i>${_escHtml(summary.personaTitle)}</i> • '
+      '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
-      if (includeQuote && hero.cuteGreeting.trim().isNotEmpty)
-        '<i>“${_escHtml(hero.cuteGreeting)}”</i> — '
-            '<b>${_escHtml(hero.shortName)}</b> • <i>${_escHtml(hero.chapterLabel)}</i>',
+      if (includeQuote && profile.greeting.trim().isNotEmpty)
+        '<i>${_escHtml(profile.isPriPri ? profile.greeting : '“${profile.greeting}”')}</i> — '
+            '<b>${_escHtml(profile.shortName)}</b> • <i>${_escHtml(profile.chapterLabel)}</i>',
       '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
           '<b>${formatCount(summary.animeCompleted)}</b> Done • '
           '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
           '<b>${_escHtml(animeMeanTxt)}</b> Mean<br>'
           '🏅 <b>${_escHtml(summary.heroRank)}</b> • '
-          '🍜 <b>${formatCount(summary.udonBowlsEquivalent)}</b> Udon • '
+          '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
           '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch',
     ];
     _appendCenteredHtml(buf, bentoHeroSections.join('<br><br>'));
@@ -397,8 +402,8 @@ class WrappedAniListMarkdownBuilder {
       '<b>${formatCount(summary.listActivityCount)}</b> Acts<br>'
       '<b>${formatCount(summary.statusPostsCount)}</b> Posts • '
       '<b>${formatCount(summary.messagesReceivedCount)}</b> Messages • '
-      '<b>${_escHtml(summary.sociabilityLabel)}</b><br><br>'
-      '<b>${_escHtml(summary.purificationLabel)}</b><br>'
+      '<b>${_escHtml(profile.resolveSociabilityLabel(summary))}</b><br><br>'
+      '<b>${_escHtml(profile.resolvePurificationLabel(summary))}</b><br>'
       'Top Fan: <b>${_escHtml(topFanTxt)}</b>',
     );
 
@@ -681,8 +686,8 @@ class WrappedAniListMarkdownBuilder {
     // Minimalist Footer
     _appendDivider(buf);
     buf.write(
-      '<center>🌸 <i>Mankai × AniList Wrapped ${_escHtml(summary.periodLabel)} • '
-      '${_escHtml(summary.userName)} • ${_escHtml(hero.name)}</i></center>',
+      '<center>${profile.shareEmoji} <i>${_escHtml(profile.footerLinePrefix)} ${_escHtml(summary.periodLabel)} • '
+      '${_escHtml(summary.userName)} • ${_escHtml(profile.name)}</i></center>',
     );
     return buf.toString();
   }

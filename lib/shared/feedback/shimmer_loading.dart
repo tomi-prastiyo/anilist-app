@@ -2,22 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
-import '../../core/constants/yuyuyu_assets.dart';
 
 ({Color base, Color highlight, Color card, Color surface}) _shimmerPalette(
   BuildContext context,
 ) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  final isYuYuYu = context.isYuYuYu;
+  final isAnimeTheme = context.isAnimeTheme;
   return (
-    base: isYuYuYu
-        ? YuYuYuAssets.twilightCard
+    base: isAnimeTheme
+        ? context.appCard
         : (isDark ? AppColors.shimmerBase : const Color(0xFFE5E7EB)),
-    highlight: isYuYuYu
-        ? YuYuYuAssets.twilightBorder
+    highlight: isAnimeTheme
+        ? context.appBorder
         : (isDark ? AppColors.shimmerHighlight : const Color(0xFFF3F4F6)),
-    card: isYuYuYu
-        ? YuYuYuAssets.twilightSurface
+    card: isAnimeTheme
+        ? context.appSurface
         : (isDark ? AppColors.darkCard : AppColors.lightCard),
     surface: context.appSurface,
   );

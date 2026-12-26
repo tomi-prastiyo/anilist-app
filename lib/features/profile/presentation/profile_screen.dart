@@ -2,8 +2,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/clipboard_util.dart';
@@ -43,7 +46,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   Map<String, dynamic>? _userProfile;
   bool _isLoading = true;
@@ -53,12 +56,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   int _followersCount = 0;
   bool _isFollowing = false;
   bool _isFollower = false;
+  bool _waitingForExternalProfileMediaEdit = false;
+  String? _pendingPrevAvatar;
+  String? _pendingPrevBanner;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 3, vsync: this);
     _loadProfile();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _waitingForExternalProfileMediaEdit) {
+      _waitingForExternalProfileMediaEdit = false;
+      final prevAvatar = _pendingPrevAvatar;
+      final prevBanner = _pendingPrevBanner;
+      _pendingPrevAvatar = null;
+      _pendingPrevBanner = null;
+      _syncAfterProfileMediaEdit(
+        prevAvatar: prevAvatar,
+        prevBanner: prevBanner,
+      );
+    }
   }
 
   @override
@@ -71,6 +94,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
   }
@@ -185,26 +209,57 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     );
   }
 
-  Future<void> _openEditAvatarAndBanner() async {
-    final prevAvatar = _userProfile?['avatar']?['large'] as String?;
-    final prevBanner = _userProfile?['bannerImage'] as String?;
-
-    await Navigator.of(context).push<bool>(
-      AppPageRoute(
-        page: const AniListProfileMediaWebViewScreen(),
-      ),
-    );
+  Future<void> _syncAfterProfileMediaEdit({
+    String? prevAvatar,
+    String? prevBanner,
+  }) async {
     if (!mounted) return;
-
     if (prevAvatar != null && prevAvatar.isNotEmpty) {
       await CachedNetworkImage.evictFromCache(prevAvatar);
     }
     if (prevBanner != null && prevBanner.isNotEmpty) {
       await CachedNetworkImage.evictFromCache(prevBanner);
     }
-
+    if (!mounted) return;
     await ref.read(authControllerProvider.notifier).refreshViewer();
+    if (!mounted) return;
     await _loadProfile(silent: false);
+  }
+
+  Future<void> _openEditAvatarAndBanner() async {
+    final prevAvatar = _userProfile?['avatar']?['large'] as String?;
+    final prevBanner = _userProfile?['bannerImage'] as String?;
+
+    _waitingForExternalProfileMediaEdit = true;
+    _pendingPrevAvatar = prevAvatar;
+    _pendingPrevBanner = prevBanner;
+
+    bool launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse(ApiConstants.anilistSettingsUrl),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
+    }
+
+    if (launched) return;
+
+    _waitingForExternalProfileMediaEdit = false;
+    _pendingPrevAvatar = null;
+    _pendingPrevBanner = null;
+    if (!mounted) return;
+
+    await Navigator.of(context).push<bool>(
+      AppPageRoute(
+        page: const AniListProfileMediaWebViewScreen(),
+      ),
+    );
+    await _syncAfterProfileMediaEdit(
+      prevAvatar: prevAvatar,
+      prevBanner: prevBanner,
+    );
   }
 
   @override
@@ -212,10 +267,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final auth = ref.watch(authControllerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final activeHeroine = ref.watch(yuyuyuHeroineProvider);
+    final activePripriAgent = ref.watch(pripriAgentProvider);
     final themeBrightness = Theme.of(context).brightness;
     final themePalette = context.appPalette;
     final statsThemeKey = ValueKey(
-      'stats_${themeMode.name}_${activeHeroine.id}_${themeBrightness.name}',
+      'stats_${themeMode.name}_${activeHeroine.id}_${activePripriAgent.id}_${themeBrightness.name}',
     );
     final isAuthenticated = auth is Authenticated;
     final authUser = isAuthenticated ? auth.user : null;
@@ -252,7 +308,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           icon: Icons.person_outline_rounded,
           action: Builder(
             builder: (context) {
-              final ctaColor = context.isYuYuYu ? context.appAccent : AppColors.brandBlue;
+              final ctaColor =
+                  context.isAnimeTheme ? context.appAccent : AppColors.brandBlue;
               return ElevatedButton(
                 onPressed: () => ref.read(authControllerProvider.notifier).logout(),
                 style: ElevatedButton.styleFrom(
@@ -282,7 +339,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final userName = _userProfile?['name'] as String? ?? (isOwn ? authUser?.name : (widget.userName ?? 'User'));
     final userAvatar = _userProfile?['avatar']?['large'] as String? ?? (isOwn ? authUser?.avatarUrl : null);
     final userBanner = _userProfile?['bannerImage'] as String? ?? (isOwn ? authUser?.bannerUrl : null);
-    final accentColor = context.isYuYuYu
+    final accentColor = context.isAnimeTheme
         ? context.appAccent
         : (isOwn
             ? AppColors.getProfileAccentColor(authUser?.profileColor)
@@ -329,6 +386,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final favStaff = isOwn ? favSync.applyToList(FavouriteKind.staff, rawFavStaff) : rawFavStaff;
     final favStudios = isOwn ? favSync.applyToList(FavouriteKind.studio, rawFavStudios) : rawFavStudios;
 
+    final canPop = Navigator.of(context).canPop();
+    final showBackButton = !isOwn || canPop;
+
     return Scaffold(
       backgroundColor: context.appBackground,
       body: MankaiAmbientScaffoldBody(
@@ -337,6 +397,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           SliverAppBar(
             expandedHeight: 245,
             pinned: true,
+            automaticallyImplyLeading: false,
             backgroundColor: context.appBackground,
             title: innerBoxIsScrolled
                 ? Row(
@@ -367,8 +428,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     ],
                   )
                 : null,
-            leading: !isOwn
+            leading: showBackButton
                 ? IconButton(
+                    tooltip: 'Back',
                     icon: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
@@ -420,6 +482,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         );
                       },
                     )
+                  else if (context.isPrincessPrincipal)
+                    MankaiBackdropImage(
+                      assetPath: activePripriAgent.heroBackdropAsset,
+                      alignment: const Alignment(0.15, -0.40),
+                    )
                   else
                     Container(
                       decoration: const BoxDecoration(
@@ -451,7 +518,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   if (isOwn && isAuthenticated)
                     Positioned(
                       top: MediaQuery.paddingOf(context).top + 10,
-                      left: 14,
+                      left: showBackButton ? 58 : 14,
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
@@ -508,10 +575,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: context.isYuYuYu
-                                      ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.85)
+                                  color: context.isAnimeTheme
+                                      ? context.appSecondaryAccent
+                                          .withValues(alpha: 0.85)
                                       : context.appSurface,
-                                  width: context.isYuYuYu ? 3.0 : 3.5,
+                                  width: context.isAnimeTheme ? 3.0 : 3.5,
                                 ),
                                 color: context.appSurface,
                                 boxShadow: [
@@ -520,7 +588,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                     blurRadius: 14,
                                     offset: const Offset(0, 4),
                                   ),
-                                  if (context.isYuYuYu)
+                                  if (context.isAnimeTheme)
                                     BoxShadow(
                                       color: context.appAccent.withValues(alpha: 0.35),
                                       blurRadius: 14,
@@ -922,8 +990,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         icon: Icons.menu_book_rounded,
                         title: isOwn ? 'Manga List' : 'Their Manga',
                         count: mangaCount,
-                        accent: context.isYuYuYu
-                            ? YuYuYuAssets.shinjuGold
+                        accent: context.isAnimeTheme
+                            ? context.appSecondaryAccent
                             : const Color(0xFF7C57E8),
                         onTap: () {
                           HapticFeedback.lightImpact();
@@ -955,8 +1023,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   title: "${userName ?? 'User'}'s Anime Songs",
                   count: count,
                   subtitle: 'Listen to theme songs from their list',
-                  accent: context.isYuYuYu
-                      ? YuYuYuAssets.shinjuGold
+                  accent: context.isAnimeTheme
+                      ? context.appSecondaryAccent
                       : context.appAccent,
                   onTap: () {
                     HapticFeedback.lightImpact();
@@ -1237,10 +1305,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     String? userBanner,
   }) {
     final activeHero = ref.watch(yuyuyuHeroineProvider);
-    final isYuYuYu = context.isYuYuYu;
-    final bannerColor = isYuYuYu ? YuYuYuAssets.twilightCard : context.appSurface;
-    final borderColor = isYuYuYu
-        ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.55)
+    final activeAgent = ref.watch(pripriAgentProvider);
+    final isAnimeTheme = context.isAnimeTheme;
+    final bannerColor = isAnimeTheme ? context.appCard : context.appSurface;
+    final borderColor = isAnimeTheme
+        ? context.appSecondaryAccent.withValues(alpha: 0.55)
         : accent.withValues(alpha: 0.35);
 
     return Material(
@@ -1271,18 +1340,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               colors: [
                 accent.withValues(alpha: 0.22),
                 bannerColor,
-                YuYuYuAssets.shinjuGold.withValues(alpha: 0.14),
+                (isAnimeTheme
+                        ? context.appSecondaryAccent
+                        : YuYuYuAssets.shinjuGold)
+                    .withValues(alpha: 0.14),
               ],
             ),
           ),
           child: Row(
             children: [
-              Image.asset(
-                activeHero.chibiAsset,
-                width: 44,
-                height: 44,
-                fit: BoxFit.contain,
-              ),
+              if (context.isPrincessPrincipal)
+                ClipOval(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    color: PriPriAssets.albionSurface,
+                    child: Image.asset(
+                      activeAgent.avatarAsset,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      cacheWidth: 128,
+                    ),
+                  ),
+                )
+              else
+                Image.asset(
+                  activeHero.chibiAsset,
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.contain,
+                ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -1300,7 +1387,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      'Personal recap, charts & 22 Hero posters',
+                      context.isPrincessPrincipal
+                          ? 'Personal recap, charts & 5 White Pigeon posters'
+                          : 'Personal recap, charts & 22 Hero posters',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

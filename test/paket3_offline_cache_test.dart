@@ -73,6 +73,20 @@ List<Map<String, dynamic>> _sampleLists({required int progress, String title = '
       },
     ];
 
+Future<void> _waitUntil(
+  bool Function() predicate, {
+  Duration timeout = const Duration(seconds: 3),
+  Duration pollInterval = const Duration(milliseconds: 15),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (!predicate()) {
+    if (DateTime.now().isAfter(deadline)) {
+      fail('Timed out after ${timeout.inMilliseconds}ms waiting for condition.');
+    }
+    await Future<void>.delayed(pollInterval);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -133,6 +147,24 @@ void main() {
       expect(res, isNull);
       expect(await corrupt.exists(), isFalse);
     });
+
+    test('serializes rapid concurrent writes without losing the latest snapshot', () async {
+      for (var p = 1; p <= 5; p++) {
+        // Intentionally fire writes back-to-back without awaiting each one.
+        cacheService.write(
+          userId: 12,
+          type: 'ANIME',
+          lists: _sampleLists(progress: p),
+          cachedAtEpochSec: 1700000000 + p,
+        );
+      }
+
+      await cacheService.flushPendingWrites();
+      final latest = await cacheService.read(userId: 12, type: 'ANIME');
+      expect(latest, isNotNull);
+      expect(latest!.cachedAtEpochSec, 1700000005);
+      expect((latest.lists.first['entries'] as List).first['progress'], 5);
+    });
   });
 
   group('MediaListController stale-while-revalidate', () {
@@ -156,7 +188,7 @@ void main() {
         onCacheMetaChanged: metas.add,
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await _waitUntil(() => metas.isNotEmpty && metas.last.isOfflineStale);
 
       expect(ctrl.state, isA<AsyncData<List<Map<String, dynamic>>>>());
       expect((ctrl.state.value!.first['entries'] as List).first['progress'], 4);
@@ -176,7 +208,9 @@ void main() {
         cacheService: cacheService,
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await _waitUntil(
+        () => ctrl.state is AsyncError<List<Map<String, dynamic>>>,
+      );
       expect(ctrl.state, isA<AsyncError<List<Map<String, dynamic>>>>());
     });
 
@@ -191,7 +225,10 @@ void main() {
         cacheService: cacheService,
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await _waitUntil(
+        () => ctrl.state is AsyncData<List<Map<String, dynamic>>>,
+      );
+      await cacheService.flushPendingWrites();
       var saved = await cacheService.read(userId: 77, type: 'ANIME');
       expect(saved, isNotNull);
       expect((saved!.lists.first['entries'] as List).first['progress'], 5);
@@ -203,7 +240,7 @@ void main() {
         maxEpisodesOrChapters: 12,
         currentStatus: 'CURRENT',
       );
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await cacheService.flushPendingWrites();
       saved = await cacheService.read(userId: 77, type: 'ANIME');
       expect((saved!.lists.first['entries'] as List).first['progress'], 6);
     });

@@ -106,9 +106,11 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                         color: widget.accentColor.withValues(alpha: 0.14),
                         shape: BoxShape.circle,
                       ),
-                      child: context.isYuYuYu
-                          ? MankaiBlossomGlyph(size: 15, color: widget.accentColor)
-                          : Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
+                      child: AnimeThemeGlyph(
+                        size: 15,
+                        color: widget.accentColor,
+                        fallbackIcon: Icons.format_quote_rounded,
+                      ),
                     ),
                     const SizedBox(width: 9),
                     Expanded(
@@ -225,9 +227,11 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                     ),
                   ),
                   alignment: Alignment.center,
-                  child: context.isYuYuYu
-                      ? MankaiBlossomGlyph(size: 16, color: widget.accentColor)
-                      : Icon(Icons.format_quote_rounded, size: 17, color: widget.accentColor),
+                  child: AnimeThemeGlyph(
+                    size: 16,
+                    color: widget.accentColor,
+                    fallbackIcon: Icons.format_quote_rounded,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -383,9 +387,11 @@ class _AniListBioWidgetState extends State<AniListBioWidget> {
                     ),
                   ),
                   alignment: Alignment.center,
-                  child: context.isYuYuYu
-                      ? MankaiBlossomGlyph(size: 14, color: widget.accentColor)
-                      : Icon(Icons.format_quote_rounded, size: 15, color: widget.accentColor),
+                  child: AnimeThemeGlyph(
+                    size: 14,
+                    color: widget.accentColor,
+                    fallbackIcon: Icons.format_quote_rounded,
+                  ),
                 ),
                 const SizedBox(width: 9),
                 Expanded(

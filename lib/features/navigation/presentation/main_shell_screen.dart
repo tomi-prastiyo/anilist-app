@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/services/app_info_service.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../home/presentation/home_screen.dart';
@@ -180,7 +179,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             child: Container(
               height: 60,
               decoration: BoxDecoration(
-                color: context.isYuYuYu ? null : (context.isDark ? null : Colors.white),
+                color: context.isAnimeTheme ? null : (context.isDark ? null : Colors.white),
                 gradient: context.isDark
                     ? LinearGradient(
                         begin: Alignment.topCenter,
@@ -190,18 +189,23 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                 Color(0xFF26183D),
                                 Color(0xFF170F26),
                               ]
-                            : const [
-                                Color(0xFF172334),
-                                Color(0xFF121B28),
-                              ],
+                            : context.isPrincessPrincipal
+                                ? const [
+                                    Color(0xFF211E26),
+                                    Color(0xFF131118),
+                                  ]
+                                : const [
+                                    Color(0xFF172334),
+                                    Color(0xFF121B28),
+                                  ],
                       )
                     : null,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: context.isYuYuYu
-                      ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.32)
+                  color: context.isAnimeTheme
+                      ? context.appSecondaryAccent.withValues(alpha: 0.32)
                       : (context.isDark ? context.appBorder : AppColors.lightBorder),
-                  width: context.isYuYuYu ? 1.1 : 1.0,
+                  width: context.isAnimeTheme ? 1.1 : 1.0,
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -210,8 +214,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                     offset: const Offset(0, 6),
                   ),
                   BoxShadow(
-                    color: context.appAccent.withValues(alpha: context.isYuYuYu ? 0.16 : 0.08),
-                    blurRadius: context.isYuYuYu ? 14 : 12,
+                    color: context.appAccent.withValues(alpha: context.isAnimeTheme ? 0.16 : 0.08),
+                    blurRadius: context.isAnimeTheme ? 14 : 12,
                     offset: const Offset(0, 0),
                   ),
                 ],
@@ -267,7 +271,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                     ? BoxDecoration(
                         color: activeColor.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(12),
-                        border: context.isYuYuYu
+                        border: context.isAnimeTheme
                             ? Border.all(color: activeColor.withValues(alpha: 0.40), width: 1)
                             : null,
                       )
@@ -294,14 +298,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   color: isSelected ? activeColor : context.appTextMuted,
                 ),
               ),
-              if (context.isYuYuYu) ...[
+              if (context.isAnimeTheme) ...[
                 const SizedBox(height: 1.5),
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   width: isSelected ? 4 : 0,
                   height: 3.5,
                   decoration: BoxDecoration(
-                    color: isSelected ? YuYuYuAssets.shinjuGold : Colors.transparent,
+                    color: isSelected ? context.appSecondaryAccent : Colors.transparent,
                     shape: BoxShape.circle,
                   ),
                 ),

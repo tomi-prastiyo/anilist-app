@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/constants/pripri_assets.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'features/auth/data/auth_callback_service.dart';
@@ -71,37 +72,64 @@ class _AniListAppState extends ConsumerState<AniListApp> {
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final heroine = ref.watch(yuyuyuHeroineProvider);
+    final pripriAgent = ref.watch(pripriAgentProvider);
     final visualSettings = ref.watch(yuyuyuVisualSettingsProvider);
     final authState = ref.watch(authControllerProvider);
 
     final isYuYuYu = themeMode == AppThemeMode.yuyuyu;
+    final isPriPri = themeMode == AppThemeMode.princessPrincipal;
     final flutterThemeMode = switch (themeMode) {
       AppThemeMode.light => ThemeMode.light,
-      AppThemeMode.dark || AppThemeMode.yuyuyu => ThemeMode.dark,
+      AppThemeMode.dark ||
+      AppThemeMode.yuyuyu ||
+      AppThemeMode.princessPrincipal =>
+        ThemeMode.dark,
       AppThemeMode.system => ThemeMode.system,
+    };
+
+    final pripriParticleColor = switch (pripriAgent.particleStyle) {
+      PriPriParticleStyle.whiteFeather => PriPriAssets.parchmentPrimary,
+      PriPriParticleStyle.brassGear =>
+        Color.lerp(pripriAgent.accentColor, PriPriAssets.antiqueBrass, 0.45)!,
+      PriPriParticleStyle.cBallOrb ||
+      PriPriParticleStyle.camelliaLeaf =>
+        pripriAgent.accentColor,
     };
 
     return MaterialApp(
       title: 'Mankai',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      darkTheme: isYuYuYu ? AppTheme.yuyuyuTheme(heroine) : AppTheme.darkTheme,
+      darkTheme: isYuYuYu
+          ? AppTheme.yuyuyuTheme(heroine)
+          : (isPriPri
+              ? AppTheme.princessPrincipalTheme(pripriAgent)
+              : AppTheme.darkTheme),
       themeMode: flutterThemeMode,
       themeAnimationDuration: const Duration(milliseconds: 280),
       builder: (context, child) {
-        if (!isYuYuYu || child == null) return child ?? const SizedBox.shrink();
+        if ((!isYuYuYu && !isPriPri) || child == null) {
+          return child ?? const SizedBox.shrink();
+        }
         return Stack(
           children: [
             child,
             Positioned.fill(
-              child: MankaiJukaiBackdrop(accentColor: heroine.accentColor),
+              child: isPriPri
+                  ? PriPriClockworkBackdrop(accentColor: pripriAgent.accentColor)
+                  : MankaiJukaiBackdrop(accentColor: heroine.accentColor),
             ),
             if (visualSettings.subtlePetals)
               Positioned.fill(
-                child: SakuraPetalsOverlay(
-                  petalColor: heroine.accentColor,
-                  particleStyle: heroine.particleStyle,
-                ),
+                child: isPriPri
+                    ? SakuraPetalsOverlay(
+                        petalColor: pripriParticleColor,
+                        pripriParticleStyle: pripriAgent.particleStyle,
+                      )
+                    : SakuraPetalsOverlay(
+                        petalColor: heroine.accentColor,
+                        particleStyle: heroine.particleStyle,
+                      ),
               ),
           ],
         );

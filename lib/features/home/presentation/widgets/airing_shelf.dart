@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/animations/app_motion.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/settings/content_settings_provider.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/date_util.dart';
@@ -73,8 +72,8 @@ class AiringShelf extends ConsumerWidget {
                     color: context.appSurface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: context.isYuYuYu
-                          ? Color.lerp(context.appBorder, YuYuYuAssets.shinjuGold, 0.30)!
+                      color: context.isAnimeTheme
+                          ? Color.lerp(context.appBorder, context.appSecondaryAccent, 0.30)!
                           : context.appBorder,
                     ),
                     boxShadow: [

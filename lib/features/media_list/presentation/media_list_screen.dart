@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
 import '../../../core/utils/media_progress_util.dart';
 import '../../../core/utils/score_util.dart';
@@ -305,8 +304,8 @@ class _MediaListScreenState extends ConsumerState<MediaListScreen>
 
   Color _resolveAccentColor(BuildContext context) {
     final isAnime = widget.type == 'ANIME';
-    return context.isYuYuYu
-        ? (isAnime ? context.appAccent : YuYuYuAssets.shinjuGold)
+    return context.isAnimeTheme
+        ? (isAnime ? context.appAccent : context.appSecondaryAccent)
         : (isAnime ? AppColors.brandBlue : const Color(0xFF7C57E8));
   }
 

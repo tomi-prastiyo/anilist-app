@@ -122,7 +122,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen>
     });
     final auth = ref.watch(authControllerProvider);
     final titleLang = ref.watch(titleLanguageProvider);
-    final accentColor = context.isYuYuYu
+    final accentColor = context.isAnimeTheme
         ? context.appAccent
         : (auth is Authenticated
             ? AppColors.getProfileAccentColor(auth.user.profileColor)

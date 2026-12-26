@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../constants/pripri_assets.dart';
 import '../constants/yuyuyu_assets.dart';
 import '../storage/local_storage_service.dart';
 import 'app_theme.dart';
@@ -15,6 +16,12 @@ final yuyuyuHeroineProvider =
     StateNotifierProvider<YuYuYuHeroineNotifier, YuYuYuHeroine>((ref) {
   final storage = ref.watch(localStorageServiceProvider);
   return YuYuYuHeroineNotifier(storage);
+});
+
+final pripriAgentProvider =
+    StateNotifierProvider<PriPriAgentNotifier, PriPriAgent>((ref) {
+  final storage = ref.watch(localStorageServiceProvider);
+  return PriPriAgentNotifier(storage);
 });
 
 final yuyuyuVisualSettingsProvider =
@@ -69,6 +76,9 @@ class ThemeModeNotifier extends StateNotifier<AppThemeMode> {
     if (val == AppThemeMode.dark.name) return AppThemeMode.dark;
     if (val == AppThemeMode.light.name) return AppThemeMode.light;
     if (val == AppThemeMode.system.name) return AppThemeMode.system;
+    if (val == AppThemeMode.princessPrincipal.name) {
+      return AppThemeMode.princessPrincipal;
+    }
     return AppThemeMode.yuyuyu;
   }
 }
@@ -82,6 +92,18 @@ class YuYuYuHeroineNotifier extends StateNotifier<YuYuYuHeroine> {
   void setHeroine(YuYuYuHeroine heroine) {
     state = heroine;
     _storage.setString(LocalStorageService.keyYuyuyuHeroine, heroine.id);
+  }
+}
+
+class PriPriAgentNotifier extends StateNotifier<PriPriAgent> {
+  final LocalStorageService _storage;
+
+  PriPriAgentNotifier(this._storage)
+      : super(PriPriAssets.byId(_storage.getString(LocalStorageService.keyPripriAgent)));
+
+  void setAgent(PriPriAgent agent) {
+    state = agent;
+    _storage.setString(LocalStorageService.keyPripriAgent, agent.id);
   }
 }
 

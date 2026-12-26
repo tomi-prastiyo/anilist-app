@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../core/constants/pripri_assets.dart';
 import '../../core/constants/yuyuyu_assets.dart';
 
 class _FloralPetal {
@@ -23,7 +24,76 @@ class _FloralPetal {
     required this.rotationSpeed,
     required this.alpha,
     required YuYuYuParticleStyle style,
-  }) : path = _buildPetalPath(size, style);
+    PriPriParticleStyle? pripriStyle,
+  }) : path = pripriStyle != null
+            ? _buildPriPriPath(size, pripriStyle)
+            : _buildPetalPath(size, style);
+
+  static Path _buildPriPriPath(double size, PriPriParticleStyle style) {
+    switch (style) {
+      case PriPriParticleStyle.cBallOrb:
+        return Path()
+          ..addOval(
+            Rect.fromCircle(center: Offset.zero, radius: size * 0.68),
+          );
+      case PriPriParticleStyle.whiteFeather:
+        return Path()
+          ..moveTo(0, -size * 1.35)
+          ..cubicTo(
+            size * 0.52,
+            -size * 0.55,
+            size * 0.42,
+            size * 0.52,
+            0,
+            size * 1.15,
+          )
+          ..cubicTo(
+            -size * 0.24,
+            size * 0.65,
+            -size * 0.44,
+            -size * 0.48,
+            0,
+            -size * 1.35,
+          )
+          ..close();
+      case PriPriParticleStyle.brassGear:
+        final path = Path();
+        const teeth = 6;
+        final outerR = size * 0.96;
+        final innerR = size * 0.66;
+        final step = (2 * math.pi) / teeth;
+        for (var i = 0; i < teeth; i++) {
+          final a0 = i * step;
+          final a1 = a0 + step * 0.22;
+          final a2 = a0 + step * 0.48;
+          final a3 = a0 + step * 0.70;
+          final p0 = Offset(math.cos(a0) * innerR, math.sin(a0) * innerR);
+          final p1 = Offset(math.cos(a1) * outerR, math.sin(a1) * outerR);
+          final p2 = Offset(math.cos(a2) * outerR, math.sin(a2) * outerR);
+          final p3 = Offset(math.cos(a3) * innerR, math.sin(a3) * innerR);
+          if (i == 0) {
+            path.moveTo(p0.dx, p0.dy);
+          } else {
+            path.lineTo(p0.dx, p0.dy);
+          }
+          path.lineTo(p1.dx, p1.dy);
+          path.lineTo(p2.dx, p2.dy);
+          path.lineTo(p3.dx, p3.dy);
+        }
+        path.close();
+        path.addOval(
+          Rect.fromCircle(center: Offset.zero, radius: size * 0.30),
+        );
+        path.fillType = PathFillType.evenOdd;
+        return path;
+      case PriPriParticleStyle.camelliaLeaf:
+        return Path()
+          ..moveTo(0, -size * 1.12)
+          ..quadraticBezierTo(size * 0.68, -size * 0.16, 0, size * 1.06)
+          ..quadraticBezierTo(-size * 0.68, -size * 0.16, 0, -size * 1.12)
+          ..close();
+    }
+  }
 
   static Path _buildPetalPath(double size, YuYuYuParticleStyle style) {
     switch (style) {
@@ -135,16 +205,18 @@ class _FloralPetal {
   }
 }
 
-/// Lightweight calm drifting floral petals overlay tailored to each YuYuYu heroine.
+/// Lightweight calm drifting petals or steampunk motifs tailored to the active theme.
 class SakuraPetalsOverlay extends StatefulWidget {
   final Color petalColor;
   final YuYuYuParticleStyle particleStyle;
+  final PriPriParticleStyle? pripriParticleStyle;
   final int petalCount;
 
   const SakuraPetalsOverlay({
     super.key,
     this.petalColor = const Color(0xFFF472B6),
     this.particleStyle = YuYuYuParticleStyle.sakura,
+    this.pripriParticleStyle,
     this.petalCount = 6,
   });
 
@@ -164,19 +236,32 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
       vsync: this,
       duration: const Duration(seconds: 28),
     )..repeat();
-    _petals = _generatePetals(widget.petalCount, widget.particleStyle);
+    _petals = _generatePetals(
+      widget.petalCount,
+      widget.particleStyle,
+      widget.pripriParticleStyle,
+    );
   }
 
   @override
   void didUpdateWidget(covariant SakuraPetalsOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.particleStyle != widget.particleStyle ||
+        oldWidget.pripriParticleStyle != widget.pripriParticleStyle ||
         oldWidget.petalCount != widget.petalCount) {
-      _petals = _generatePetals(widget.petalCount, widget.particleStyle);
+      _petals = _generatePetals(
+        widget.petalCount,
+        widget.particleStyle,
+        widget.pripriParticleStyle,
+      );
     }
   }
 
-  List<_FloralPetal> _generatePetals(int count, YuYuYuParticleStyle style) {
+  List<_FloralPetal> _generatePetals(
+    int count,
+    YuYuYuParticleStyle style,
+    PriPriParticleStyle? pripriStyle,
+  ) {
     final rng = math.Random(20800);
     return List.generate(count, (_) {
       return _FloralPetal(
@@ -189,6 +274,7 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
         rotationSpeed: (rng.nextBool() ? 1 : -1) * (0.9 + rng.nextDouble() * 1.4),
         alpha: 0.10 + rng.nextDouble() * 0.12,
         style: style,
+        pripriStyle: pripriStyle,
       );
     });
   }

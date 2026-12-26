@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/yuyuyu_assets.dart';
 
 /// Canonical recessed search input used across Search, Media Lists,
 /// MAL Catalog, MAL Sync Center, Anime Songs, and filter sheets.
@@ -45,8 +44,8 @@ class MankaiSearchField extends StatelessWidget {
         color: context.appInputSurface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: context.isYuYuYu
-              ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.30)
+          color: context.isAnimeTheme
+              ? context.appSecondaryAccent.withValues(alpha: 0.30)
               : context.appBorder,
         ),
       ),

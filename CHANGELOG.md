@@ -4,6 +4,19 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-26
+
+### Added
+- **Princess Principal ("Albion Nocturne") Theme**: Added a fourth full theme (`AppThemeMode.princessPrincipal`) featuring 5 Team White Pigeon agents (**Ange**, **Princess**, **Dorothy**, **Beatrice**, **Chise**), 5 offline *Game of Mission* hero backdrops (`hero_*.webp`) & 5 dark-framed circular avatars (`avatar_*.webp`), `PriPriDossierBanner` on Home, `PriPriAmbientWallpaper`, Victorian brass clockwork reticle (`PriPriClockworkBackdrop`), `PriPriGearCrestGlyph`, 4 spy particle styles (`cBallOrb`, `whiteFeather`, `brassGear`, `camelliaLeaf`), `PriPriThemeCard` in Settings, and Local SAF Backup persistence (`'princessPrincipal'` + `pripriAgentId`).
+- **Albion Wrapped Adaptation (`WrappedThemeProfile`)**: Adapted all up to 21 dynamic Story slides, Portrait & Widescreen Bento Posters, 5 White Pigeon Agents switcher (`Auto Sync` + `★ Auto Match`), Post-to-AniList sheet & Markdown export, all 22 persona archetypes/quotes, Team Vibe/Clearance labels, and Tea & Ops stats (`Black Tea`, `London–Paris`, `Tea Stamina`) cleanly while keeping all 22 YuYuYu Heroines untouched.
+
+### Changed
+- **Soft Ambient Wallpaper Opacity (`20%`)**: Tuned shared `MankaiAmbientWallpaper.ambientOpacity` from `0.15` to `0.20` across both YuYuYu and Princess Principal themes.
+- **External Browser Profile Media Edit & Auto-Sync**: `Edit Banner` and `Edit Avatar` on `ProfileScreen` now launch `ApiConstants.anilistSettingsUrl` directly in the user's external browser (`LaunchMode.externalApplication`) to reuse their existing web login session and automatically evict image caches + refresh the profile on return (`WidgetsBindingObserver`), retaining `AniListProfileMediaWebViewScreen` as fallback.
+
+### Fixed
+- **Pushed `ProfileScreen` Header Overlap & Home AppBar Clipping**: Separated the dark circular Back button and `"Edit Banner"` pill (`left: showBackButton ? 58 : 14`) when opening Profile from the Home avatar, and constrained Home AppBar subtitles (`Expanded` + `ellipsis`) so the notification bell never clips.
+
 ## [1.11.0] - 2026-12-23
 
 ### Added

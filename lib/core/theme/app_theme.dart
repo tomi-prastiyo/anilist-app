@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
+import '../constants/pripri_assets.dart';
 import '../constants/yuyuyu_assets.dart';
 import 'app_typography.dart';
 
@@ -8,6 +9,7 @@ enum AppThemeMode {
   light,
   dark,
   yuyuyu,
+  princessPrincipal,
 }
 
 class AppTheme {
@@ -43,10 +45,18 @@ class AppTheme {
   );
 
   static final Map<YuYuYuHeroine, ThemeData> _yuyuyuCache = {};
+  static final Map<PriPriAgent, ThemeData> _pripriCache = {};
 
-  static ThemeData getTheme([AppThemeMode? mode, YuYuYuHeroine? heroine]) {
+  static ThemeData getTheme([
+    AppThemeMode? mode,
+    YuYuYuHeroine? heroine,
+    PriPriAgent? pripriAgent,
+  ]) {
     if (mode == AppThemeMode.light) return lightTheme;
     if (mode == AppThemeMode.yuyuyu) return yuyuyuTheme(heroine);
+    if (mode == AppThemeMode.princessPrincipal) {
+      return princessPrincipalTheme(pripriAgent);
+    }
     return darkTheme;
   }
 
@@ -70,6 +80,30 @@ class AppTheme {
         snackBarBackground: const Color(0xFF2B1B42),
         snackBarTextColor: palette.textPrimary,
         snackBarBorderColor: terminalBorder,
+      );
+    });
+  }
+
+  /// Dedicated *Princess Principal* (Albion Nocturne) theme.
+  static ThemeData princessPrincipalTheme([PriPriAgent? agent]) {
+    final activeAgent = agent ?? PriPriAssets.agents.first;
+    return _pripriCache.putIfAbsent(activeAgent, () {
+      final palette = AppThemePalette.princessPrincipal(activeAgent.accentColor);
+      final dossierBorder =
+          Color.lerp(palette.border, PriPriAssets.antiqueBrass, 0.22)!;
+      return _buildTheme(
+        brightness: Brightness.dark,
+        palette: palette,
+        onPrimary: AppColors.foregroundOn(activeAgent.accentColor),
+        onSecondary: Colors.black,
+        appBarBackground: palette.background,
+        scrolledUnderElevation: 0,
+        cardBorderColor: dossierBorder,
+        bottomNavBackground: palette.background,
+        bottomNavElevation: 0,
+        snackBarBackground: const Color(0xFF28232E),
+        snackBarTextColor: palette.textPrimary,
+        snackBarBorderColor: dossierBorder,
       );
     });
   }

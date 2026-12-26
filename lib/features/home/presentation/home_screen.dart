@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
-import '../../../core/constants/yuyuyu_assets.dart';
+import '../../../core/constants/pripri_assets.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
 import '../../../shared/image/app_avatar.dart';
@@ -22,6 +22,7 @@ import 'widgets/airing_shelf.dart';
 import 'widgets/anime_in_progress_shelf.dart';
 import 'widgets/home_activity_feed.dart';
 import 'widgets/manga_in_progress_shelf.dart';
+import 'widgets/pripri_dossier_banner.dart';
 import 'widgets/yuyuyu_hero_banner.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -39,7 +40,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final homeState = ref.watch(homeDataProvider);
     final authState = ref.watch(authControllerProvider);
     final isYuYuYu = context.isYuYuYu;
+    final isPriPri = context.isPrincessPrincipal;
+    final isAnimeTheme = context.isAnimeTheme;
     final heroine = ref.watch(yuyuyuHeroineProvider);
+    final pripriAgent = ref.watch(pripriAgentProvider);
 
     final user = authState is Authenticated ? authState.user : null;
     final userName = user?.name ?? 'Guest';
@@ -67,13 +71,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               children: [
                 if (user == null && isYuYuYu)
                   MankaiLogoEmblem(size: 36, radius: 11, accentColor: heroine.accentColor)
-                else if (isYuYuYu)
+                else if (user == null && isPriPri)
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: PriPriAssets.albionSurface,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: PriPriAssets.antiqueBrass.withValues(alpha: 0.65),
+                        width: 1.4,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: PriPriGearCrestGlyph(
+                      size: 18,
+                      color: pripriAgent.accentColor,
+                    ),
+                  )
+                else if (isAnimeTheme)
                   Container(
                     padding: const EdgeInsets.all(1.5),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: YuYuYuAssets.shinjuGold.withValues(alpha: 0.8),
+                        color: context.appSecondaryAccent.withValues(alpha: 0.8),
                         width: 1.5,
                       ),
                     ),
@@ -82,29 +104,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 else
                   AppAvatar(imageUrl: userAvatar, size: 36),
                 const SizedBox(width: AppSpacing.p12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hello, $userName 👋',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: context.appTextPrimary,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Hello, $userName 👋',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: context.appTextPrimary,
+                        ),
                       ),
-                    ),
-                    Text(
-                      isYuYuYu
-                          ? (user != null
-                              ? 'Sanshu Hero Club • ${heroine.roleTitle}'
-                              : 'Hero Club Guest • ${heroine.name}')
-                          : (user != null ? 'Track your anime & manga' : 'Browsing as Guest'),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: context.appTextSecondary,
+                      Text(
+                        isYuYuYu
+                            ? (user != null
+                                ? 'Sanshu Hero Club • ${heroine.roleTitle}'
+                                : 'Hero Club Guest • ${heroine.name}')
+                            : isPriPri
+                                ? (user != null
+                                    ? 'White Pigeon • ${pripriAgent.roleTitle.split('•').first.trim()}'
+                                    : 'Albion Guest • ${pripriAgent.shortName}')
+                                : (user != null ? 'Track your anime & manga' : 'Browsing as Guest'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: context.appTextSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -124,7 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               },
             ),
         ],
-        bottom: isYuYuYu
+        bottom: isAnimeTheme
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(1),
                 child: MankaiGoldHairline(),
@@ -148,8 +180,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: ListView(
           padding: const EdgeInsets.only(top: 6, bottom: 24),
           children: [
-            // 0. YuYuYu Hero Club Banner (only shown when YuYuYu theme is active)
+            // 0. Anime Theme Banners (only shown for the active anime theme)
             const YuYuYuHeroBanner(),
+            const PriPriDossierBanner(),
 
             // Quick Explore Shortcut Bar
             Padding(
@@ -170,7 +203,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     _QuickExplorePill(
                       icon: Icons.auto_awesome_rounded,
                       label: 'Seasonal Chart',
-                      accentColor: isYuYuYu ? YuYuYuAssets.shinjuGold : AppColors.brandBlue,
+                      accentColor:
+                          isAnimeTheme ? context.appSecondaryAccent : AppColors.brandBlue,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const SeasonalScreen()),
                       ),
@@ -191,7 +225,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       _QuickExplorePill(
                         icon: Icons.login_rounded,
                         label: 'Sign In',
-                        accentColor: isYuYuYu ? context.appAccent : AppColors.statusCompleted,
+                        accentColor:
+                            isAnimeTheme ? context.appAccent : AppColors.statusCompleted,
                         filled: true,
                         onTap: () => ref.read(authControllerProvider.notifier).logout(),
                       ),
@@ -269,7 +304,7 @@ class _QuickExplorePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isYuYuYu = context.isYuYuYu;
+    final isAnimeTheme = context.isAnimeTheme;
     final filledForeground = AppColors.foregroundOn(accentColor);
 
     return Material(
@@ -285,7 +320,9 @@ class _QuickExplorePill extends StatelessWidget {
             border: Border.all(
               color: filled
                   ? accentColor
-                  : (isYuYuYu ? YuYuYuAssets.shinjuGold.withValues(alpha: 0.28) : context.appBorder),
+                  : (isAnimeTheme
+                      ? context.appSecondaryAccent.withValues(alpha: 0.28)
+                      : context.appBorder),
             ),
           ),
           child: Row(

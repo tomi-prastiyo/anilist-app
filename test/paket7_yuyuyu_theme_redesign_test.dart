@@ -202,7 +202,7 @@ void main() {
       expect(stack.children.first, isA<Positioned>());
       expect(stack.children.last, isA<Text>());
 
-      // Soft Full-Color mode: tuned opacity (0.12) without monochrome ColorFiltered.
+      // Soft Full-Color mode: tuned opacity (0.20) without monochrome ColorFiltered.
       final backdropImage = tester.widget<MankaiBackdropImage>(
         find.descendant(
           of: find.byType(MankaiAmbientWallpaper),
@@ -210,7 +210,7 @@ void main() {
         ),
       );
       expect(backdropImage.opacity, MankaiAmbientWallpaper.ambientOpacity);
-      expect(backdropImage.opacity, 0.15);
+      expect(backdropImage.opacity, 0.20);
       expect(
         find.descendant(
           of: find.byType(MankaiAmbientWallpaper),
