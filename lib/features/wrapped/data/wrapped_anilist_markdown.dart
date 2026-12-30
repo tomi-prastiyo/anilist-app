@@ -231,7 +231,7 @@ class WrappedAniListMarkdownBuilder {
       '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
       if (isFull && includeQuote && profile.greeting.trim().isNotEmpty)
-        '<i>${_escHtml(profile.isPriPri ? profile.greeting : '“${profile.greeting}”')}</i> — <b>${_escHtml(profile.shortName)}</b>',
+        '<i>${_escHtml(profile.usesCircularAvatar ? profile.greeting : '“${profile.greeting}”')}</i> — <b>${_escHtml(profile.shortName)}</b>',
       '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
           '<b>${formatCount(summary.animeCompleted)}</b> Done • '
           '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
@@ -374,7 +374,7 @@ class WrappedAniListMarkdownBuilder {
       '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
       if (includeQuote && profile.greeting.trim().isNotEmpty)
-        '<i>${_escHtml(profile.isPriPri ? profile.greeting : '“${profile.greeting}”')}</i> — '
+        '<i>${_escHtml(profile.usesCircularAvatar ? profile.greeting : '“${profile.greeting}”')}</i> — '
             '<b>${_escHtml(profile.shortName)}</b> • <i>${_escHtml(profile.chapterLabel)}</i>',
       '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
           '<b>${formatCount(summary.animeCompleted)}</b> Done • '

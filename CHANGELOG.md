@@ -4,6 +4,18 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-31
+
+### Added
+- **Madoka☆Magica: Walpurgis no Kaiten ("Kaiten Eclipse Noir") Theme**: Added a fifth full theme (`AppThemeMode.madoka`) with 8 spoiler-free characters (**Homura Akemi**, **Madoka Kaname**, **Sayaka Miki**, **Kyouko Sakura**, **Mami Tomoe**, **Nagisa Momoe**, **Chouka Shi**, **Selema Terez**), **24 offline WebP assets** (8 Full-HD `1920×1080` *Shattered Mirror* hero banners, 8 `1080×1380` Portrait Banner-Layout *Soft Ambient Wallpapers*, and 8 *School Uniform* circular avatars) processed through Studio Hybrid edge refinement while preserving official Key Visual poses (including Oktavia with Sayaka), `MadokaStageBanner` with scrollable cast strip & Soul Gem notes, `MadokaLabyrinthBackdrop` baroque gold eclipse reticle, `MadokaSoulGemGlyph`, 4 particle styles (`soulGemShard`, `blackFeather`, `crimsonRibbon`, `baroqueStar`), `MadokaThemeCard`, and Local SAF Backup persistence (`'madoka'` + `madokaCharacterId`).
+- **Walpurgis Wrapped Adaptation (`WrappedThemeProfile`)**: Adapted all dynamic Story slides, Portrait & Widescreen Bento Posters, loading screen, 8-character switcher (`Auto Sync` + `★ Auto Match` via `matchWrappedCharacter`), Post-to-AniList sheet & Markdown export (dynamic theme emoji), all 22 persona archetypes/quotes, Mitakihara Social / Soul Clarity tiers, and Tea & Cake / Time Loops stats (`Stage Rank`, `Tea & Cake`, `Time Loops Worth ⏳`, `Soul Stamina`) with zero cross-theme leakage.
+
+### Changed
+- **DRY Backdrop Wallpaper & Sharpness Improvements**: Consolidated `AnimeHeroBackdropWallpaper` across all anime themes (`YuYuYu`, `Princess Principal`, and `Madoka`), upgraded `MankaiBackdropImage` to `FilterQuality.high`, and configured explicit `cacheWidth: 1920` on `MadokaStageBanner` and `1080` on portrait ambient wallpapers for crisp rendering.
+
+### Fixed
+- **360dp & Wrapped Chrome Polish**: Prevented `MadokaThemeCard` badge truncation on `360dp` screens, tightened `WrappedScreen` top chrome spacing, and fixed dynamic emoji rendering in `WrappedPostToAnilistSheet`.
+
 ## [1.12.0] - 2026-12-26
 
 ### Added

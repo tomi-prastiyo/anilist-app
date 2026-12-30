@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/madoka_assets.dart';
 import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/settings/content_settings_provider.dart';
@@ -85,6 +86,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   int _currentSlide = 0;
   String? _heroOverrideId; // null => Auto sync Persona matchedHeroId
   String? _agentOverrideId; // null => Auto sync PriPri matched agent
+  String? _madokaOverrideId; // null => Auto sync Madoka matched character
   bool _isExporting = false;
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
@@ -567,21 +569,54 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     return _resolveAutoPriPriAgent(summary);
   }
 
-  Color get _pGold => context.isPrincessPrincipal
-      ? PriPriAssets.antiqueBrass
-      : YuYuYuAssets.shinjuGold;
-  Color get _pGoldSoft => context.isPrincessPrincipal
-      ? PriPriAssets.antiqueBrassSoft
-      : YuYuYuAssets.shinjuGoldSoft;
-  Color get _pSurface => context.isPrincessPrincipal
-      ? PriPriAssets.albionSurface
-      : YuYuYuAssets.twilightSurface;
-  Color get _pCard => context.isPrincessPrincipal
-      ? PriPriAssets.albionCard
-      : YuYuYuAssets.twilightCard;
-  Color get _pTextSecondary => context.isPrincessPrincipal
-      ? PriPriAssets.parchmentSecondary
-      : YuYuYuAssets.blossomTextSecondary;
+  MadokaCharacter _resolveAutoMadokaCharacter(WrappedSummary summary) {
+    final ranked = <({String genre, double score})>[
+      for (int i = 0;
+          i < summary.radarAxes.length && i < summary.genreRadarCurrent.length;
+          i++)
+        (genre: summary.radarAxes[i], score: summary.genreRadarCurrent[i]),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+    final topGenres =
+        ranked.where((e) => e.score > 0).map((e) => e.genre).toList();
+    return MadokaAssets.matchWrappedCharacter(
+      topGenres: topGenres,
+      rewatches: summary.animeRewatches + summary.mangaRereads,
+      episodesWatched: summary.episodesWatched,
+    );
+  }
+
+  MadokaCharacter _resolveMadokaCharacter(WrappedSummary summary) {
+    if (_madokaOverrideId != null) {
+      return MadokaAssets.byId(_madokaOverrideId);
+    }
+    return _resolveAutoMadokaCharacter(summary);
+  }
+
+  Color get _pGold => switch (context.animeThemeStyle) {
+        AnimeThemeStyle.madoka => MadokaAssets.baroqueGold,
+        AnimeThemeStyle.princessPrincipal => PriPriAssets.antiqueBrass,
+        _ => YuYuYuAssets.shinjuGold,
+      };
+  Color get _pGoldSoft => switch (context.animeThemeStyle) {
+        AnimeThemeStyle.madoka => MadokaAssets.baroqueGoldSoft,
+        AnimeThemeStyle.princessPrincipal => PriPriAssets.antiqueBrassSoft,
+        _ => YuYuYuAssets.shinjuGoldSoft,
+      };
+  Color get _pSurface => switch (context.animeThemeStyle) {
+        AnimeThemeStyle.madoka => MadokaAssets.kaitenSurface,
+        AnimeThemeStyle.princessPrincipal => PriPriAssets.albionSurface,
+        _ => YuYuYuAssets.twilightSurface,
+      };
+  Color get _pCard => switch (context.animeThemeStyle) {
+        AnimeThemeStyle.madoka => MadokaAssets.kaitenCard,
+        AnimeThemeStyle.princessPrincipal => PriPriAssets.albionCard,
+        _ => YuYuYuAssets.twilightCard,
+      };
+  Color get _pTextSecondary => switch (context.animeThemeStyle) {
+        AnimeThemeStyle.madoka => MadokaAssets.velvetSecondary,
+        AnimeThemeStyle.princessPrincipal => PriPriAssets.parchmentSecondary,
+        _ => YuYuYuAssets.blossomTextSecondary,
+      };
 
   WrappedThemeProfile _resolveProfile(WrappedSummary? summary) {
     if (context.isPrincessPrincipal) {
@@ -589,6 +624,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
           ? _resolvePriPriAgent(summary)
           : ref.read(pripriAgentProvider);
       return WrappedThemeProfile.fromPriPri(agent);
+    }
+    if (context.isMadoka) {
+      final character = summary != null
+          ? _resolveMadokaCharacter(summary)
+          : ref.read(madokaCharacterProvider);
+      return WrappedThemeProfile.fromMadoka(character);
     }
     final hero = summary != null
         ? _resolveHero(summary)
@@ -625,7 +666,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
       }
 
       final partnerId = profile.id;
-      final prefix = profile.isPriPri ? 'Albion_Wrapped' : 'Mankai_Wrapped';
+      final prefix = profile.filePrefix;
       final fileName = isPosterTarget
           ? '${prefix}_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$partnerId.png'
           : '${prefix}_${summary.periodLabel}_S${safeIdx + 1}_${activeChapter.slug}_$partnerId.png';

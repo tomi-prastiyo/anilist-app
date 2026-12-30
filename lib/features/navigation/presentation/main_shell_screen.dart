@@ -194,10 +194,15 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                     Color(0xFF211E26),
                                     Color(0xFF131118),
                                   ]
-                                : const [
-                                    Color(0xFF172334),
-                                    Color(0xFF121B28),
-                                  ],
+                                : context.isMadoka
+                                    ? const [
+                                        Color(0xFF181822),
+                                        Color(0xFF0C0C12),
+                                      ]
+                                    : const [
+                                        Color(0xFF172334),
+                                        Color(0xFF121B28),
+                                      ],
                       )
                     : null,
                 borderRadius: BorderRadius.circular(20),

@@ -2,9 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/madoka_assets.dart';
 import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../data/wrapped_models.dart';
+
+Color _wrappedSecondaryGold(BuildContext context) {
+  if (context.isMadoka) return MadokaAssets.baroqueGold;
+  if (context.isPrincessPrincipal) return PriPriAssets.antiqueBrass;
+  return YuYuYuAssets.shinjuGold;
+}
 
 class WrappedDualLineChart extends StatelessWidget {
   final List<int> current;
@@ -67,9 +74,7 @@ class WrappedDualLineChart extends StatelessWidget {
               current: current,
               previous: previous,
               accentColor: accentColor,
-              secondaryColor: context.isPrincessPrincipal
-                  ? PriPriAssets.antiqueBrass
-                  : YuYuYuAssets.shinjuGold,
+              secondaryColor: _wrappedSecondaryGold(context),
               progress: animationProgress.clamp(0.0, 1.0),
             ),
           ),
@@ -300,9 +305,7 @@ class WrappedGenreRadarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final goldColor = context.isPrincessPrincipal
-        ? PriPriAssets.antiqueBrass
-        : YuYuYuAssets.shinjuGold;
+    final goldColor = _wrappedSecondaryGold(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -508,9 +511,7 @@ class WrappedScoreHistogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final goldColor = context.isPrincessPrincipal
-        ? PriPriAssets.antiqueBrass
-        : YuYuYuAssets.shinjuGold;
+    final goldColor = _wrappedSecondaryGold(context);
     final maxVal = bins.isEmpty ? 1 : math.max(1, bins.reduce(math.max));
     final prog = animationProgress.clamp(0.0, 1.0);
     return SizedBox(
@@ -593,9 +594,7 @@ class WrappedFormatDonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final goldColor = context.isPrincessPrincipal
-        ? PriPriAssets.antiqueBrass
-        : YuYuYuAssets.shinjuGold;
+    final goldColor = _wrappedSecondaryGold(context);
     final colors = [
       accentColor,
       goldColor,

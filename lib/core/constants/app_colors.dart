@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'madoka_assets.dart';
 import 'pripri_assets.dart';
 import 'yuyuyu_assets.dart';
 
@@ -6,6 +7,7 @@ enum AnimeThemeStyle {
   none,
   yuyuyu,
   princessPrincipal,
+  madoka,
 }
 
 @immutable
@@ -25,6 +27,7 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
   bool get isYuYuYu => animeStyle == AnimeThemeStyle.yuyuyu;
   bool get isPrincessPrincipal =>
       animeStyle == AnimeThemeStyle.princessPrincipal;
+  bool get isMadoka => animeStyle == AnimeThemeStyle.madoka;
   bool get isAnimeTheme => animeStyle != AnimeThemeStyle.none;
 
   const AppThemePalette({
@@ -98,6 +101,23 @@ class AppThemePalette extends ThemeExtension<AppThemePalette> {
         accent: accent,
         secondaryAccent: PriPriAssets.antiqueBrass,
         animeStyle: AnimeThemeStyle.princessPrincipal,
+      );
+
+  static AppThemePalette madoka([
+    Color accent = const Color(0xFFA855F7),
+  ]) =>
+      AppThemePalette(
+        background: MadokaAssets.kaitenBg,
+        surface: MadokaAssets.kaitenSurface,
+        card: MadokaAssets.kaitenCard,
+        border: MadokaAssets.kaitenBorder,
+        inputSurface: MadokaAssets.kaitenInput,
+        textPrimary: MadokaAssets.velvetPrimary,
+        textSecondary: MadokaAssets.velvetSecondary,
+        textMuted: MadokaAssets.velvetMuted,
+        accent: accent,
+        secondaryAccent: MadokaAssets.baroqueGold,
+        animeStyle: AnimeThemeStyle.madoka,
       );
 
   @override
@@ -264,6 +284,7 @@ extension ThemeContext on BuildContext {
   AnimeThemeStyle get animeThemeStyle => appPalette.animeStyle;
   bool get isYuYuYu => appPalette.isYuYuYu;
   bool get isPrincessPrincipal => appPalette.isPrincessPrincipal;
+  bool get isMadoka => appPalette.isMadoka;
   bool get isAnimeTheme => appPalette.isAnimeTheme;
 }
 

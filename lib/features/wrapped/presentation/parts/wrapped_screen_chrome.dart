@@ -3,15 +3,199 @@ part of '../wrapped_screen.dart';
 extension _WrappedScreenChrome on _WrappedScreenState {
   void _showHeroThemeSheet(WrappedSummary summary) {
     final isPriPri = context.isPrincessPrincipal;
+    final isMadoka = context.isMadoka;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor:
-          isPriPri ? PriPriAssets.albionSurface : _pSurface,
+      backgroundColor: isMadoka
+          ? MadokaAssets.kaitenSurface
+          : (isPriPri ? PriPriAssets.albionSurface : _pSurface),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        if (isMadoka) {
+          final currentChar = _resolveMadokaCharacter(summary);
+          final autoChar = _resolveAutoMadokaCharacter(summary);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${MadokaAssets.characters.length} Walpurgis Cast Themes',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: MadokaAssets.velvetPrimary,
+                                ),
+                              ),
+                              Text(
+                                'Auto-Synced: ${autoChar.name}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: MadokaAssets.velvetSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _updateState(() => _madokaOverrideId = null);
+                            Navigator.pop(ctx);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _madokaOverrideId == null
+                                  ? MadokaAssets.baroqueGold
+                                  : MadokaAssets.kaitenCard,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: MadokaAssets.baroqueGold
+                                    .withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Text(
+                              '✨ Auto Sync',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: _madokaOverrideId == null
+                                    ? Colors.black
+                                    : MadokaAssets.baroqueGold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: 0.86,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: MadokaAssets.characters.length,
+                      itemBuilder: (_, idx) {
+                        final character = MadokaAssets.characters[idx];
+                        final selected = currentChar.id == character.id;
+                        final isMatch = character.id == autoChar.id;
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _updateState(
+                              () => _madokaOverrideId = character.id,
+                            );
+                            Navigator.pop(ctx);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: MadokaAssets.kaitenCard,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: selected
+                                    ? character.accentColor
+                                    : MadokaAssets.baroqueGold
+                                        .withValues(alpha: 0.18),
+                                width: selected ? 2.2 : 1.0,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 54,
+                                  height: 54,
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: character.accentColor,
+                                      width: 1.6,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      character.avatarAsset,
+                                      fit: BoxFit.cover,
+                                      alignment: Alignment.center,
+                                      cacheWidth: 128,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  character.shortName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: selected
+                                        ? character.accentColor
+                                        : MadokaAssets.velvetPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  isMatch
+                                      ? '★ Auto Match'
+                                      : character.roleTitle
+                                          .split('•')
+                                          .first
+                                          .trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: isMatch
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                    color: isMatch
+                                        ? MadokaAssets.baroqueGold
+                                        : MadokaAssets.velvetSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         if (isPriPri) {
           final currentAgent = _resolvePriPriAgent(summary);
           final autoAgent = _resolveAutoPriPriAgent(summary);
@@ -421,10 +605,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                     border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
                   ),
                   alignment: Alignment.center,
-                  child: context.isPrincessPrincipal
+                  child: profile.usesCircularAvatar
                       ? ClipOval(
                           child: Image.asset(
-                            _resolveProfile(_summary).primaryAsset,
+                            profile.primaryAsset,
                             width: 84,
                             height: 84,
                             fit: BoxFit.cover,
@@ -514,7 +698,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 10, 4),
+          padding: const EdgeInsets.fromLTRB(6, 6, 12, 4),
           child: Row(
             children: [
               IconButton(
@@ -558,7 +742,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 10),
               GestureDetector(
                 onTap: () => _showHeroThemeSheet(summary),
                 child: Builder(
@@ -574,7 +758,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (p.isPriPri)
+                          if (p.usesCircularAvatar)
                             ClipOval(
                               child: Image.asset(
                                 p.primaryAsset,
@@ -1127,7 +1311,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     YuYuYuHeroine hero,
     String titleLanguage,
   ) {
-    final accent = _resolveProfile(summary).accent;
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
     final chapters = <_WrappedChapter>[];
 
     chapters.add(
@@ -1180,8 +1365,8 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       _WrappedChapter(
         slug: 'social',
         hookText: summary.biggestFanLikes > 0
-            ? '${summary.biggestFanName} cheered loudest in your Hero Club.'
-            : 'Your Hero Club journey in ${summary.periodLabel}.',
+            ? '${summary.biggestFanName} cheered loudest in your ${profile.groupLabel}.'
+            : 'Your ${profile.groupLabel} journey in ${summary.periodLabel}.',
         artworkUrl: summary.topAnime.elementAtOrNull(4)?.coverUrl ??
             summary.bannerUrl ??
             summary.topAnime.firstOrNull?.coverUrl,
@@ -1404,7 +1589,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     chapters.add(
       _WrappedChapter(
         slug: 'persona',
-        hookText: 'Your Hero Club spirit awakens at Rank ${summary.heroRank}.',
+        hookText: '${profile.personaHookPrefix} at Rank ${summary.heroRank}.',
         artworkUrl: summary.bannerUrl,
         builder: (snap) => _buildPersonaChapter(summary, hero, snap),
       ),
@@ -1413,7 +1598,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     chapters.add(
       _WrappedChapter(
         slug: 'finale',
-        hookText: 'Your complete Mankai Bento archive.',
+        hookText: 'Your complete ${profile.titlePrefix} archive.',
         builder: (snap) => _buildFinalePosterChapter(summary, hero, titleLanguage, snap),
       ),
     );
@@ -1725,13 +1910,14 @@ extension _WrappedScreenChrome on _WrappedScreenState {
                   child: YtmGlassFilmStage(
                     ambient: _ambientController,
                     artworkUrl: chapter.artworkUrl,
-                    fallbackAsset: _resolveProfile(summary).isPriPri
-                        ? _resolveProfile(summary).backdropAsset
+                    fallbackAsset: profile.usesCircularAvatar
+                        ? profile.backdropAsset
                         : hero.chibiAsset,
                     accentColor: accent,
                     secondaryColor: chapter.secondaryColor,
-                    bgColor: _resolveProfile(summary).bg,
-                    isPriPri: _resolveProfile(summary).isPriPri,
+                    bgColor: profile.bg,
+                    isPriPri: profile.isPriPri,
+                    themeStyle: profile.style,
                     snap: snap,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
@@ -1917,10 +2103,71 @@ extension _WrappedScreenChrome on _WrappedScreenState {
             ],
           ),
         ),
-        // Quick horizontal strip of active theme companions (22 Heroes or 5 Agents)
+        // Quick horizontal strip of active theme companions (22 Heroes, 5 Agents, or 8 Madoka Characters)
         SizedBox(
           height: 52,
-          child: context.isPrincessPrincipal
+          child: context.isMadoka
+              ? ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: MadokaAssets.characters.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (_, idx) {
+                    final character = MadokaAssets.characters[idx];
+                    final selected = character.id == profile.id;
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _updateState(() => _madokaOverrideId = character.id);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? character.accentColor.withValues(alpha: 0.22)
+                              : MadokaAssets.kaitenCard,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? character.accentColor
+                                : MadokaAssets.baroqueGold
+                                    .withValues(alpha: 0.22),
+                            width: selected ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipOval(
+                              child: Image.asset(
+                                character.avatarAsset,
+                                width: 32,
+                                height: 32,
+                                fit: BoxFit.cover,
+                                cacheWidth: 96,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              character.shortName,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: selected
+                                    ? character.accentColor
+                                    : MadokaAssets.velvetPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : context.isPrincessPrincipal
               ? ListView.separated(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   scrollDirection: Axis.horizontal,

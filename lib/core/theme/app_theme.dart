@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
+import '../constants/madoka_assets.dart';
 import '../constants/pripri_assets.dart';
 import '../constants/yuyuyu_assets.dart';
 import 'app_typography.dart';
@@ -10,6 +11,7 @@ enum AppThemeMode {
   dark,
   yuyuyu,
   princessPrincipal,
+  madoka,
 }
 
 class AppTheme {
@@ -46,16 +48,21 @@ class AppTheme {
 
   static final Map<YuYuYuHeroine, ThemeData> _yuyuyuCache = {};
   static final Map<PriPriAgent, ThemeData> _pripriCache = {};
+  static final Map<MadokaCharacter, ThemeData> _madokaCache = {};
 
   static ThemeData getTheme([
     AppThemeMode? mode,
     YuYuYuHeroine? heroine,
     PriPriAgent? pripriAgent,
+    MadokaCharacter? madokaCharacter,
   ]) {
     if (mode == AppThemeMode.light) return lightTheme;
     if (mode == AppThemeMode.yuyuyu) return yuyuyuTheme(heroine);
     if (mode == AppThemeMode.princessPrincipal) {
       return princessPrincipalTheme(pripriAgent);
+    }
+    if (mode == AppThemeMode.madoka) {
+      return madokaTheme(madokaCharacter);
     }
     return darkTheme;
   }
@@ -104,6 +111,30 @@ class AppTheme {
         snackBarBackground: const Color(0xFF28232E),
         snackBarTextColor: palette.textPrimary,
         snackBarBorderColor: dossierBorder,
+      );
+    });
+  }
+
+  /// Dedicated *Mahou Shoujo Madoka☆Magica: Walpurgis no Kaiten* theme.
+  static ThemeData madokaTheme([MadokaCharacter? character]) {
+    final activeCharacter = character ?? MadokaAssets.characters.first;
+    return _madokaCache.putIfAbsent(activeCharacter, () {
+      final palette = AppThemePalette.madoka(activeCharacter.accentColor);
+      final stageBorder =
+          Color.lerp(palette.border, MadokaAssets.baroqueGold, 0.24)!;
+      return _buildTheme(
+        brightness: Brightness.dark,
+        palette: palette,
+        onPrimary: AppColors.foregroundOn(activeCharacter.accentColor),
+        onSecondary: Colors.black,
+        appBarBackground: palette.background,
+        scrolledUnderElevation: 0,
+        cardBorderColor: stageBorder,
+        bottomNavBackground: palette.background,
+        bottomNavElevation: 0,
+        snackBarBackground: const Color(0xFF1F1C2A),
+        snackBarTextColor: palette.textPrimary,
+        snackBarBorderColor: stageBorder,
       );
     });
   }

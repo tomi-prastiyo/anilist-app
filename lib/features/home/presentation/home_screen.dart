@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/madoka_assets.dart';
 import '../../../core/constants/pripri_assets.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../shared/feedback/shimmer_loading.dart';
@@ -21,6 +22,7 @@ import 'home_controller.dart';
 import 'widgets/airing_shelf.dart';
 import 'widgets/anime_in_progress_shelf.dart';
 import 'widgets/home_activity_feed.dart';
+import 'widgets/madoka_stage_banner.dart';
 import 'widgets/manga_in_progress_shelf.dart';
 import 'widgets/pripri_dossier_banner.dart';
 import 'widgets/yuyuyu_hero_banner.dart';
@@ -41,9 +43,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final authState = ref.watch(authControllerProvider);
     final isYuYuYu = context.isYuYuYu;
     final isPriPri = context.isPrincessPrincipal;
+    final isMadoka = context.isMadoka;
     final isAnimeTheme = context.isAnimeTheme;
     final heroine = ref.watch(yuyuyuHeroineProvider);
     final pripriAgent = ref.watch(pripriAgentProvider);
+    final madokaChar = ref.watch(madokaCharacterProvider);
 
     final user = authState is Authenticated ? authState.user : null;
     final userName = user?.name ?? 'Guest';
@@ -89,6 +93,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       color: pripriAgent.accentColor,
                     ),
                   )
+                else if (user == null && isMadoka)
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: MadokaAssets.kaitenSurface,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: MadokaAssets.baroqueGold.withValues(alpha: 0.68),
+                        width: 1.4,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: MadokaSoulGemGlyph(
+                      size: 18,
+                      color: madokaChar.accentColor,
+                    ),
+                  )
                 else if (isAnimeTheme)
                   Container(
                     padding: const EdgeInsets.all(1.5),
@@ -127,7 +149,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ? (user != null
                                     ? 'White Pigeon • ${pripriAgent.roleTitle.split('•').first.trim()}'
                                     : 'Albion Guest • ${pripriAgent.shortName}')
-                                : (user != null ? 'Track your anime & manga' : 'Browsing as Guest'),
+                                : isMadoka
+                                    ? (user != null
+                                        ? 'Walpurgis Stage • ${madokaChar.roleTitle.split('•').first.trim()}'
+                                        : 'Mitakihara Guest • ${madokaChar.shortName}')
+                                    : (user != null ? 'Track your anime & manga' : 'Browsing as Guest'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -183,6 +209,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // 0. Anime Theme Banners (only shown for the active anime theme)
             const YuYuYuHeroBanner(),
             const PriPriDossierBanner(),
+            const MadokaStageBanner(),
 
             // Quick Explore Shortcut Bar
             Padding(

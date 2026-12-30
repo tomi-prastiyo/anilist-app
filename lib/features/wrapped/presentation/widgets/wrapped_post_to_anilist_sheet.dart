@@ -149,13 +149,14 @@ class _WrappedPostToAniListSheetState
       ref.read(activityMutatedRevisionProvider.notifier).state++;
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
+      final emoji = _p.shareEmoji;
       Navigator.of(context).pop();
       messenger
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(
-            content: Text('Posted Wrapped to your AniList Activity Feed! 🌸'),
-            duration: Duration(seconds: 3),
+          SnackBar(
+            content: Text('Posted Wrapped to your AniList Activity Feed! $emoji'),
+            duration: const Duration(seconds: 3),
           ),
         );
     } catch (e) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
+import '../../../core/constants/madoka_assets.dart';
 import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../oath/domain/oath_model.dart';
@@ -20,6 +21,7 @@ class MankaiBackupPreferences extends Equatable {
   final String themeMode;
   final String yuyuyuHeroineId;
   final String pripriAgentId;
+  final String madokaCharacterId;
   final bool yuyuyuAmbientWallpaper;
   final bool yuyuyuSubtlePetals;
   final String titleLanguage;
@@ -36,6 +38,7 @@ class MankaiBackupPreferences extends Equatable {
     this.themeMode = 'yuyuyu',
     this.yuyuyuHeroineId = 'yuuna',
     this.pripriAgentId = 'ange',
+    this.madokaCharacterId = 'homura',
     this.yuyuyuAmbientWallpaper = false,
     this.yuyuyuSubtlePetals = true,
     this.titleLanguage = 'ROMAJI',
@@ -53,6 +56,7 @@ class MankaiBackupPreferences extends Equatable {
         'themeMode': themeMode,
         'yuyuyuHeroineId': yuyuyuHeroineId,
         'pripriAgentId': pripriAgentId,
+        'madokaCharacterId': madokaCharacterId,
         'yuyuyuAmbientWallpaper': yuyuyuAmbientWallpaper,
         'yuyuyuSubtlePetals': yuyuyuSubtlePetals,
         'titleLanguage': titleLanguage,
@@ -73,6 +77,7 @@ class MankaiBackupPreferences extends Equatable {
     const themeAliases = {
       'yuyuyu': 'yuyuyu',
       'princessprincipal': 'princessPrincipal',
+      'madoka': 'madoka',
       'dark': 'dark',
       'light': 'light',
       'system': 'system',
@@ -85,6 +90,9 @@ class MankaiBackupPreferences extends Equatable {
     final rawAgent = (json['pripriAgentId'] as String?)?.trim();
     final pripriAgentId = PriPriAssets.byId(rawAgent).id;
 
+    final rawMadoka = (json['madokaCharacterId'] as String?)?.trim();
+    final madokaCharacterId = MadokaAssets.byId(rawMadoka).id;
+
     final rawLang = (json['titleLanguage'] as String?)?.trim().toUpperCase();
     const validLangs = {'ROMAJI', 'ENGLISH', 'NATIVE'};
     final titleLanguage = validLangs.contains(rawLang) ? rawLang! : 'ROMAJI';
@@ -96,6 +104,7 @@ class MankaiBackupPreferences extends Equatable {
       themeMode: themeMode,
       yuyuyuHeroineId: heroineId,
       pripriAgentId: pripriAgentId,
+      madokaCharacterId: madokaCharacterId,
       yuyuyuAmbientWallpaper: json['yuyuyuAmbientWallpaper'] == true,
       yuyuyuSubtlePetals: json['yuyuyuSubtlePetals'] is bool
           ? json['yuyuyuSubtlePetals'] as bool
@@ -127,6 +136,7 @@ class MankaiBackupPreferences extends Equatable {
         themeMode,
         yuyuyuHeroineId,
         pripriAgentId,
+        madokaCharacterId,
         yuyuyuAmbientWallpaper,
         yuyuyuSubtlePetals,
         titleLanguage,

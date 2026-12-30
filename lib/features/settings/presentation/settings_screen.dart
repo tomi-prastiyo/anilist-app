@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/madoka_assets.dart';
 import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/services/app_info_service.dart';
@@ -111,6 +112,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final themeMode = ref.watch(themeModeProvider);
     final activeHeroine = ref.watch(yuyuyuHeroineProvider);
     final activePripriAgent = ref.watch(pripriAgentProvider);
+    final activeMadokaChar = ref.watch(madokaCharacterProvider);
     final includeAdult = ref.watch(adultContentProvider);
     final titleLanguage = ref.watch(titleLanguageProvider);
     final notifSettings = ref.watch(notificationSettingsProvider);
@@ -643,6 +645,172 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           ),
                                           Text(
                                             agent.roleTitle.split('•').first.trim(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 8.5,
+                                              color: context.appTextMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ).animateEntrance(
+                                    index: index,
+                                    horizontal: true,
+                                  );
+                                },
+                              ),
+                            ),
+                            const YuYuYuVisualSettingsPanel(),
+                          ],
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                const SizedBox(height: 10),
+                // Special Anime Theme Showcase Card: Madoka☆Magica Walpurgis
+                MadokaThemeCard(
+                  selected: themeMode == AppThemeMode.madoka,
+                  character: activeMadokaChar,
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  child: themeMode == AppThemeMode.madoka
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Character & Soul Gem',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: context.appTextPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: context.appAccent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${MadokaAssets.characters.length} Characters',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: context.appAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 112,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: MadokaAssets.characters.length,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (context, index) {
+                                  final character =
+                                      MadokaAssets.characters[index];
+                                  final isChosen =
+                                      character.id == activeMadokaChar.id;
+                                  return TactileScale(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(madokaCharacterProvider.notifier)
+                                          .setCharacter(character);
+                                    },
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 200),
+                                      width: 96,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isChosen
+                                            ? character.accentColor
+                                                .withValues(alpha: 0.16)
+                                            : context.appInputSurface,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isChosen
+                                              ? character.accentColor
+                                              : context.appBorder,
+                                          width: isChosen ? 1.8 : 1,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Container(
+                                            width: 48,
+                                            height: 48,
+                                            padding: const EdgeInsets.all(2),
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: character.accentColor
+                                                  .withValues(alpha: 0.14),
+                                              border: Border.all(
+                                                color: character.accentColor,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                            child: ClipOval(
+                                              child: Image.asset(
+                                                character.avatarAsset,
+                                                fit: BoxFit.cover,
+                                                alignment: Alignment.center,
+                                                cacheWidth: 128,
+                                                errorBuilder: (context, error,
+                                                        stackTrace) =>
+                                                    Icon(
+                                                  Icons.person_rounded,
+                                                  size: 20,
+                                                  color: character.accentColor,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            character.shortName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: isChosen
+                                                  ? FontWeight.w900
+                                                  : FontWeight.w700,
+                                              color: isChosen
+                                                  ? character.accentColor
+                                                  : context.appTextPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            character.roleTitle
+                                                .split('•')
+                                                .first
+                                                .trim(),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
