@@ -592,9 +592,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _chapterEyebrow(
-                    profile.isPriPri
-                        ? 'WHITE PIGEON DOSSIER • 5 AGENTS'
-                        : 'HERO CLUB PERSONA • 22 CHARACTERS',
+                    profile.personaEyebrow,
                     accent,
                   ),
                   Text(
@@ -636,7 +634,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
               SizedBox(
                 width: 94,
                 height: 94,
-                child: profile.isPriPri
+                child: profile.usesCircularAvatar
                     ? Stack(
                         clipBehavior: Clip.none,
                         alignment: Alignment.center,
@@ -672,10 +670,15 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                                   width: 1.2,
                                 ),
                               ),
-                              child: PriPriGearCrestGlyph(
-                                size: 13,
-                                color: profile.accent,
-                              ),
+                              child: profile.isMadoka
+                                  ? MadokaSoulGemGlyph(
+                                      size: 13,
+                                      color: profile.accent,
+                                    )
+                                  : PriPriGearCrestGlyph(
+                                      size: 13,
+                                      color: profile.accent,
+                                    ),
                             ),
                           ),
                         ],
@@ -706,7 +709,7 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
                       ),
                     ),
                     Text(
-                      profile.isPriPri
+                      profile.usesCircularAvatar
                           ? profile.chapterLabel
                           : '${hero.chapterLabel} • ${hero.flowerMotif}',
                       style: TextStyle(

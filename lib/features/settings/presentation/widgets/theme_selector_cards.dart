@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/madoka_assets.dart';
 import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -210,7 +211,8 @@ class PriPriThemeCard extends ConsumerWidget {
     return AnimeThemeShowcaseCard(
       selected: selected,
       title: 'Princess Principal',
-      subtitle: '${agent.shortName} • ${agent.roleTitle}',
+      subtitle:
+          '${agent.shortName} • ${agent.roleTitle.split('•').first.trim()}',
       accent: agent.accentColor,
       scrimBase: PriPriAssets.albionBg,
       scrimMid: PriPriAssets.albionSurface,
@@ -237,6 +239,53 @@ class PriPriThemeCard extends ConsumerWidget {
         ref
             .read(themeModeProvider.notifier)
             .setThemeMode(AppThemeMode.princessPrincipal);
+      },
+    );
+  }
+}
+
+/// Showcase card enabling the Madoka☆Magica Walpurgis ("Kaiten Eclipse Noir") theme.
+class MadokaThemeCard extends ConsumerWidget {
+  final bool selected;
+  final MadokaCharacter character;
+
+  const MadokaThemeCard({
+    super.key,
+    required this.selected,
+    required this.character,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AnimeThemeShowcaseCard(
+      selected: selected,
+      title: 'Madoka☆Magica',
+      subtitle:
+          '${character.shortName} • ${character.roleTitle.split('•').first.trim()}',
+      accent: character.accentColor,
+      scrimBase: MadokaAssets.kaitenBg,
+      scrimMid: MadokaAssets.kaitenSurface,
+      backdropAsset: character.heroBackdropAsset,
+      backdropAlignment: const Alignment(0.18, -0.40),
+      avatar: Container(
+        width: 44,
+        height: 44,
+        color: MadokaAssets.kaitenCard,
+        child: Image.asset(
+          character.avatarAsset,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          cacheWidth: 128,
+          errorBuilder: (context, error, stackTrace) => Icon(
+            Icons.person_rounded,
+            color: character.accentColor,
+            size: 22,
+          ),
+        ),
+      ),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        ref.read(themeModeProvider.notifier).setThemeMode(AppThemeMode.madoka);
       },
     );
   }
@@ -354,13 +403,17 @@ class YuYuYuVisualSettingsPanel extends ConsumerWidget {
             title: Text(
               context.isPrincessPrincipal
                   ? 'Subtle Atmosphere'
-                  : 'Subtle Petals',
+                  : (context.isMadoka
+                      ? 'Subtle Labyrinth Motifs'
+                      : 'Subtle Petals'),
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
               context.isPrincessPrincipal
                   ? 'Slow agent-specific Victorian & C-Ball motifs'
-                  : 'Slow heroine-specific floral petals',
+                  : (context.isMadoka
+                      ? 'Slow Soul Gem shards, feathers & baroque stars'
+                      : 'Slow heroine-specific floral petals'),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10.5, color: context.appTextSecondary),

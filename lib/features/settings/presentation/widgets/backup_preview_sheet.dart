@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/constants/madoka_assets.dart';
 import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../shared/widgets/mankai_bottom_sheet.dart';
@@ -60,12 +61,15 @@ class _BackupPreviewSheetState extends State<BackupPreviewSheet> {
         DateFormat('MMM d, yyyy • h:mm a').format(backup.exportedAt.toLocal());
     final heroine = YuYuYuAssets.byId(backup.preferences.yuyuyuHeroineId);
     final pripriAgent = PriPriAssets.byId(backup.preferences.pripriAgentId);
+    final madokaChar = MadokaAssets.byId(backup.preferences.madokaCharacterId);
     final themeLabel = backup.preferences.themeMode == 'yuyuyu'
         ? 'YuYuYu (${heroine.shortName})'
         : backup.preferences.themeMode == 'princessPrincipal'
             ? 'Princess Principal (${pripriAgent.shortName})'
-            : backup.preferences.themeMode[0].toUpperCase() +
-                backup.preferences.themeMode.substring(1);
+            : backup.preferences.themeMode == 'madoka'
+                ? 'Madoka☆Magica (${madokaChar.shortName})'
+                : backup.preferences.themeMode[0].toUpperCase() +
+                    backup.preferences.themeMode.substring(1);
 
     return MankaiBottomSheet(
       maxHeightFraction: 0.85,

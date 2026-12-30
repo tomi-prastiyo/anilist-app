@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/constants/madoka_assets.dart';
 import 'core/constants/pripri_assets.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -73,16 +74,19 @@ class _AniListAppState extends ConsumerState<AniListApp> {
     final themeMode = ref.watch(themeModeProvider);
     final heroine = ref.watch(yuyuyuHeroineProvider);
     final pripriAgent = ref.watch(pripriAgentProvider);
+    final madokaChar = ref.watch(madokaCharacterProvider);
     final visualSettings = ref.watch(yuyuyuVisualSettingsProvider);
     final authState = ref.watch(authControllerProvider);
 
     final isYuYuYu = themeMode == AppThemeMode.yuyuyu;
     final isPriPri = themeMode == AppThemeMode.princessPrincipal;
+    final isMadoka = themeMode == AppThemeMode.madoka;
     final flutterThemeMode = switch (themeMode) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark ||
       AppThemeMode.yuyuyu ||
-      AppThemeMode.princessPrincipal =>
+      AppThemeMode.princessPrincipal ||
+      AppThemeMode.madoka =>
         ThemeMode.dark,
       AppThemeMode.system => ThemeMode.system,
     };
@@ -96,6 +100,16 @@ class _AniListAppState extends ConsumerState<AniListApp> {
         pripriAgent.accentColor,
     };
 
+    final madokaParticleColor = switch (madokaChar.particleStyle) {
+      MadokaParticleStyle.blackFeather =>
+        Color.lerp(madokaChar.accentColor, MadokaAssets.velvetPrimary, 0.25)!,
+      MadokaParticleStyle.baroqueStar =>
+        Color.lerp(madokaChar.accentColor, MadokaAssets.baroqueGold, 0.48)!,
+      MadokaParticleStyle.soulGemShard ||
+      MadokaParticleStyle.crimsonRibbon =>
+        madokaChar.accentColor,
+    };
+
     return MaterialApp(
       title: 'Mankai',
       debugShowCheckedModeBanner: false,
@@ -104,11 +118,13 @@ class _AniListAppState extends ConsumerState<AniListApp> {
           ? AppTheme.yuyuyuTheme(heroine)
           : (isPriPri
               ? AppTheme.princessPrincipalTheme(pripriAgent)
-              : AppTheme.darkTheme),
+              : (isMadoka
+                  ? AppTheme.madokaTheme(madokaChar)
+                  : AppTheme.darkTheme)),
       themeMode: flutterThemeMode,
       themeAnimationDuration: const Duration(milliseconds: 280),
       builder: (context, child) {
-        if ((!isYuYuYu && !isPriPri) || child == null) {
+        if ((!isYuYuYu && !isPriPri && !isMadoka) || child == null) {
           return child ?? const SizedBox.shrink();
         }
         return Stack(
@@ -117,7 +133,11 @@ class _AniListAppState extends ConsumerState<AniListApp> {
             Positioned.fill(
               child: isPriPri
                   ? PriPriClockworkBackdrop(accentColor: pripriAgent.accentColor)
-                  : MankaiJukaiBackdrop(accentColor: heroine.accentColor),
+                  : (isMadoka
+                      ? MadokaLabyrinthBackdrop(
+                          accentColor: madokaChar.accentColor,
+                        )
+                      : MankaiJukaiBackdrop(accentColor: heroine.accentColor)),
             ),
             if (visualSettings.subtlePetals)
               Positioned.fill(
@@ -126,10 +146,15 @@ class _AniListAppState extends ConsumerState<AniListApp> {
                         petalColor: pripriParticleColor,
                         pripriParticleStyle: pripriAgent.particleStyle,
                       )
-                    : SakuraPetalsOverlay(
-                        petalColor: heroine.accentColor,
-                        particleStyle: heroine.particleStyle,
-                      ),
+                    : (isMadoka
+                        ? SakuraPetalsOverlay(
+                            petalColor: madokaParticleColor,
+                            madokaParticleStyle: madokaChar.particleStyle,
+                          )
+                        : SakuraPetalsOverlay(
+                            petalColor: heroine.accentColor,
+                            particleStyle: heroine.particleStyle,
+                          )),
               ),
           ],
         );

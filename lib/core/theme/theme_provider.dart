@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../constants/madoka_assets.dart';
 import '../constants/pripri_assets.dart';
 import '../constants/yuyuyu_assets.dart';
 import '../storage/local_storage_service.dart';
@@ -22,6 +23,12 @@ final pripriAgentProvider =
     StateNotifierProvider<PriPriAgentNotifier, PriPriAgent>((ref) {
   final storage = ref.watch(localStorageServiceProvider);
   return PriPriAgentNotifier(storage);
+});
+
+final madokaCharacterProvider =
+    StateNotifierProvider<MadokaCharacterNotifier, MadokaCharacter>((ref) {
+  final storage = ref.watch(localStorageServiceProvider);
+  return MadokaCharacterNotifier(storage);
 });
 
 final yuyuyuVisualSettingsProvider =
@@ -79,6 +86,9 @@ class ThemeModeNotifier extends StateNotifier<AppThemeMode> {
     if (val == AppThemeMode.princessPrincipal.name) {
       return AppThemeMode.princessPrincipal;
     }
+    if (val == AppThemeMode.madoka.name) {
+      return AppThemeMode.madoka;
+    }
     return AppThemeMode.yuyuyu;
   }
 }
@@ -104,6 +114,22 @@ class PriPriAgentNotifier extends StateNotifier<PriPriAgent> {
   void setAgent(PriPriAgent agent) {
     state = agent;
     _storage.setString(LocalStorageService.keyPripriAgent, agent.id);
+  }
+}
+
+class MadokaCharacterNotifier extends StateNotifier<MadokaCharacter> {
+  final LocalStorageService _storage;
+
+  MadokaCharacterNotifier(this._storage)
+      : super(
+          MadokaAssets.byId(
+            _storage.getString(LocalStorageService.keyMadokaCharacter),
+          ),
+        );
+
+  void setCharacter(MadokaCharacter character) {
+    state = character;
+    _storage.setString(LocalStorageService.keyMadokaCharacter, character.id);
   }
 }
 

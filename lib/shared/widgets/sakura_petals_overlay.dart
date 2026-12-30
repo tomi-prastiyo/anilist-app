@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../core/constants/madoka_assets.dart';
 import '../../core/constants/pripri_assets.dart';
 import '../../core/constants/yuyuyu_assets.dart';
 
@@ -25,9 +26,82 @@ class _FloralPetal {
     required this.alpha,
     required YuYuYuParticleStyle style,
     PriPriParticleStyle? pripriStyle,
-  }) : path = pripriStyle != null
-            ? _buildPriPriPath(size, pripriStyle)
-            : _buildPetalPath(size, style);
+    MadokaParticleStyle? madokaStyle,
+  }) : path = madokaStyle != null
+            ? _buildMadokaPath(size, madokaStyle)
+            : (pripriStyle != null
+                ? _buildPriPriPath(size, pripriStyle)
+                : _buildPetalPath(size, style));
+
+  static Path _buildMadokaPath(double size, MadokaParticleStyle style) {
+    switch (style) {
+      case MadokaParticleStyle.soulGemShard:
+        return Path()
+          ..moveTo(0, -size * 1.25)
+          ..lineTo(size * 0.72, -size * 0.08)
+          ..lineTo(0, size * 1.22)
+          ..lineTo(-size * 0.68, size * 0.06)
+          ..close();
+      case MadokaParticleStyle.blackFeather:
+        return Path()
+          ..moveTo(0, -size * 1.45)
+          ..cubicTo(
+            size * 0.56,
+            -size * 0.52,
+            size * 0.36,
+            size * 0.65,
+            0,
+            size * 1.25,
+          )
+          ..cubicTo(
+            -size * 0.16,
+            size * 0.55,
+            -size * 0.42,
+            -size * 0.46,
+            0,
+            -size * 1.45,
+          )
+          ..close();
+      case MadokaParticleStyle.crimsonRibbon:
+        return Path()
+          ..moveTo(-size * 1.15, -size * 0.45)
+          ..cubicTo(
+            -size * 0.35,
+            -size * 0.95,
+            size * 0.35,
+            size * 0.25,
+            size * 1.15,
+            -size * 0.18,
+          )
+          ..lineTo(size * 0.95, size * 0.35)
+          ..cubicTo(
+            size * 0.25,
+            size * 0.75,
+            -size * 0.40,
+            -size * 0.40,
+            -size * 1.05,
+            size * 0.12,
+          )
+          ..close();
+      case MadokaParticleStyle.baroqueStar:
+        final path = Path();
+        const points = 4;
+        final outerR = size * 1.22;
+        final innerR = size * 0.34;
+        for (var i = 0; i < points * 2; i++) {
+          final angle = (i * math.pi / points) - (math.pi / 2);
+          final r = i.isEven ? outerR : innerR;
+          final pt = Offset(math.cos(angle) * r, math.sin(angle) * r);
+          if (i == 0) {
+            path.moveTo(pt.dx, pt.dy);
+          } else {
+            path.lineTo(pt.dx, pt.dy);
+          }
+        }
+        path.close();
+        return path;
+    }
+  }
 
   static Path _buildPriPriPath(double size, PriPriParticleStyle style) {
     switch (style) {
@@ -210,6 +284,7 @@ class SakuraPetalsOverlay extends StatefulWidget {
   final Color petalColor;
   final YuYuYuParticleStyle particleStyle;
   final PriPriParticleStyle? pripriParticleStyle;
+  final MadokaParticleStyle? madokaParticleStyle;
   final int petalCount;
 
   const SakuraPetalsOverlay({
@@ -217,6 +292,7 @@ class SakuraPetalsOverlay extends StatefulWidget {
     this.petalColor = const Color(0xFFF472B6),
     this.particleStyle = YuYuYuParticleStyle.sakura,
     this.pripriParticleStyle,
+    this.madokaParticleStyle,
     this.petalCount = 6,
   });
 
@@ -240,6 +316,7 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
       widget.petalCount,
       widget.particleStyle,
       widget.pripriParticleStyle,
+      widget.madokaParticleStyle,
     );
   }
 
@@ -248,11 +325,13 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.particleStyle != widget.particleStyle ||
         oldWidget.pripriParticleStyle != widget.pripriParticleStyle ||
+        oldWidget.madokaParticleStyle != widget.madokaParticleStyle ||
         oldWidget.petalCount != widget.petalCount) {
       _petals = _generatePetals(
         widget.petalCount,
         widget.particleStyle,
         widget.pripriParticleStyle,
+        widget.madokaParticleStyle,
       );
     }
   }
@@ -261,6 +340,7 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
     int count,
     YuYuYuParticleStyle style,
     PriPriParticleStyle? pripriStyle,
+    MadokaParticleStyle? madokaStyle,
   ) {
     final rng = math.Random(20800);
     return List.generate(count, (_) {
@@ -275,6 +355,7 @@ class _SakuraPetalsOverlayState extends State<SakuraPetalsOverlay>
         alpha: 0.10 + rng.nextDouble() * 0.12,
         style: style,
         pripriStyle: pripriStyle,
+        madokaStyle: madokaStyle,
       );
     });
   }

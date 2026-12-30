@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/madoka_assets.dart';
 import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../shared/image/app_network_image.dart';
@@ -17,6 +18,7 @@ class YtmGlassFilmStage extends StatelessWidget {
   final Color secondaryColor;
   final Color? bgColor;
   final bool isPriPri;
+  final AnimeThemeStyle? themeStyle;
   final bool snap;
   final Widget child;
 
@@ -29,12 +31,24 @@ class YtmGlassFilmStage extends StatelessWidget {
     this.secondaryColor = YuYuYuAssets.shinjuGold,
     this.bgColor,
     this.isPriPri = false,
+    this.themeStyle,
     this.snap = false,
     required this.child,
   });
 
+  AnimeThemeStyle get _effectiveStyle =>
+      themeStyle ??
+      (isPriPri ? AnimeThemeStyle.princessPrincipal : AnimeThemeStyle.yuyuyu);
+
   @override
   Widget build(BuildContext context) {
+    final effectiveStyle = _effectiveStyle;
+    final usesCoverFallback = effectiveStyle != AnimeThemeStyle.yuyuyu;
+    final defaultBg = switch (effectiveStyle) {
+      AnimeThemeStyle.madoka => MadokaAssets.kaitenBg,
+      AnimeThemeStyle.princessPrincipal => PriPriAssets.albionBg,
+      _ => YuYuYuAssets.twilightBg,
+    };
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
@@ -68,8 +82,10 @@ class YtmGlassFilmStage extends StatelessWidget {
                               )
                             : Image.asset(
                                 fallbackAsset,
-                                fit: isPriPri ? BoxFit.cover : BoxFit.contain,
-                                alignment: isPriPri
+                                fit: usesCoverFallback
+                                    ? BoxFit.cover
+                                    : BoxFit.contain,
+                                alignment: usesCoverFallback
                                     ? const Alignment(0.15, -0.35)
                                     : Alignment.center,
                               ),
@@ -91,11 +107,7 @@ class YtmGlassFilmStage extends StatelessWidget {
                 colors: [
                   accentColor.withValues(alpha: 0.28),
                   secondaryColor.withValues(alpha: 0.12),
-                  (bgColor ??
-                          (isPriPri
-                              ? PriPriAssets.albionBg
-                              : YuYuYuAssets.twilightBg))
-                      .withValues(alpha: 0.62),
+                  (bgColor ?? defaultBg).withValues(alpha: 0.62),
                 ],
                 stops: const [0.0, 0.45, 1.0],
               ),
@@ -129,6 +141,7 @@ class YtmGlassFilmStage extends StatelessWidget {
                   accentColor: accentColor,
                   secondaryColor: secondaryColor,
                   isPriPri: isPriPri,
+                  themeStyle: effectiveStyle,
                 ),
               ),
             ),
@@ -145,17 +158,24 @@ class _SakuraFilmPainter extends CustomPainter {
   final Color accentColor;
   final Color secondaryColor;
   final bool isPriPri;
+  final AnimeThemeStyle themeStyle;
 
   const _SakuraFilmPainter({
     required this.progress,
     required this.accentColor,
     this.secondaryColor = YuYuYuAssets.shinjuGold,
     this.isPriPri = false,
+    this.themeStyle = AnimeThemeStyle.yuyuyu,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final petalPaint = Paint()..style = PaintingStyle.fill;
+    final effectiveStyle = themeStyle != AnimeThemeStyle.yuyuyu
+        ? themeStyle
+        : (isPriPri
+            ? AnimeThemeStyle.princessPrincipal
+            : AnimeThemeStyle.yuyuyu);
     for (int i = 0; i < 9; i++) {
       final seed = i * 0.137;
       final yNorm = (progress + seed) % 1.0;
@@ -169,7 +189,29 @@ class _SakuraFilmPainter extends CustomPainter {
       canvas.save();
       canvas.translate(cx, cy);
       canvas.rotate(progress * 2 * math.pi * (i.isEven ? 1 : -1) + i);
-      if (isPriPri) {
+      if (effectiveStyle == AnimeThemeStyle.madoka) {
+        if (isGold) {
+          final star = Path()
+            ..moveTo(0, -3.6)
+            ..lineTo(1.2, -1.2)
+            ..lineTo(3.6, 0)
+            ..lineTo(1.2, 1.2)
+            ..lineTo(0, 3.6)
+            ..lineTo(-1.2, 1.2)
+            ..lineTo(-3.6, 0)
+            ..lineTo(-1.2, -1.2)
+            ..close();
+          canvas.drawPath(star, petalPaint);
+        } else {
+          final gem = Path()
+            ..moveTo(0, -4.0)
+            ..lineTo(2.6, 0)
+            ..lineTo(0, 4.0)
+            ..lineTo(-2.6, 0)
+            ..close();
+          canvas.drawPath(gem, petalPaint);
+        }
+      } else if (effectiveStyle == AnimeThemeStyle.princessPrincipal) {
         if (isGold) {
           canvas.drawRect(const Rect.fromLTWH(-2.4, -2.4, 4.8, 4.8), petalPaint);
         } else {
@@ -189,7 +231,8 @@ class _SakuraFilmPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.accentColor != accentColor ||
       oldDelegate.secondaryColor != secondaryColor ||
-      oldDelegate.isPriPri != isPriPri;
+      oldDelegate.isPriPri != isPriPri ||
+      oldDelegate.themeStyle != themeStyle;
 }
 
 /// Translucent frosted pill/surface styled for YT Music Glass Film.
@@ -211,9 +254,11 @@ class YtmGlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseCard = context.isPrincessPrincipal
-        ? PriPriAssets.albionCard
-        : YuYuYuAssets.twilightCard;
+    final baseCard = context.isMadoka
+        ? MadokaAssets.kaitenCard
+        : (context.isPrincessPrincipal
+            ? PriPriAssets.albionCard
+            : YuYuYuAssets.twilightCard);
     final frostedFill =
         Color.lerp(baseCard, Colors.white, fillAlpha)!.withValues(alpha: 0.62);
     return Container(
@@ -465,9 +510,11 @@ class WrappedCircularGauge extends StatelessWidget {
             painter: _CircularGaugePainter(
               fraction: (progress * animationProgress).clamp(0.0, 1.0),
               accentColor: accentColor,
-              secondaryColor: context.isPrincessPrincipal
-                  ? PriPriAssets.antiqueBrass
-                  : YuYuYuAssets.shinjuGold,
+              secondaryColor: context.isMadoka
+                  ? MadokaAssets.baroqueGold
+                  : (context.isPrincessPrincipal
+                      ? PriPriAssets.antiqueBrass
+                      : YuYuYuAssets.shinjuGold),
             ),
           ),
           centerChild,

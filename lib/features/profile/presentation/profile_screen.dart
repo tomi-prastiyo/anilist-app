@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/animations/app_motion.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/madoka_assets.dart';
 import '../../../core/constants/pripri_assets.dart';
 import '../../../core/constants/yuyuyu_assets.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -268,10 +269,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final themeMode = ref.watch(themeModeProvider);
     final activeHeroine = ref.watch(yuyuyuHeroineProvider);
     final activePripriAgent = ref.watch(pripriAgentProvider);
+    final activeMadoka = ref.watch(madokaCharacterProvider);
     final themeBrightness = Theme.of(context).brightness;
     final themePalette = context.appPalette;
     final statsThemeKey = ValueKey(
-      'stats_${themeMode.name}_${activeHeroine.id}_${activePripriAgent.id}_${themeBrightness.name}',
+      'stats_${themeMode.name}_${activeHeroine.id}_${activePripriAgent.id}_${activeMadoka.id}_${themeBrightness.name}',
     );
     final isAuthenticated = auth is Authenticated;
     final authUser = isAuthenticated ? auth.user : null;
@@ -486,6 +488,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     MankaiBackdropImage(
                       assetPath: activePripriAgent.heroBackdropAsset,
                       alignment: const Alignment(0.15, -0.40),
+                    )
+                  else if (context.isMadoka)
+                    MankaiBackdropImage(
+                      assetPath: activeMadoka.heroBackdropAsset,
+                      alignment: const Alignment(0.18, -0.35),
                     )
                   else
                     Container(
@@ -1306,6 +1313,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }) {
     final activeHero = ref.watch(yuyuyuHeroineProvider);
     final activeAgent = ref.watch(pripriAgentProvider);
+    final activeMadoka = ref.watch(madokaCharacterProvider);
     final isAnimeTheme = context.isAnimeTheme;
     final bannerColor = isAnimeTheme ? context.appCard : context.appSurface;
     final borderColor = isAnimeTheme
@@ -1363,6 +1371,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     ),
                   ),
                 )
+              else if (context.isMadoka)
+                ClipOval(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    color: MadokaAssets.kaitenSurface,
+                    child: Image.asset(
+                      activeMadoka.avatarAsset,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      cacheWidth: 128,
+                    ),
+                  ),
+                )
               else
                 Image.asset(
                   activeHero.chibiAsset,
@@ -1389,7 +1411,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     Text(
                       context.isPrincessPrincipal
                           ? 'Personal recap, charts & 5 White Pigeon posters'
-                          : 'Personal recap, charts & 22 Hero posters',
+                          : context.isMadoka
+                              ? 'Personal recap, charts & ${MadokaAssets.characters.length} Walpurgis posters'
+                              : 'Personal recap, charts & 22 Hero posters',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

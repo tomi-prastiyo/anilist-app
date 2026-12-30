@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
+import '../../core/constants/madoka_assets.dart';
 import '../../core/constants/pripri_assets.dart';
 import '../../core/constants/yuyuyu_assets.dart';
 import '../../core/theme/theme_provider.dart';
@@ -26,8 +27,10 @@ class EmptyView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isYuYuYu = context.isYuYuYu;
     final isPriPri = context.isPrincessPrincipal;
+    final isMadoka = context.isMadoka;
     final heroine = ref.watch(yuyuyuHeroineProvider);
     final agent = ref.watch(pripriAgentProvider);
+    final madokaChar = ref.watch(madokaCharacterProvider);
 
     return Center(
       child: Padding(
@@ -135,6 +138,61 @@ class EmptyView extends ConsumerWidget {
                   ),
                 ],
               )
+            else if (isMadoka)
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 126,
+                    height: 126,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: madokaChar.accentColor.withValues(alpha: 0.10),
+                      border: Border.all(
+                        color: MadokaAssets.baroqueGold.withValues(alpha: 0.58),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: Container(
+                        color: MadokaAssets.kaitenCard,
+                        child: Image.asset(
+                          madokaChar.avatarAsset,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          cacheWidth: 256,
+                          errorBuilder: (context, error, stackTrace) => Icon(
+                            icon,
+                            size: 46,
+                            color: madokaChar.accentColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: MadokaAssets.kaitenSurface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: MadokaAssets.baroqueGold.withValues(alpha: 0.78),
+                          width: 1,
+                        ),
+                      ),
+                      child: MadokaSoulGemGlyph(
+                        size: 14,
+                        color: madokaChar.accentColor,
+                      ),
+                    ),
+                  ),
+                ],
+              )
             else
               Container(
                 padding: const EdgeInsets.all(AppSpacing.p16),
@@ -177,6 +235,17 @@ class EmptyView extends ConsumerWidget {
               const SizedBox(height: AppSpacing.p8),
               Text(
                 '${agent.quote} — ${agent.shortName}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontStyle: FontStyle.italic,
+                  color: context.appTextMuted,
+                ),
+              ),
+            ] else if (isMadoka) ...[
+              const SizedBox(height: AppSpacing.p8),
+              Text(
+                '${madokaChar.quote} — ${madokaChar.shortName}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,

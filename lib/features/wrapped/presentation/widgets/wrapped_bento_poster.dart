@@ -92,7 +92,7 @@ class WrappedBentoPoster extends StatelessWidget {
                 ),
               ),
             )
-          else if (p.isPriPri)
+          else if (p.usesCircularAvatar)
             Positioned.fill(
               child: Opacity(
                 opacity: 0.42,
@@ -203,7 +203,7 @@ class WrappedBentoPoster extends StatelessWidget {
                     SizedBox(
                       width: 82,
                       height: 68,
-                      child: p.isPriPri
+                      child: p.usesCircularAvatar
                           ? Stack(
                               clipBehavior: Clip.none,
                               alignment: Alignment.centerRight,
@@ -239,10 +239,15 @@ class WrappedBentoPoster extends StatelessWidget {
                                         width: 1.2,
                                       ),
                                     ),
-                                    child: PriPriGearCrestGlyph(
-                                      size: 13,
-                                      color: p.accent,
-                                    ),
+                                    child: p.isMadoka
+                                        ? MadokaSoulGemGlyph(
+                                            size: 13,
+                                            color: p.accent,
+                                          )
+                                        : PriPriGearCrestGlyph(
+                                            size: 13,
+                                            color: p.accent,
+                                          ),
                                   ),
                                 ),
                               ],
@@ -282,7 +287,7 @@ class WrappedBentoPoster extends StatelessWidget {
                     border: Border.all(color: accent.withValues(alpha: 0.35)),
                   ),
                   child: Text(
-                    p.isPriPri
+                    p.usesCircularAvatar
                         ? '${p.shareEmoji} ${p.shortName}: ${p.greeting}  •  ${p.chapterLabel}'
                         : '💬 ${hero.shortName}: "${hero.cuteGreeting}"  •  ${hero.chapterLabel}',
                     maxLines: 2,
@@ -836,16 +841,16 @@ class WrappedBentoPoster extends StatelessWidget {
     return Column(
       children: [
         _milestoneCard(
-          _p.isPriPri ? 'Agent Rank' : 'Hero Club Rank',
+          _p.rankCardLabel,
           summary.heroRank,
-          _p.isPriPri ? 'White Pigeon' : 'Mankai Grade',
+          _p.rankCardSubLabel,
           accent,
         ),
         const SizedBox(height: 7),
         _milestoneCard(
-          _p.isPriPri ? 'Black Tea' : 'Udon Energy',
+          _p.fuelCardLongLabel,
           '${summary.udonBowlsEquivalent} ${_p.fuelEmoji}',
-          _p.isPriPri ? 'Brewed Cups' : 'Sanuki Bowls',
+          _p.fuelCardSubLabel,
           _p.secondaryAccent,
         ),
         const SizedBox(height: 7),

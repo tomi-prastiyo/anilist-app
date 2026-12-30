@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/madoka_assets.dart';
 import '../../../../core/constants/pripri_assets.dart';
 import '../../../../core/constants/yuyuyu_assets.dart';
 import '../../../../core/services/app_info_service.dart';
@@ -30,6 +31,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
     final themeMode = ref.read(themeModeProvider);
     final heroine = ref.read(yuyuyuHeroineProvider);
     final pripriAgent = ref.read(pripriAgentProvider);
+    final madokaChar = ref.read(madokaCharacterProvider);
     final visualSettings = ref.read(yuyuyuVisualSettingsProvider);
     final titleLanguage = ref.read(titleLanguageProvider);
     final displayAdult = ref.read(adultContentProvider);
@@ -46,6 +48,7 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
         themeMode: themeMode.name,
         yuyuyuHeroineId: heroine.id,
         pripriAgentId: pripriAgent.id,
+        madokaCharacterId: madokaChar.id,
         yuyuyuAmbientWallpaper: visualSettings.ambientWallpaper,
         yuyuyuSubtlePetals: visualSettings.subtlePetals,
         titleLanguage: titleLanguage,
@@ -145,6 +148,9 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
         ref
             .read(pripriAgentProvider.notifier)
             .setAgent(PriPriAssets.byId(prefs.pripriAgentId));
+        ref
+            .read(madokaCharacterProvider.notifier)
+            .setCharacter(MadokaAssets.byId(prefs.madokaCharacterId));
         ref.read(yuyuyuVisualSettingsProvider.notifier).applySettings(
               YuYuYuVisualSettings(
                 ambientWallpaper: prefs.yuyuyuAmbientWallpaper,

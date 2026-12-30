@@ -343,7 +343,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         case 1:
           return context.isPrincessPrincipal
               ? const Color(0xFFA78BFA) // Manga: Clockwork Violet
-              : const Color(0xFFC084FC); // Manga: Twilight Orchid
+              : const Color(0xFFC084FC); // Manga: Twilight / Eclipse Orchid
         case 2:
           return context.appSecondaryAccent; // Characters: Gold / Antique Brass
         case 3:
@@ -352,7 +352,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         default:
           return context.isPrincessPrincipal
               ? const Color(0xFFE85D75) // Users: Crimson Velvet
-              : const Color(0xFFF472B6); // Users: Mankai Sakura
+              : const Color(0xFFF472B6); // Users: Sakura / Rose Quartz
       }
     }
     switch (index) {

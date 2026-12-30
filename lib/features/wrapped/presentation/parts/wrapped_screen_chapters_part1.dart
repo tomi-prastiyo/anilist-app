@@ -52,9 +52,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
               ),
               const SizedBox(height: 2),
               Text(
-                profile.isPriPri
-                    ? 'Agent Partner: ${profile.name} (${profile.groupLabel})'
-                    : 'Partner Theme: ${profile.name} (${profile.groupLabel})',
+                '${profile.partnerLabelPrefix}: ${profile.name} (${profile.groupLabel})',
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -88,7 +86,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
                 ),
               ],
             ),
-            child: profile.isPriPri
+            child: profile.usesCircularAvatar
                 ? Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
@@ -114,10 +112,15 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
                               width: 1.5,
                             ),
                           ),
-                          child: PriPriGearCrestGlyph(
-                            size: 20,
-                            color: profile.accent,
-                          ),
+                          child: profile.isMadoka
+                              ? MadokaSoulGemGlyph(
+                                  size: 20,
+                                  color: profile.accent,
+                                )
+                              : PriPriGearCrestGlyph(
+                                  size: 20,
+                                  color: profile.accent,
+                                ),
                         ),
                       ),
                     ],
@@ -145,7 +148,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
           child: YtmGlassSurface(
             borderColor: profile.accent,
             child: Text(
-              profile.isPriPri
+              profile.usesCircularAvatar
                   ? '${profile.shareEmoji} ${profile.greeting}\n${profile.motto}'
                   : '💬 "${hero.cuteGreeting}"\n${hero.clubTenet}',
               textAlign: TextAlign.center,
@@ -328,9 +331,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
       children: [
         _chapterEyebrow(profile.udonEyebrow, profile.secondaryAccent),
         Text(
-          profile.isPriPri
-              ? 'Your Marathon in Tea & Ops'
-              : 'Your Marathon in Hero Units',
+          profile.udonHeadline,
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w900,
@@ -364,9 +365,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
                       ),
                     ),
                     Text(
-                      profile.isPriPri
-                          ? 'Equivalent cups of Albion black tea brewed on stakeouts!'
-                          : 'Equivalent bowls of Sanshu Sanuki Udon cooked!',
+                      profile.udonFlavorText,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.white,
@@ -383,9 +382,9 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
           children: [
             Expanded(
               child: _glassMetricTile(
-                profile.isPriPri ? 'London–Paris' : 'Tokyo–Osaka',
+                profile.flightRouteLabel,
                 '${summary.udonFlightsEquivalent}×',
-                'Flights Worth ✈️',
+                profile.flightRouteSubLabel,
                 const Color(0xFF67E8F9),
               ),
             ),
@@ -510,7 +509,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _chapterEyebrow(
-          profile.isPriPri ? 'WHITE PIGEON SOCIAL PULSE' : 'HERO CLUB SOCIAL PULSE',
+          profile.socialEyebrow,
           accent,
         ),
         const Text(

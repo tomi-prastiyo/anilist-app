@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_spacing.dart';
+import '../../core/constants/madoka_assets.dart';
 import '../../core/constants/pripri_assets.dart';
 import '../../core/constants/yuyuyu_assets.dart';
 import '../../core/theme/theme_provider.dart';
@@ -192,8 +193,121 @@ class _PriPriGearPainter extends CustomPainter {
       oldDelegate.gearColor != gearColor || oldDelegate.coreColor != coreColor;
 }
 
+/// Faceted baroque Soul Gem diamond crest for Madoka☆Magica Walpurgis mode.
+class MadokaSoulGemGlyph extends StatelessWidget {
+  final double size;
+  final Color color;
+  final Color bezelColor;
+
+  const MadokaSoulGemGlyph({
+    super.key,
+    this.size = 14,
+    required this.color,
+    this.bezelColor = MadokaAssets.baroqueGold,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _MadokaSoulGemPainter(
+            gemColor: color,
+            bezelColor: bezelColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MadokaSoulGemPainter extends CustomPainter {
+  final Color gemColor;
+  final Color bezelColor;
+
+  const _MadokaSoulGemPainter({
+    required this.gemColor,
+    required this.bezelColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final rx = size.width * 0.36;
+    final ry = size.height * 0.48;
+
+    final outer = Path()
+      ..moveTo(cx, cy - ry)
+      ..lineTo(cx + rx, cy)
+      ..lineTo(cx, cy + ry)
+      ..lineTo(cx - rx, cy)
+      ..close();
+
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..color = bezelColor
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
+    final innerRx = rx * 0.72;
+    final innerRy = ry * 0.74;
+    final innerBg = Path()
+      ..moveTo(cx, cy - innerRy)
+      ..lineTo(cx + innerRx, cy)
+      ..lineTo(cx, cy + innerRy)
+      ..lineTo(cx - innerRx, cy)
+      ..close();
+    canvas.drawPath(
+      innerBg,
+      Paint()
+        ..color = MadokaAssets.kaitenBg
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
+    final coreRx = rx * 0.56;
+    final coreRy = ry * 0.58;
+    final core = Path()
+      ..moveTo(cx, cy - coreRy)
+      ..lineTo(cx + coreRx, cy)
+      ..lineTo(cx, cy + coreRy)
+      ..lineTo(cx - coreRx, cy)
+      ..close();
+    canvas.drawPath(
+      core,
+      Paint()
+        ..color = gemColor
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
+    final facet = Path()
+      ..moveTo(cx, cy - coreRy)
+      ..lineTo(cx + coreRx * 0.55, cy - coreRy * 0.1)
+      ..lineTo(cx, cy + coreRy * 0.15)
+      ..lineTo(cx - coreRx * 0.55, cy - coreRy * 0.1)
+      ..close();
+    canvas.drawPath(
+      facet,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.35)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadokaSoulGemPainter oldDelegate) =>
+      oldDelegate.gemColor != gemColor || oldDelegate.bezelColor != bezelColor;
+}
+
 /// Theme-aware emblem rendering a blossom in YuYuYu, brass gear in Princess
-/// Principal, or [fallbackIcon] in System/Light/Dark modes.
+/// Principal, Soul Gem diamond in Madoka Walpurgis, or [fallbackIcon] otherwise.
 class AnimeThemeGlyph extends StatelessWidget {
   final double size;
   final Color color;
@@ -213,6 +327,9 @@ class AnimeThemeGlyph extends StatelessWidget {
     }
     if (context.isPrincessPrincipal) {
       return PriPriGearCrestGlyph(size: size, color: color);
+    }
+    if (context.isMadoka) {
+      return MadokaSoulGemGlyph(size: size, color: color);
     }
     return Icon(fallbackIcon, size: size, color: color);
   }
@@ -253,6 +370,8 @@ class MankaiSectionHeader extends StatelessWidget {
             MankaiBlossomGlyph(size: 13, color: context.appAccent)
           else if (context.isPrincessPrincipal)
             PriPriGearCrestGlyph(size: 13, color: context.appAccent)
+          else if (context.isMadoka)
+            MadokaSoulGemGlyph(size: 13, color: context.appAccent)
           else
             Container(
               width: 7,
@@ -496,11 +615,117 @@ class _JukaiTerminalPainter extends CustomPainter {
       oldDelegate.accentColor != accentColor;
 }
 
+/// Subtle non-blocking top-right eclipse aura, baroque Soul Gem reticle,
+/// and shattered-mirror diagonal lines for Madoka Walpurgis mode.
+class MadokaLabyrinthBackdrop extends StatelessWidget {
+  final Color accentColor;
+
+  const MadokaLabyrinthBackdrop({super.key, required this.accentColor});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _MadokaLabyrinthPainter(accentColor: accentColor),
+          size: Size.infinite,
+        ),
+      ),
+    );
+  }
+}
+
+class _MadokaLabyrinthPainter extends CustomPainter {
+  final Color accentColor;
+
+  const _MadokaLabyrinthPainter({required this.accentColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * 0.92, size.height * 0.11);
+    final auraRadius = size.width * 0.72;
+
+    canvas.drawCircle(
+      center,
+      auraRadius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            accentColor.withValues(alpha: 0.08),
+            MadokaAssets.baroqueGold.withValues(alpha: 0.04),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: auraRadius)),
+    );
+
+    final goldPaint = Paint()
+      ..color = MadokaAssets.baroqueGold.withValues(alpha: 0.08)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..isAntiAlias = true;
+
+    const r1 = 70.0;
+    const r2 = 98.0;
+    const r3 = 126.0;
+    canvas.drawCircle(center, r1, goldPaint);
+    canvas.drawCircle(center, r2, goldPaint);
+    canvas.drawCircle(center, r3, goldPaint);
+
+    for (var i = 0; i < 12; i++) {
+      final angle = i * (2 * math.pi / 12);
+      final inner = i.isEven ? r1 - 6 : r2 - 4;
+      final outer = i.isEven ? r2 + 5 : r3 + 8;
+      canvas.drawLine(
+        Offset(center.dx + math.cos(angle) * inner, center.dy + math.sin(angle) * inner),
+        Offset(center.dx + math.cos(angle) * outer, center.dy + math.sin(angle) * outer),
+        goldPaint,
+      );
+    }
+
+    // Inner diamond Soul Gem reticle
+    final diamond = Path()
+      ..moveTo(center.dx, center.dy - 46)
+      ..lineTo(center.dx + 32, center.dy)
+      ..lineTo(center.dx, center.dy + 46)
+      ..lineTo(center.dx - 32, center.dy)
+      ..close();
+    canvas.drawPath(
+      diamond,
+      Paint()
+        ..color = accentColor.withValues(alpha: 0.08)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..isAntiAlias = true,
+    );
+
+    // Subtle shattered-mirror diagonal lines in the top-right corner
+    final shardPaint = Paint()
+      ..color = MadokaAssets.baroqueGold.withValues(alpha: 0.05)
+      ..strokeWidth = 0.9
+      ..isAntiAlias = true;
+    canvas.drawLine(
+      Offset(size.width * 0.62, 0),
+      Offset(size.width, size.height * 0.24),
+      shardPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.78, 0),
+      Offset(size.width * 0.56, size.height * 0.30),
+      shardPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadokaLabyrinthPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor;
+}
+
 /// Reusable offline official WebP backdrop with optional readability scrim.
 class MankaiBackdropImage extends StatelessWidget {
   final String assetPath;
   final Alignment alignment;
-  final int cacheWidth;
+  final int? cacheWidth;
   final List<Color>? scrimColors;
   final List<double>? scrimStops;
   final double opacity;
@@ -509,7 +734,7 @@ class MankaiBackdropImage extends StatelessWidget {
     super.key,
     required this.assetPath,
     this.alignment = Alignment.center,
-    this.cacheWidth = 960,
+    this.cacheWidth = 1080,
     this.scrimColors,
     this.scrimStops,
     this.opacity = 1.0,
@@ -522,7 +747,7 @@ class MankaiBackdropImage extends StatelessWidget {
       fit: BoxFit.cover,
       alignment: alignment,
       cacheWidth: cacheWidth,
-      filterQuality: FilterQuality.medium,
+      filterQuality: FilterQuality.high,
       errorBuilder: (context, error, stackTrace) =>
           ColoredBox(color: context.appCard),
     );
@@ -547,6 +772,69 @@ class MankaiBackdropImage extends StatelessWidget {
   }
 }
 
+/// Shared feathered centered hero backdrop rendered strictly BEHIND cards & text.
+class AnimeHeroBackdropWallpaper extends StatelessWidget {
+  final String assetPath;
+  final Alignment alignment;
+  final double opacity;
+  final int? cacheWidth;
+  final double maxWidth;
+  final double aspectRatio;
+  final double featherRadius;
+  final List<double> featherStops;
+
+  const AnimeHeroBackdropWallpaper({
+    super.key,
+    required this.assetPath,
+    this.alignment = Alignment.center,
+    this.opacity = MankaiAmbientWallpaper.ambientOpacity,
+    this.cacheWidth = 1080,
+    this.maxWidth = 420,
+    this.aspectRatio = 1.0,
+    this.featherRadius = 0.54,
+    this.featherStops = const [0.0, 0.38, 0.92],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          child: Center(
+            key: ValueKey('${assetPath}_$alignment'),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: AspectRatio(
+                aspectRatio: aspectRatio,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) => RadialGradient(
+                    center: Alignment.center,
+                    radius: featherRadius,
+                    colors: const [
+                      Colors.white,
+                      Colors.white,
+                      Colors.transparent,
+                    ],
+                    stops: featherStops,
+                  ).createShader(bounds),
+                  child: MankaiBackdropImage(
+                    assetPath: assetPath,
+                    alignment: alignment,
+                    cacheWidth: cacheWidth,
+                    opacity: opacity,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Centered feathered official Hero Form artwork rendered strictly BEHIND cards & text.
 class MankaiAmbientWallpaper extends StatelessWidget {
   static const double ambientOpacity = 0.20;
@@ -561,40 +849,10 @@ class MankaiAmbientWallpaper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final backdrop = YuYuYuAssets.backdropFor(heroine);
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 320),
-          child: Center(
-            key: ValueKey('${backdrop.assetPath}_${backdrop.alignment}'),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AspectRatio(
-                aspectRatio: 1.0,
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => const RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.54,
-                    colors: [
-                      Colors.white,
-                      Colors.white,
-                      Colors.transparent,
-                    ],
-                    stops: [0.0, 0.38, 0.92],
-                  ).createShader(bounds),
-                  child: MankaiBackdropImage(
-                    assetPath: backdrop.assetPath,
-                    alignment: backdrop.alignment,
-                    cacheWidth: 720,
-                    opacity: ambientOpacity,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return AnimeHeroBackdropWallpaper(
+      assetPath: backdrop.assetPath,
+      alignment: backdrop.alignment,
+      opacity: ambientOpacity,
     );
   }
 }
@@ -610,40 +868,34 @@ class PriPriAmbientWallpaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 320),
-          child: Center(
-            key: ValueKey(agent.heroBackdropAsset),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AspectRatio(
-                aspectRatio: 1.0,
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => const RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.54,
-                    colors: [
-                      Colors.white,
-                      Colors.white,
-                      Colors.transparent,
-                    ],
-                    stops: [0.0, 0.38, 0.92],
-                  ).createShader(bounds),
-                  child: MankaiBackdropImage(
-                    assetPath: agent.heroBackdropAsset,
-                    alignment: const Alignment(0.15, -0.35),
-                    cacheWidth: 720,
-                    opacity: MankaiAmbientWallpaper.ambientOpacity,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return AnimeHeroBackdropWallpaper(
+      assetPath: agent.heroBackdropAsset,
+      alignment: const Alignment(0.15, -0.35),
+      opacity: MankaiAmbientWallpaper.ambientOpacity,
+    );
+  }
+}
+
+/// Centered feathered Madoka Walpurgis portrait ambient backdrop rendered strictly BEHIND cards & text.
+class MadokaAmbientWallpaper extends StatelessWidget {
+  final MadokaCharacter character;
+
+  const MadokaAmbientWallpaper({
+    super.key,
+    required this.character,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimeHeroBackdropWallpaper(
+      assetPath: character.ambientWallpaperAsset,
+      alignment: Alignment.center,
+      opacity: MankaiAmbientWallpaper.ambientOpacity,
+      aspectRatio: 1080 / 1380,
+      cacheWidth: 1080,
+      maxWidth: 460,
+      featherRadius: 0.64,
+      featherStops: const [0.0, 0.58, 0.98],
     );
   }
 }
@@ -669,6 +921,9 @@ class MankaiAmbientScaffoldBody extends ConsumerWidget {
     if (context.isPrincessPrincipal) {
       final agent = ref.watch(pripriAgentProvider);
       wallpaper = PriPriAmbientWallpaper(agent: agent);
+    } else if (context.isMadoka) {
+      final character = ref.watch(madokaCharacterProvider);
+      wallpaper = MadokaAmbientWallpaper(character: character);
     } else {
       final heroine = ref.watch(yuyuyuHeroineProvider);
       wallpaper = MankaiAmbientWallpaper(heroine: heroine);
