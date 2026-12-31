@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:anilist_app/core/constants/madoka_assets.dart';
+import 'package:anilist_app/core/constants/pripri_assets.dart';
 import 'package:anilist_app/core/network/api_client.dart';
 import 'package:anilist_app/core/storage/local_storage_service.dart';
 import 'package:anilist_app/core/storage/secure_storage_service.dart';
@@ -493,6 +495,357 @@ void main() {
           await tester.pump(const Duration(milliseconds: 250));
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    test(
+      'WrappedCalculator breaks same-day completion ties by activity timestamp without letting late score edits hijack lastCompleted',
+      () {
+        WrappedMediaEntry entry({
+          required int id,
+          required String title,
+          required DateTime completedAt,
+          required DateTime updatedAt,
+        }) {
+          return WrappedMediaEntry(
+            mediaId: id,
+            type: 'ANIME',
+            format: 'TV',
+            listStatus: 'COMPLETED',
+            titleRomaji: title,
+            rawScore: 85,
+            normalizedScore: 85,
+            globalAverageScore: 75,
+            progress: 12,
+            progressVolumes: 0,
+            totalEpisodesOrChapters: 12,
+            durationMinutes: 24,
+            repeat: 0,
+            isAdult: false,
+            releaseYear: 2026,
+            startedAt: DateTime(2026, 1, 1),
+            completedAt: completedAt,
+            updatedAt: updatedAt,
+            genres: const ['Action'],
+            tags: const [],
+            studios: const ['SILVER LINK.'],
+          );
+        }
+
+        final raw = WrappedRawData(
+          userId: 6550560,
+          userName: 'PdBear',
+          scoreFormat: 'POINT_100',
+          // Deliberately order earlier shows AFTER later shows to simulate MediaListCollection order
+          animeEntries: [
+            entry(
+              id: 15807,
+              title: 'Ro-Kyu-Bu!: Tomoka no Ichigo Sundae',
+              completedAt: DateTime(2026, 1, 17),
+              updatedAt: DateTime(2026, 1, 18, 0, 15, 6),
+            ),
+            entry(
+              id: 10572,
+              title: 'Ro-Kyu-Bu!',
+              completedAt: DateTime(2026, 1, 17),
+              updatedAt: DateTime(2026, 1, 18, 0, 11, 27),
+            ),
+            entry(
+              id: 204270,
+              title: 'Evangelion Tokubetsu Kougyou',
+              completedAt: DateTime(2026, 3, 13),
+              updatedAt: DateTime(2026, 12, 31, 23, 59, 59), // late score edit
+            ),
+            entry(
+              id: 194393,
+              title: 'Aishiteru Game wo Owarasetai',
+              completedAt: DateTime(2026, 12, 31),
+              updatedAt: DateTime(2026, 12, 31, 19, 29, 48),
+            ),
+            entry(
+              id: 213657,
+              title: 'Yozakura-san Chi no Daisakusen 2nd Season Part 2',
+              completedAt: DateTime(2026, 12, 31),
+              updatedAt: DateTime(2026, 12, 31, 23, 50, 22),
+            ),
+            entry(
+              id: 174802,
+              title: 'Shiunji-ke no Kodomotachi',
+              completedAt: DateTime(2026, 12, 31),
+              updatedAt: DateTime(2026, 12, 31, 9, 19, 23),
+            ),
+            entry(
+              id: 211778,
+              title: 'Sekai Saikyou no Majo, Hajimemashita',
+              completedAt: DateTime(2026, 12, 31),
+              updatedAt: DateTime(2026, 12, 31, 7, 43, 44),
+            ),
+          ],
+          mangaEntries: const [],
+          activities: [
+            WrappedActivitySample(
+              id: 1,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 1, 18, 0, 11, 27),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 10572,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+            WrappedActivitySample(
+              id: 2,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 1, 18, 0, 15, 6),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 15807,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+            WrappedActivitySample(
+              id: 3,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 12, 31, 7, 43, 44),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 211778,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+            WrappedActivitySample(
+              id: 4,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 12, 31, 9, 19, 23),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 174802,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+            WrappedActivitySample(
+              id: 5,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 12, 31, 19, 29, 48),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 194393,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+            WrappedActivitySample(
+              id: 6,
+              kind: 'ANIME_LIST',
+              createdAt: DateTime(2026, 12, 31, 23, 50, 22),
+              replyCount: 0,
+              likedByNames: const [],
+              status: 'completed',
+              mediaId: 213657,
+              mediaType: 'ANIME',
+              mediaDuration: 24,
+            ),
+          ],
+        );
+
+        final summary = WrappedCalculator.compute(raw, year: 2026, referenceYear: 2026);
+        expect(summary.firstCompleted?.mediaId, 10572);
+        expect(summary.lastCompleted?.mediaId, 213657);
+      },
+    );
+
+    test(
+      'WrappedCalculator populates full topGenres including non-radar genres for Madoka & PriPri auto-match',
+      () {
+        WrappedMediaEntry makeEntry({
+          required int id,
+          required List<String> genres,
+          String status = 'COMPLETED',
+        }) {
+          return WrappedMediaEntry(
+            mediaId: id,
+            type: 'ANIME',
+            format: 'TV',
+            listStatus: status,
+            titleRomaji: 'Title $id',
+            rawScore: 80,
+            normalizedScore: 80,
+            globalAverageScore: 75,
+            progress: 1,
+            progressVolumes: 0,
+            totalEpisodesOrChapters: 12,
+            durationMinutes: 24,
+            repeat: 0,
+            isAdult: false,
+            releaseYear: 2026,
+            startedAt: DateTime(2026, 1, 1),
+            completedAt: status == 'COMPLETED' ? DateTime(2026, 2, 1) : null,
+            genres: genres,
+            tags: const [],
+            studios: const [],
+          );
+        }
+
+        // Psychological (non-radar) dominates non-dropped entries; 3 dropped Comedy entries must not hijack topGenres.
+        final psychRaw = WrappedRawData(
+          userId: 1,
+          userName: 'Tester',
+          scoreFormat: 'POINT_100',
+          animeEntries: [
+            makeEntry(id: 1, genres: const ['Psychological']),
+            makeEntry(id: 2, genres: const ['Comedy'], status: 'DROPPED'),
+            makeEntry(id: 3, genres: const ['Comedy'], status: 'DROPPED'),
+            makeEntry(id: 4, genres: const ['Comedy'], status: 'DROPPED'),
+          ],
+          mangaEntries: const [],
+          activities: const [],
+        );
+        final psychSummary = WrappedCalculator.compute(
+          psychRaw,
+          year: 2026,
+          referenceYear: 2026,
+        );
+        expect(psychSummary.topGenres, equals(['Psychological']));
+        expect(psychSummary.rankedTopGenres, equals(['Psychological']));
+        // episodesWatched=1 would pick modulo fallback 'madoka'/'princess' if genre matching failed.
+        expect(
+          MadokaAssets.matchWrappedCharacter(
+            topGenres: psychSummary.rankedTopGenres,
+            rewatches: psychSummary.animeRewatches + psychSummary.mangaRereads,
+            episodesWatched: psychSummary.episodesWatched,
+          ).id,
+          'homura',
+        );
+        expect(
+          PriPriAssets.matchWrappedAgent(
+            topGenres: psychSummary.rankedTopGenres,
+            rewatches: psychSummary.animeRewatches + psychSummary.mangaRereads,
+            episodesWatched: psychSummary.episodesWatched,
+          ).id,
+          'ange',
+        );
+
+        // Supernatural (non-radar) matches Selema (Madoka) and Princess (PriPri).
+        final superRaw = WrappedRawData(
+          userId: 2,
+          userName: 'Tester',
+          scoreFormat: 'POINT_100',
+          animeEntries: [
+            makeEntry(id: 10, genres: const ['Supernatural']),
+          ],
+          mangaEntries: const [],
+          activities: const [],
+        );
+        final superSummary = WrappedCalculator.compute(
+          superRaw,
+          year: 2026,
+          referenceYear: 2026,
+        );
+        expect(superSummary.topGenres, equals(['Supernatural']));
+        expect(
+          MadokaAssets.matchWrappedCharacter(
+            topGenres: superSummary.rankedTopGenres,
+            rewatches: superSummary.animeRewatches + superSummary.mangaRereads,
+            episodesWatched: superSummary.episodesWatched,
+          ).id,
+          'selema',
+        );
+        expect(
+          PriPriAssets.matchWrappedAgent(
+            topGenres: superSummary.rankedTopGenres,
+            rewatches: superSummary.animeRewatches + superSummary.mangaRereads,
+            episodesWatched: superSummary.episodesWatched,
+          ).id,
+          'princess',
+        );
+      },
+    );
+
+    test(
+      'WrappedSummary.rankedTopGenres expands legacy 3-letter radarAxes when topGenres is empty',
+      () {
+        final legacyScores = List<double>.filled(WrappedCalculator.radarLabels.length, 0);
+        legacyScores[5] = 95; // 'FAN' -> 'Fantasy'
+        final legacySummary = WrappedSummary(
+          year: 2026,
+          availableYears: const [2026],
+          userName: 'LegacyUser',
+          scoreFormat: 'POINT_100',
+          animeCompleted: 1,
+          animeCompletedDelta: 0,
+          episodesWatched: 0,
+          episodesDelta: 0,
+          animeDropped: 0,
+          animePaused: 0,
+          animeMeanScore: 80,
+          hoursWatched: 1,
+          daysWatched: 0.1,
+          animeRewatches: 0,
+          mangaCompleted: 0,
+          mangaCompletedDelta: 0,
+          chaptersRead: 0,
+          chaptersDelta: 0,
+          volumesRead: 0,
+          mangaDropped: 0,
+          mangaPaused: 0,
+          mangaMeanScore: 0,
+          mangaRereads: 0,
+          udonBowlsEquivalent: 1,
+          udonFlightsEquivalent: 1,
+          fastestBingeLabel: '-',
+          backlogSurvivorLabel: '-',
+          oldestTitleLabel: '-',
+          newestTitleLabel: '-',
+          daysActive: 1,
+          totalDaysInPeriod: 365,
+          mostActiveDayLabel: '-',
+          statusPostsCount: 0,
+          messagesReceivedCount: 0,
+          listActivityCount: 1,
+          biggestFanName: 'Solo Hero',
+          sociabilityLabel: 'Quiet Strategist',
+          purificationLabel: 'Pure Blossom 🌸',
+          topAnime: const [],
+          topManga: const [],
+          monthlyActivityCurrent: List<int>.filled(12, 0),
+          monthlyActivityPrev: List<int>.filled(12, 0),
+          peakMonthLabel: 'Jan',
+          peakMonthCount: 0,
+          quietMonthLabel: 'Jan',
+          quietMonthCount: 0,
+          radarAxes: WrappedCalculator.radarLabels,
+          topGenres: const [],
+          genreRadarCurrent: legacyScores,
+          genreRadarPrev: List<double>.filled(WrappedCalculator.radarLabels.length, 0),
+          formatBreakdown: const [],
+          topTags: const [],
+          topStudios: const [],
+          scoreHistogram: List<int>.filled(10, 0),
+          releaseDecades: const {},
+          heroRank: 'B',
+          personaTitle: 'Test',
+          personaQuote: 'Test',
+          matchedHeroId: 'yuuna',
+          rpgStats: const [],
+        );
+
+        expect(legacySummary.rankedTopGenres, equals(['Fantasy']));
+        expect(
+          MadokaAssets.matchWrappedCharacter(
+            topGenres: legacySummary.rankedTopGenres,
+          ).id,
+          'madoka',
+        );
+        expect(
+          PriPriAssets.matchWrappedAgent(
+            topGenres: legacySummary.rankedTopGenres,
+          ).id,
+          'princess',
+        );
       },
     );
   });

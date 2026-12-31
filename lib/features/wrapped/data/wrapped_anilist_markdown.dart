@@ -17,21 +17,6 @@ enum WrappedPostPreset {
 class WrappedAniListMarkdownBuilder {
   const WrappedAniListMarkdownBuilder._();
 
-  static const Map<String, String> _genreLabels = {
-    'ACT': 'Action',
-    'ADV': 'Adventure',
-    'COM': 'Comedy',
-    'DRA': 'Drama',
-    'ECH': 'Ecchi',
-    'FAN': 'Fantasy',
-    'MAH': 'Mahou Shoujo',
-    'MUS': 'Music',
-    'MYS': 'Mystery',
-    'ROM': 'Romance',
-    'SCI': 'Sci-Fi',
-    'SOL': 'Slice of Life',
-  };
-
   static const Map<String, String> _formatLabels = {
     'TV': 'TV',
     'TV_SHORT': 'TV Short',
@@ -78,9 +63,8 @@ class WrappedAniListMarkdownBuilder {
     return '<a href="${_escHtml(_mediaUrl(entry))}">${_escHtml(entry.preferredTitle(titleLanguage))}</a>';
   }
 
-  static String _expandGenreLabel(String axis) {
-    return _genreLabels[axis.trim().toUpperCase()] ?? axis;
-  }
+  static String _expandGenreLabel(String axis) =>
+      WrappedCalculator.expandRadarAxis(axis);
 
   static String _formatFormatLabel(String raw) {
     final norm = raw.trim().toUpperCase().replaceAll(' ', '_');

@@ -257,6 +257,7 @@ class WrappedSummary {
   final int quietMonthCount;
 
   final List<String> radarAxes; // length 12
+  final List<String> topGenres;
   final List<double> genreRadarCurrent; // 0..100
   final List<double> genreRadarPrev; // 0..100
   final List<WrappedFormatSlice> formatBreakdown;
@@ -331,6 +332,7 @@ class WrappedSummary {
     required this.quietMonthLabel,
     required this.quietMonthCount,
     required this.radarAxes,
+    this.topGenres = const [],
     required this.genreRadarCurrent,
     required this.genreRadarPrev,
     required this.formatBreakdown,
@@ -347,6 +349,22 @@ class WrappedSummary {
 
   String get periodLabel => year?.toString() ?? 'All-Time';
   String get prevPeriodLabel => year != null ? '${year! - 1}' : 'Avg';
+
+  /// Ranked full genre names (highest affinity first), expanding 3-letter
+  /// [radarAxes] abbreviations if [topGenres] was not populated.
+  List<String> get rankedTopGenres {
+    if (topGenres.isNotEmpty) return topGenres;
+    final ranked = <({String genre, double score})>[
+      for (int i = 0;
+          i < radarAxes.length && i < genreRadarCurrent.length;
+          i++)
+        (
+          genre: WrappedCalculator.expandRadarAxis(radarAxes[i]),
+          score: genreRadarCurrent[i],
+        ),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+    return ranked.where((e) => e.score > 0).map((e) => e.genre).toList();
+  }
 }
 
 class _PeriodEval {
@@ -361,6 +379,7 @@ class _PeriodEval {
   final int animeRewatches;
   final int mangaRereads;
   final int totalMinutes;
+  final Map<int, DateTime> firstActivityCompletedDates;
   final Map<int, DateTime> activityCompletedDates;
   final Set<int> droppedMediaIds;
   final Set<int> pausedMediaIds;
@@ -381,6 +400,7 @@ class _PeriodEval {
     required this.animeRewatches,
     required this.mangaRereads,
     required this.totalMinutes,
+    this.firstActivityCompletedDates = const {},
     required this.activityCompletedDates,
     this.droppedMediaIds = const {},
     this.pausedMediaIds = const {},
@@ -418,6 +438,27 @@ class WrappedCalculator {
     'Sci-Fi': 'SCI',
     'Slice of Life': 'SOL',
   };
+
+  static const Map<String, String> axisToGenre = {
+    'ACT': 'Action',
+    'ADV': 'Adventure',
+    'COM': 'Comedy',
+    'DRA': 'Drama',
+    'ECH': 'Ecchi',
+    'FAN': 'Fantasy',
+    'MAH': 'Mahou Shoujo',
+    'MUS': 'Music',
+    'MYS': 'Mystery',
+    'ROM': 'Romance',
+    'SCI': 'Sci-Fi',
+    'SOL': 'Slice of Life',
+  };
+
+  /// Expands a 3-letter radar axis abbreviation (e.g. `'ACT'`) to its full
+  /// AniList genre name (`'Action'`), leaving already-full names unchanged.
+  static String expandRadarAxis(String axis) {
+    return axisToGenre[axis.trim().toUpperCase()] ?? axis;
+  }
 
   /// Converts an AniList score into a canonical 0..100 scale.
   static double normalizeScore(double rawScore, String scoreFormat) {
@@ -587,6 +628,7 @@ class WrappedCalculator {
     };
 
     final activeMediaIds = <int>{};
+    final firstCompletedMediaDates = <int, DateTime>{};
     final completedMediaDates = <int, DateTime>{};
     final loggedProgressIds = <int>{};
     final droppedMediaIds = <int>{};
@@ -619,8 +661,16 @@ class WrappedCalculator {
         final mid = a.mediaId;
         if (mid != null) {
           activeMediaIds.add(mid);
-          if (st.contains('completed')) {
-            completedMediaDates[mid] = a.createdAt.toLocal();
+          if (st.contains('completed') || st == 'rewatched' || st == 'reread') {
+            final localDt = a.createdAt.toLocal();
+            final prevFirst = firstCompletedMediaDates[mid];
+            if (prevFirst == null || localDt.isBefore(prevFirst)) {
+              firstCompletedMediaDates[mid] = localDt;
+            }
+            final prevLast = completedMediaDates[mid];
+            if (prevLast == null || localDt.isAfter(prevLast)) {
+              completedMediaDates[mid] = localDt;
+            }
           }
         }
       }
@@ -717,6 +767,7 @@ class WrappedCalculator {
         }
 
         void markCompleted(DateTime localDt, {required bool asRewatch}) {
+          firstCompletedMediaDates.putIfAbsent(mid, () => localDt);
           completedMediaDates[mid] = localDt;
           if (isManga) {
             actMangaCompletedEvents++;
@@ -956,6 +1007,7 @@ class WrappedCalculator {
         animeRewatches: allRewatch,
         mangaRereads: allReread,
         totalMinutes: allMin,
+        firstActivityCompletedDates: firstCompletedMediaDates,
         activityCompletedDates: completedMediaDates,
       );
     }
@@ -1037,6 +1089,7 @@ class WrappedCalculator {
       animeRewatches: actRewatchCount,
       mangaRereads: actRereadCount,
       totalMinutes: yearlyMin,
+      firstActivityCompletedDates: firstCompletedMediaDates,
       activityCompletedDates: completedMediaDates,
       droppedMediaIds: droppedMediaIds,
       pausedMediaIds: pausedMediaIds,
@@ -1275,23 +1328,71 @@ class WrappedCalculator {
       topRereadManga = const [];
     }
 
-    // Chronological First & Last Completed in period (prefer month-known explicit completedAt in period,
-    // falling back to activity timestamp when completedAt lacks month or was overwritten by a later rewatch).
-    final datedCompleted = <(DateTime dt, WrappedMediaEntry entry)>[];
-    for (final e in [...animeDone, ...mangaDone]) {
+    // Chronological First & Last Completed in period.
+    // Keep explicit completedAt calendar day (so late score edits don't move completion date),
+    // but break same-day ties with exact completion activity timestamp (or updatedAt within ±1 day
+    // to tolerate UTC vs local timezone midnight rollover).
+    bool withinOneCalendarDay(DateTime candidate, DateTime day) {
+      final candidateDay = DateTime(candidate.year, candidate.month, candidate.day);
+      return candidateDay.difference(day).inDays.abs() <= 1;
+    }
+
+    (DateTime effectiveDay, DateTime preciseTime, int mediaId)? resolveCompletedSortKey(
+      WrappedMediaEntry e,
+      DateTime? actDt,
+    ) {
       final hasValidYearDate =
           e.completedMonthKnown && (year == null || e.completedAt?.year == year);
-      final dt = (hasValidYearDate ? e.completedAt : null) ??
-          currEval.activityCompletedDates[e.mediaId] ??
+      final baseDate = (hasValidYearDate ? e.completedAt : null) ??
+          actDt ??
           ((year == null || e.completedAt?.year == year) ? e.completedAt : null);
-      if (dt != null) {
-        datedCompleted.add((dt, e));
+      if (baseDate == null) return null;
+      final effectiveDay = DateTime(baseDate.year, baseDate.month, baseDate.day);
+      final updatedLocal = e.updatedAt?.toLocal();
+      final DateTime preciseTime;
+      if (actDt != null && (!hasValidYearDate || withinOneCalendarDay(actDt, effectiveDay))) {
+        preciseTime = actDt;
+      } else if (updatedLocal != null && withinOneCalendarDay(updatedLocal, effectiveDay)) {
+        preciseTime = updatedLocal;
+      } else {
+        preciseTime = effectiveDay;
+      }
+      return (effectiveDay, preciseTime, e.mediaId);
+    }
+
+    int compareCompletedKeys(
+      (DateTime, DateTime, int) a,
+      (DateTime, DateTime, int) b,
+    ) {
+      final dayCmp = a.$1.compareTo(b.$1);
+      if (dayCmp != 0) return dayCmp;
+      final timeCmp = a.$2.compareTo(b.$2);
+      if (timeCmp != 0) return timeCmp;
+      return a.$3.compareTo(b.$3);
+    }
+
+    final completedPool = [...animeDone, ...mangaDone];
+    final firstCandidates = <(DateTime, DateTime, int, WrappedMediaEntry)>[];
+    final lastCandidates = <(DateTime, DateTime, int, WrappedMediaEntry)>[];
+    for (final e in completedPool) {
+      final firstKey = resolveCompletedSortKey(e, currEval.firstActivityCompletedDates[e.mediaId]);
+      if (firstKey != null) {
+        firstCandidates.add((firstKey.$1, firstKey.$2, firstKey.$3, e));
+      }
+      final lastKey = resolveCompletedSortKey(e, currEval.activityCompletedDates[e.mediaId]);
+      if (lastKey != null) {
+        lastCandidates.add((lastKey.$1, lastKey.$2, lastKey.$3, e));
       }
     }
-    datedCompleted.sort((a, b) => a.$1.compareTo(b.$1));
-    final firstCompleted = datedCompleted.isNotEmpty ? datedCompleted.first.$2 : null;
-    final lastCompleted = datedCompleted.length > 1
-        ? datedCompleted.last.$2
+    firstCandidates.sort(
+      (a, b) => compareCompletedKeys((a.$1, a.$2, a.$3), (b.$1, b.$2, b.$3)),
+    );
+    lastCandidates.sort(
+      (a, b) => compareCompletedKeys((a.$1, a.$2, a.$3), (b.$1, b.$2, b.$3)),
+    );
+    final firstCompleted = firstCandidates.isNotEmpty ? firstCandidates.first.$4 : null;
+    final lastCompleted = lastCandidates.length > 1
+        ? lastCandidates.last.$4
         : firstCompleted;
 
     // Hottest Take & Guilty Pleasure (scored entries with progress or completed)
@@ -1624,6 +1725,22 @@ class WrappedCalculator {
       ..sort((a, b) => b.value.compareTo(a.value));
     final topGenre = topGenreEntry.isNotEmpty ? topGenreEntry.first.key : 'Slice of Life';
 
+    final tasteGenreTally = <String, int>{};
+    for (final e in tastePeriod) {
+      for (final g in e.genres) {
+        final trimmed = g.trim();
+        if (trimmed.isNotEmpty) {
+          tasteGenreTally[trimmed] = (tasteGenreTally[trimmed] ?? 0) + 1;
+        }
+      }
+    }
+    final sortedTasteGenres = tasteGenreTally.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    final topGenres = sortedTasteGenres.map((e) => e.key).toList();
+
     final movieCount = fmtCounts['MOVIE'] ?? 0;
     final movieRatio = allPeriod.isEmpty ? 0.0 : movieCount / allPeriod.length;
     final classicCount = (decades['<2005'] ?? 0) + (decades['05–14'] ?? 0);
@@ -1744,6 +1861,7 @@ class WrappedCalculator {
       quietMonthLabel: _monthShort[quietIdx],
       quietMonthCount: monthlyCurr[quietIdx],
       radarAxes: radarLabels,
+      topGenres: topGenres,
       genreRadarCurrent: genreCurr,
       genreRadarPrev: genrePrev,
       formatBreakdown: formatSlices,
