@@ -548,15 +548,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   }
 
   PriPriAgent _resolveAutoPriPriAgent(WrappedSummary summary) {
-    final ranked = <({String genre, double score})>[
-      for (int i = 0;
-          i < summary.radarAxes.length && i < summary.genreRadarCurrent.length;
-          i++)
-        (genre: summary.radarAxes[i], score: summary.genreRadarCurrent[i]),
-    ]..sort((a, b) => b.score.compareTo(a.score));
-    final topGenres = ranked.where((e) => e.score > 0).map((e) => e.genre).toList();
     return PriPriAssets.matchWrappedAgent(
-      topGenres: topGenres,
+      topGenres: summary.rankedTopGenres,
       rewatches: summary.animeRewatches + summary.mangaRereads,
       episodesWatched: summary.episodesWatched,
     );
@@ -570,16 +563,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   }
 
   MadokaCharacter _resolveAutoMadokaCharacter(WrappedSummary summary) {
-    final ranked = <({String genre, double score})>[
-      for (int i = 0;
-          i < summary.radarAxes.length && i < summary.genreRadarCurrent.length;
-          i++)
-        (genre: summary.radarAxes[i], score: summary.genreRadarCurrent[i]),
-    ]..sort((a, b) => b.score.compareTo(a.score));
-    final topGenres =
-        ranked.where((e) => e.score > 0).map((e) => e.genre).toList();
     return MadokaAssets.matchWrappedCharacter(
-      topGenres: topGenres,
+      topGenres: summary.rankedTopGenres,
       rewatches: summary.animeRewatches + summary.mangaRereads,
       episodesWatched: summary.episodesWatched,
     );

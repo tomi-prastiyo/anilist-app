@@ -4,6 +4,12 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1] - 2027-01-01
+
+### Fixed
+- **Wrapped Same-Day Completion Ordering (`firstCompleted` / `lastCompleted`)**: Fixed `WrappedCalculator.compute` to break same-day `completedAt` ties using exact completion `ListActivity` timestamps (or `updatedAt` within ±1 calendar day for UTC/local midnight rollover) instead of raw `MediaListCollection` order, while preventing unrelated late score edits from shifting completion dates.
+- **Madoka & Princess Principal Wrapped Genre Auto-Match**: Added ranked full genre names (`WrappedSummary.topGenres` & `rankedTopGenres`) and shared `WrappedCalculator.expandRadarAxis` (reused in `WrappedAniListMarkdownBuilder`) so `_resolveAutoMadokaCharacter` and `_resolveAutoPriPriAgent` match real AniList genres (including non-radar genres such as `Psychological`, `Thriller`, `Sports`, `Historical`, `Mecha`, and `Supernatural`) instead of always falling through 3-letter radar codes to the episode modulo fallback.
+
 ## [1.13.0] - 2026-12-31
 
 ### Added
