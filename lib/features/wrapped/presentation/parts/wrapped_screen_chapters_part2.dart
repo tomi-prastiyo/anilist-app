@@ -153,16 +153,22 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
   ) {
     final accent = _resolveProfile(summary).accent;
     final tensCount = summary.scoreHistogram.length == 10 ? summary.scoreHistogram[9] : 0;
+    final meanScore = summary.primaryMeanScore;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _chapterEyebrow('SCORES & STUDIOS', _pGold),
+        _chapterEyebrow(
+          summary.mediaScope.isMangaOnly && summary.topStudios.isEmpty
+              ? 'SCORES'
+              : 'SCORES & STUDIOS',
+          _pGold,
+        ),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            summary.animeMeanScore > 0
-                ? '$tensCount× Score 10 • Mean ${summary.animeMeanScore.toStringAsFixed(1)}%'
+            meanScore > 0
+                ? '$tensCount× Score 10 • Mean ${meanScore.toStringAsFixed(1)}%'
                 : 'Score Distribution',
             maxLines: 1,
             style: const TextStyle(
@@ -889,25 +895,51 @@ extension _WrappedScreenChaptersPart2 on _WrappedScreenState {
             ),
           ],
         ),
-        if (ownUserId != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _isExporting
-                ? null
-                : () => _openPostToAniListSheet(
-                      summary,
-                      hero,
-                      titleLanguage,
-                      ownUserId,
-                    ),
-            icon: const Icon(Icons.campaign_rounded, size: 18),
-            label: const Text('Post to AniList'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: profile.accent,
-              side: BorderSide(color: profile.accent.withValues(alpha: 0.65)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _isExporting
+                    ? null
+                    : () => _handleBatchExport(
+                          includeStorySlides: true,
+                          includePortraitBento: true,
+                          includeWidescreenBento: false,
+                        ),
+                icon: const Icon(Icons.download_for_offline_rounded, size: 18),
+                label: const Text('Save All'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: profile.secondaryAccent,
+                  side: BorderSide(
+                    color: profile.secondaryAccent.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+            if (ownUserId != null) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isExporting
+                      ? null
+                      : () => _openPostToAniListSheet(
+                            summary,
+                            hero,
+                            titleLanguage,
+                            ownUserId,
+                          ),
+                  icon: const Icon(Icons.campaign_rounded, size: 18),
+                  label: const Text('Post to AniList'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: profile.accent,
+                    side: BorderSide(color: profile.accent.withValues(alpha: 0.65)),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }

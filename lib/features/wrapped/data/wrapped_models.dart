@@ -2,6 +2,25 @@ import 'dart:math' as math;
 
 import '../../../core/constants/yuyuyu_assets.dart';
 
+/// Selects which media types are included when computing and rendering Wrapped.
+enum WrappedMediaScope {
+  both,
+  anime,
+  manga;
+
+  String get label => switch (this) {
+        WrappedMediaScope.both => 'Both',
+        WrappedMediaScope.anime => 'Anime',
+        WrappedMediaScope.manga => 'Manga',
+      };
+
+  String get fileSlug => name;
+  bool get includesAnime => this != WrappedMediaScope.manga;
+  bool get includesManga => this != WrappedMediaScope.anime;
+  bool get isAnimeOnly => this == WrappedMediaScope.anime;
+  bool get isMangaOnly => this == WrappedMediaScope.manga;
+}
+
 class WrappedMediaEntry {
   final int mediaId;
   final String type; // 'ANIME' or 'MANGA'
@@ -188,6 +207,7 @@ class HeroinePersonaMatch {
 
 class WrappedSummary {
   final int? year; // null => All-Time
+  final WrappedMediaScope mediaScope;
   final List<int> availableYears;
   final String userName;
   final String? avatarUrl;
@@ -275,6 +295,7 @@ class WrappedSummary {
 
   const WrappedSummary({
     required this.year,
+    this.mediaScope = WrappedMediaScope.both,
     required this.availableYears,
     required this.userName,
     this.avatarUrl,
@@ -349,6 +370,12 @@ class WrappedSummary {
 
   String get periodLabel => year?.toString() ?? 'All-Time';
   String get prevPeriodLabel => year != null ? '${year! - 1}' : 'Avg';
+  String get periodWithScopeLabel => mediaScope == WrappedMediaScope.both
+      ? periodLabel
+      : '$periodLabel • ${mediaScope.label}';
+  double get primaryMeanScore => mediaScope.isMangaOnly
+      ? mangaMeanScore
+      : (animeMeanScore > 0 ? animeMeanScore : mangaMeanScore);
 
   /// Ranked full genre names (highest affinity first), expanding 3-letter
   /// [radarAxes] abbreviations if [topGenres] was not populated.
@@ -1100,14 +1127,64 @@ class WrappedCalculator {
     );
   }
 
-  static WrappedSummary compute(WrappedRawData raw, {int? year, int? referenceYear}) {
-    final availableYears = extractAvailableYears(raw, currentYear: referenceYear);
-    final bulkDays = detectBulkImportDays([...raw.animeEntries, ...raw.mangaEntries]);
+  static const int mangaMinutesPerChapter = 8;
 
-    final currEval = _evaluatePeriod(raw, targetYear: year, bulkDays: bulkDays);
+  static WrappedRawData _filterRawByScope(
+    WrappedRawData raw,
+    WrappedMediaScope scope,
+  ) {
+    if (scope == WrappedMediaScope.both) return raw;
+    if (scope.isAnimeOnly) {
+      return WrappedRawData(
+        userId: raw.userId,
+        userName: raw.userName,
+        userCreatedAt: raw.userCreatedAt,
+        favouriteAnimeIds: raw.favouriteAnimeIds,
+        favouriteMangaIds: const [],
+        avatarUrl: raw.avatarUrl,
+        bannerUrl: raw.bannerUrl,
+        scoreFormat: raw.scoreFormat,
+        animeEntries: raw.animeEntries,
+        mangaEntries: const [],
+        activities: raw.activities
+            .where((a) => a.kind != 'MANGA_LIST' && a.mediaType != 'MANGA')
+            .toList(),
+      );
+    }
+    return WrappedRawData(
+      userId: raw.userId,
+      userName: raw.userName,
+      userCreatedAt: raw.userCreatedAt,
+      favouriteAnimeIds: const [],
+      favouriteMangaIds: raw.favouriteMangaIds,
+      avatarUrl: raw.avatarUrl,
+      bannerUrl: raw.bannerUrl,
+      scoreFormat: raw.scoreFormat,
+      animeEntries: const [],
+      mangaEntries: raw.mangaEntries,
+      activities: raw.activities
+          .where((a) => a.kind != 'ANIME_LIST' && a.mediaType != 'ANIME')
+          .toList(),
+    );
+  }
+
+  static WrappedSummary compute(
+    WrappedRawData raw, {
+    int? year,
+    int? referenceYear,
+    WrappedMediaScope scope = WrappedMediaScope.both,
+  }) {
+    final availableYears = extractAvailableYears(raw, currentYear: referenceYear);
+    final scopedRaw = _filterRawByScope(raw, scope);
+    final bulkDays = detectBulkImportDays([
+      ...scopedRaw.animeEntries,
+      ...scopedRaw.mangaEntries,
+    ]);
+
+    final currEval = _evaluatePeriod(scopedRaw, targetYear: year, bulkDays: bulkDays);
     final prevYear = year != null ? year - 1 : null;
     final prevEval = prevYear != null
-        ? _evaluatePeriod(raw, targetYear: prevYear, bulkDays: bulkDays)
+        ? _evaluatePeriod(scopedRaw, targetYear: prevYear, bulkDays: bulkDays)
         : null;
 
     final animePeriod = currEval.animeEntries;
@@ -1142,16 +1219,20 @@ class WrappedCalculator {
         : mangaScored.fold<double>(0, (s, e) => s + e.normalizedScore) / mangaScored.length;
     final volumesRead = mangaPeriod.fold<int>(0, (s, e) => s + e.progressVolumes);
 
-    final hoursWatched = currEval.totalMinutes / 60.0;
+    final hoursWatched = scope.isMangaOnly
+        ? (currEval.chaptersRead * mangaMinutesPerChapter) / 60.0
+        : currEval.totalMinutes / 60.0;
     final daysWatched = hoursWatched / 24.0;
 
     // Top 5 Anime & Manga (prioritize completed/repeating, exclude dropped).
     // Favourites take priority on tied user scores, and TV/MANGA beat Movie/ONA/Specials.
     final favAnimeRank = <int, int>{
-      for (int i = 0; i < raw.favouriteAnimeIds.length; i++) raw.favouriteAnimeIds[i]: i,
+      for (int i = 0; i < scopedRaw.favouriteAnimeIds.length; i++)
+        scopedRaw.favouriteAnimeIds[i]: i,
     };
     final favMangaRank = <int, int>{
-      for (int i = 0; i < raw.favouriteMangaIds.length; i++) raw.favouriteMangaIds[i]: i,
+      for (int i = 0; i < scopedRaw.favouriteMangaIds.length; i++)
+        scopedRaw.favouriteMangaIds[i]: i,
     };
 
     int formatTier(String fmt) {
@@ -1279,8 +1360,8 @@ class WrappedCalculator {
     final animeRankPool = buildRankPool(animePeriod, animeDone, favAnimeRank);
     final mangaRankPool = buildRankPool(mangaPeriod, mangaDone, favMangaRank);
 
-    final topAnime = dedupByFranchise(raw.animeEntries, animeRankPool, 5);
-    final topManga = dedupByFranchise(raw.mangaEntries, mangaRankPool, 5);
+    final topAnime = dedupByFranchise(scopedRaw.animeEntries, animeRankPool, 5);
+    final topManga = dedupByFranchise(scopedRaw.mangaEntries, mangaRankPool, 5);
 
     final List<WrappedMediaEntry> topNewAnime;
     final List<WrappedMediaEntry> topRewatchAnime;
@@ -1294,14 +1375,14 @@ class WrappedCalculator {
           favAnimeRank,
           sameYearRewatches: currEval.rewatchesInYearByMedia,
         ));
-      topNewAnime = dedupByFranchise(raw.animeEntries, newAnimePool, 5);
+      topNewAnime = dedupByFranchise(scopedRaw.animeEntries, newAnimePool, 5);
 
       final rewatchAnimePool = animeRankPool
           .where((e) =>
               !currEval.firstWatchedMediaIds.contains(e.mediaId) &&
               currEval.rewatchedMediaIds.contains(e.mediaId))
           .toList();
-      topRewatchAnime = dedupByFranchise(raw.animeEntries, rewatchAnimePool, 5);
+      topRewatchAnime = dedupByFranchise(scopedRaw.animeEntries, rewatchAnimePool, 5);
 
       final newMangaPool = mangaRankPool
           .where((e) =>
@@ -1313,14 +1394,14 @@ class WrappedCalculator {
           favMangaRank,
           sameYearRewatches: currEval.rewatchesInYearByMedia,
         ));
-      topNewManga = dedupByFranchise(raw.mangaEntries, newMangaPool, 5);
+      topNewManga = dedupByFranchise(scopedRaw.mangaEntries, newMangaPool, 5);
 
       final rereadMangaPool = mangaRankPool
           .where((e) =>
               !currEval.firstWatchedMediaIds.contains(e.mediaId) &&
               currEval.rewatchedMediaIds.contains(e.mediaId))
           .toList();
-      topRereadManga = dedupByFranchise(raw.mangaEntries, rereadMangaPool, 5);
+      topRereadManga = dedupByFranchise(scopedRaw.mangaEntries, rereadMangaPool, 5);
     } else {
       topNewAnime = const [];
       topRewatchAnime = const [];
@@ -1465,11 +1546,13 @@ class WrappedCalculator {
         fastestAnimeBinge.isNotEmpty ? fastestAnimeBinge : fastestFallbackBinge;
 
     // Activity & Social Pulse (always local timezone)
-    final actsCurr = raw.activities
+    final actsCurr = scopedRaw.activities
         .where((a) => year == null || a.createdAt.toLocal().year == year)
         .toList();
     final actsPrev = prevYear != null
-        ? raw.activities.where((a) => a.createdAt.toLocal().year == prevYear).toList()
+        ? scopedRaw.activities
+            .where((a) => a.createdAt.toLocal().year == prevYear)
+            .toList()
         : const <WrappedActivitySample>[];
 
     final activeDayCounts = <String, int>{};
@@ -1758,6 +1841,9 @@ class WrappedCalculator {
       mangaRereads: currEval.mangaRereads,
       animeDropped: animeDropped,
       animeMeanScore: animeMean,
+      mangaDropped: mangaDropped,
+      mangaMeanScore: mangaMean,
+      scope: scope,
       daysActive: daysActive,
       maxFanLikes: maxFanLikes,
       statusPosts: statusPosts,
@@ -1773,6 +1859,10 @@ class WrappedCalculator {
     final personaTitle = personaMatch.personaTitle;
     final personaQuote = personaMatch.personaQuote;
 
+    final primaryMean = scope.isMangaOnly ? mangaMean : animeMean;
+    final primaryDropped = scope.isMangaOnly ? mangaDropped : animeDropped;
+    final primaryRewatches =
+        scope.isMangaOnly ? currEval.mangaRereads : currEval.animeRewatches;
     final rpgStats = [
       WrappedRpgStat(
         label: 'Binge Power',
@@ -1783,21 +1873,22 @@ class WrappedCalculator {
         value: (udonBowls / 3).round().clamp(40, 100),
       ),
       WrappedRpgStat(
-        label: 'Rewatch Loyalty',
-        value: (45 + currEval.animeRewatches * 8).clamp(40, 100),
+        label: scope.isMangaOnly ? 'Reread Loyalty' : 'Rewatch Loyalty',
+        value: (45 + primaryRewatches * 8).clamp(40, 100),
       ),
       WrappedRpgStat(
         label: 'Critic Precision',
-        value: animeMean > 0 ? animeMean.round().clamp(45, 99) : 75,
+        value: primaryMean > 0 ? primaryMean.round().clamp(45, 99) : 75,
       ),
       WrappedRpgStat(
         label: 'Zero-Drop Grit',
-        value: (95 - animeDropped * 4).clamp(30, 100),
+        value: (95 - primaryDropped * 4).clamp(30, 100),
       ),
     ];
 
     return WrappedSummary(
       year: year,
+      mediaScope: scope,
       availableYears: availableYears,
       userName: raw.userName,
       avatarUrl: raw.avatarUrl,
@@ -1888,6 +1979,9 @@ class WrappedCalculator {
     required int mangaRereads,
     required int animeDropped,
     required double animeMeanScore,
+    int mangaDropped = 0,
+    double mangaMeanScore = 0,
+    WrappedMediaScope scope = WrappedMediaScope.both,
     required int daysActive,
     required int maxFanLikes,
     required int statusPosts,
@@ -1899,22 +1993,31 @@ class WrappedCalculator {
     required int udonBowls,
     required int totalDone,
   }) {
-    // Loyalty & Manga Archetypes (prioritized for clear defining traits)
-    if (mangaRereads >= 3 || (mangaCount > animeCount && chaptersRead >= 300)) {
+    final isMangaOnly = scope.isMangaOnly;
+    final effectiveDropped = isMangaOnly ? mangaDropped : animeDropped;
+    final effectiveMean = isMangaOnly ? mangaMeanScore : animeMeanScore;
+    final effectiveRewatches = isMangaOnly ? mangaRereads : animeRewatches;
+    final effectiveMarathon = isMangaOnly ? chaptersRead : episodesWatched;
+
+    // Loyalty & Manga Archetypes (prioritized for clear defining traits).
+    // In Manga-only mode, skip the manga > anime shortcut so all 22 personas stay unlockable.
+    if (isMangaOnly
+        ? mangaRereads >= 5
+        : (mangaRereads >= 3 || (mangaCount > animeCount && chaptersRead >= 300))) {
       return const HeroinePersonaMatch(
         heroId: 'hinata',
         personaTitle: 'Shrine Archivist',
         personaQuote: 'Preserves cherished manga volumes and rereads every quiet memory.',
       );
     }
-    if (mangaCount > animeCount) {
+    if (!isMangaOnly && mangaCount > animeCount) {
       return const HeroinePersonaMatch(
         heroId: 'itsuki',
         personaTitle: 'Moonlight Page Turner',
         personaQuote: 'Prefers soaking in stories chapter by chapter on quiet nights.',
       );
     }
-    if (animeRewatches >= 5) {
+    if (!isMangaOnly && animeRewatches >= 5) {
       return const HeroinePersonaMatch(
         heroId: 'sonoko',
         personaTitle: 'Mankai Loyalty Keeper',
@@ -1923,28 +2026,28 @@ class WrappedCalculator {
     }
 
     // Specific Behavioral & Style Archetypes (reachable across distinct user profiles)
-    if (animeDropped >= 5 && (topGenre == 'Psychological' || topGenre == 'Horror' || topGenre == 'Action')) {
+    if (effectiveDropped >= 5 && (topGenre == 'Psychological' || topGenre == 'Horror' || topGenre == 'Action')) {
       return const HeroinePersonaMatch(
         heroId: 'chikage',
         personaTitle: 'Twilight Scythe Rebel',
         personaQuote: 'Carves a fierce path through dark worlds and drops anything less.',
       );
     }
-    if (animeDropped >= 4 && daysActive < 60) {
+    if (effectiveDropped >= 4 && daysActive < 60) {
       return const HeroinePersonaMatch(
         heroId: 'suzume',
         personaTitle: 'Steadfast Shieldbearer',
         personaQuote: 'Picks battles carefully and guards watchlist sanity at every turn.',
       );
     }
-    if (hottestDiff >= 30 && animeMeanScore >= 80) {
+    if (hottestDiff >= 30 && effectiveMean >= 80) {
       return const HeroinePersonaMatch(
         heroId: 'yumiko',
         personaTitle: 'Noble Critic Connoisseur',
         personaQuote: 'Stands proudly behind refined taste even when global scores disagree.',
       );
     }
-    if (hottestDiff <= -20 || (animeMeanScore > 0 && animeMeanScore < 65 && totalDone >= 10)) {
+    if (hottestDiff <= -20 || (effectiveMean > 0 && effectiveMean < 65 && totalDone >= 10)) {
       return const HeroinePersonaMatch(
         heroId: 'karin',
         personaTitle: 'Crimson Perfectionist',
@@ -1958,7 +2061,7 @@ class WrappedCalculator {
         personaQuote: 'Locking sights onto timeless classics that stood the test of eras.',
       );
     }
-    if (movieRatio >= 0.35 && totalDone >= 8) {
+    if (!isMangaOnly && movieRatio >= 0.35 && totalDone >= 8) {
       return const HeroinePersonaMatch(
         heroId: 'shizuku',
         personaTitle: 'Wild Instinct Hunter',
@@ -1979,28 +2082,28 @@ class WrappedCalculator {
         personaQuote: 'Cultivates a bountiful year-round harvest of completed stories!',
       );
     }
-    if (daysActive >= 180 && animeDropped == 0) {
+    if (daysActive >= 180 && effectiveDropped == 0) {
       return const HeroinePersonaMatch(
         heroId: 'mito',
         personaTitle: 'Calm Waters Supporter',
         personaQuote: 'Steady daily consistency with zero dropped titles across the seasons.',
       );
     }
-    if (udonBowls >= 400 || episodesWatched >= 1800) {
+    if (udonBowls >= 400 || effectiveMarathon >= 1800) {
       return const HeroinePersonaMatch(
         heroId: 'takashima',
         personaTitle: 'Pioneer Dawn Striker',
         personaQuote: 'Charges through massive episode marathons with unstoppable Hero grit!',
       );
     }
-    if (totalDone >= 70 && episodesWatched >= 800 && topGenre == 'Action') {
+    if (totalDone >= 70 && effectiveMarathon >= 800 && topGenre == 'Action') {
       return const HeroinePersonaMatch(
         heroId: 'mebuki',
         personaTitle: 'Sentinel Commander',
         personaQuote: 'Commands ambitious season lineups and brings every series home!',
       );
     }
-    if (animeRewatches >= 2 && (topGenre == 'Action' || topGenre == 'Adventure')) {
+    if (effectiveRewatches >= 2 && (topGenre == 'Action' || topGenre == 'Adventure')) {
       return const HeroinePersonaMatch(
         heroId: 'gin',
         personaTitle: 'Twin-Blade Vanguard',

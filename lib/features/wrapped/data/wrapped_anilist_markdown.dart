@@ -202,30 +202,45 @@ class WrappedAniListMarkdownBuilder {
       _appendSpacer(buf);
     }
 
+    final isMangaOnly = summary.mediaScope.isMangaOnly;
+    final includeAnime = summary.mediaScope.includesAnime;
+    final effectiveIncludeManga =
+        summary.mediaScope.includesManga && (includeManga || isMangaOnly);
+    final periodHeading = summary.periodWithScopeLabel;
+
     _appendCenteredHtml(
       buf,
-      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
+      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(periodHeading.toUpperCase())}</b> ✦',
     );
-    buf.writeln('## ~~~**${summary.userName} • ${summary.periodLabel} Recap**~~~');
+    buf.writeln('## ~~~**${summary.userName} • $periodHeading Recap**~~~');
 
-    final meanTxt = summary.animeMeanScore > 0
-        ? '${summary.animeMeanScore.toStringAsFixed(1)}%'
+    final primaryMean = summary.primaryMeanScore;
+    final meanTxt = primaryMean > 0
+        ? '${primaryMean.toStringAsFixed(1)}%'
         : '-';
+    final kpiLine = isMangaOnly
+        ? '<b>${formatCount(summary.chaptersRead)}</b> Chapters • '
+            '<b>${formatCount(summary.volumesRead)}</b> Volumes • '
+            '<b>${formatCount(summary.mangaCompleted)}</b> Done • '
+            '<b>${_escHtml(meanTxt)}</b> Mean<br>'
+            '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
+            '🔁 <b>${formatCount(summary.mangaRereads)}×</b> Reread'
+        : '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
+            '<b>${formatCount(summary.animeCompleted)}</b> Done • '
+            '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
+            '<b>${_escHtml(meanTxt)}</b> Mean<br>'
+            '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
+            '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch';
     final heroSections = <String>[
       '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
       if (isFull && includeQuote && profile.greeting.trim().isNotEmpty)
         '<i>${_escHtml(profile.usesCircularAvatar ? profile.greeting : '“${profile.greeting}”')}</i> — <b>${_escHtml(profile.shortName)}</b>',
-      '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
-          '<b>${formatCount(summary.animeCompleted)}</b> Done • '
-          '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
-          '<b>${_escHtml(meanTxt)}</b> Mean<br>'
-          '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
-          '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch',
+      kpiLine,
     ];
     _appendCenteredHtml(buf, heroSections.join('<br><br>'));
 
-    if (summary.topAnime.isNotEmpty) {
+    if (includeAnime && summary.topAnime.isNotEmpty) {
       _appendSpacer(buf);
       final shownAnime = summary.topAnime.take(5).toList();
       buf.writeln('#### ~~~**Top ${shownAnime.length} Anime**~~~');
@@ -250,45 +265,76 @@ class WrappedAniListMarkdownBuilder {
     final hasManga = summary.chaptersRead > 0 ||
         summary.mangaCompleted > 0 ||
         summary.topManga.isNotEmpty;
-    if (includeManga && hasManga) {
-      if (summary.topAnime.isNotEmpty) {
+    if (effectiveIncludeManga && (hasManga || isMangaOnly)) {
+      if (includeAnime && summary.topAnime.isNotEmpty) {
         _appendSpacer(buf);
       }
-      final mangaMean = summary.mangaMeanScore > 0
-          ? ' • <b>${summary.mangaMeanScore.toStringAsFixed(1)}%</b> Mean'
-          : '';
-      _appendCenteredHtml(
-        buf,
-        '<b>📖 Manga</b> • <b>${formatCount(summary.chaptersRead)}</b> Chapters • '
-        '<b>${formatCount(summary.volumesRead)}</b> Volumes • '
-        '<b>${formatCount(summary.mangaCompleted)}</b> Done$mangaMean',
-      );
-      if (isFull) {
+      if (!isMangaOnly) {
+        final mangaMean = summary.mangaMeanScore > 0
+            ? ' • <b>${summary.mangaMeanScore.toStringAsFixed(1)}%</b> Mean'
+            : '';
+        _appendCenteredHtml(
+          buf,
+          '<b>📖 Manga</b> • <b>${formatCount(summary.chaptersRead)}</b> Chapters • '
+          '<b>${formatCount(summary.volumesRead)}</b> Volumes • '
+          '<b>${formatCount(summary.mangaCompleted)}</b> Done$mangaMean',
+        );
+      }
+      if ((isFull || isMangaOnly) && summary.topManga.isNotEmpty) {
         final shownManga = summary.topManga.take(5).toList();
+        if (isMangaOnly) {
+          buf.writeln('#### ~~~**Top ${shownManga.length} Manga**~~~');
+        }
         _appendCoverRow(
           buf,
           shownManga,
           _coverWidthAttr(shownManga.length),
           maxItems: 5,
         );
+        if (isMangaOnly) {
+          final crown = shownManga.firstOrNull;
+          if (crown != null) {
+            final scorePart = crown.normalizedScore > 0
+                ? ' (${crown.normalizedScore.round()}%)'
+                : '';
+            _appendCenteredHtml(
+              buf,
+              '👑 <b>#1</b> • ${_htmlLinkedTitle(crown, titleLanguage)}$scorePart',
+            );
+          }
+        }
       }
     }
 
     if (isFull && includeSpoilers) {
       final spoilerLines = <String>[];
-      if (summary.topNewAnime.isNotEmpty && summary.year != null) {
+      if (includeAnime && summary.topNewAnime.isNotEmpty && summary.year != null) {
         final titles = summary.topNewAnime
             .take(5)
             .map((e) => e.preferredTitle(titleLanguage))
             .join(', ');
         spoilerLines.add('**Best New ${summary.year}:** $titles');
       }
-      if (summary.topRewatchAnime.isNotEmpty && summary.year != null) {
+      if (includeAnime && summary.topRewatchAnime.isNotEmpty && summary.year != null) {
         final titles = summary.topRewatchAnime
             .take(5)
             .map((e) => e.preferredTitle(titleLanguage))
             .join(', ');
         spoilerLines.add('**Rewatches ${summary.year}:** $titles');
+      }
+      if (isMangaOnly && summary.topNewManga.isNotEmpty && summary.year != null) {
+        final titles = summary.topNewManga
+            .take(5)
+            .map((e) => e.preferredTitle(titleLanguage))
+            .join(', ');
+        spoilerLines.add('**New Manga ${summary.year}:** $titles');
+      }
+      if (isMangaOnly && summary.topRereadManga.isNotEmpty && summary.year != null) {
+        final titles = summary.topRereadManga
+            .take(5)
+            .map((e) => e.preferredTitle(titleLanguage))
+            .join(', ');
+        spoilerLines.add('**Rereads ${summary.year}:** $titles');
       }
       if (summary.topStudios.isNotEmpty) {
         spoilerLines.add('**Top Studios:** ${summary.topStudios.take(3).join(' • ')}');
@@ -344,29 +390,47 @@ class WrappedAniListMarkdownBuilder {
       _appendSpacer(buf);
     }
 
+    final isMangaOnly = summary.mediaScope.isMangaOnly;
+    final includeAnime = summary.mediaScope.includesAnime;
+    final effectiveIncludeManga =
+        summary.mediaScope.includesManga && (includeManga || isMangaOnly);
+    final periodHeading = summary.periodWithScopeLabel;
+
     // 1. Editorial Hero Header & KPI Strip
     _appendCenteredHtml(
       buf,
-      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(summary.periodLabel.toUpperCase())}</b> ✦',
+      '✦ <b>${_escHtml(profile.titlePrefix.toUpperCase())} ${_escHtml(periodHeading.toUpperCase())}</b> ✦',
     );
-    buf.writeln('## ~~~**${summary.userName} • ${summary.periodLabel} Recap**~~~');
+    buf.writeln('## ~~~**${summary.userName} • $periodHeading Recap**~~~');
 
     final animeMeanTxt = summary.animeMeanScore > 0
         ? '${summary.animeMeanScore.toStringAsFixed(1)}%'
         : '-';
+    final mangaMeanTxt = summary.mangaMeanScore > 0
+        ? '${summary.mangaMeanScore.toStringAsFixed(1)}%'
+        : '-';
+    final bentoKpiLine = isMangaOnly
+        ? '<b>${formatCount(summary.chaptersRead)}</b> Chapters • '
+            '<b>${formatCount(summary.volumesRead)}</b> Volumes • '
+            '<b>${formatCount(summary.mangaCompleted)}</b> Done • '
+            '<b>${_escHtml(mangaMeanTxt)}</b> Mean<br>'
+            '🏅 <b>${_escHtml(summary.heroRank)}</b> • '
+            '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
+            '🔁 <b>${formatCount(summary.mangaRereads)}×</b> Reread'
+        : '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
+            '<b>${formatCount(summary.animeCompleted)}</b> Done • '
+            '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
+            '<b>${_escHtml(animeMeanTxt)}</b> Mean<br>'
+            '🏅 <b>${_escHtml(summary.heroRank)}</b> • '
+            '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
+            '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch';
     final bentoHeroSections = <String>[
       '<b>${_escHtml(profile.name)}</b> • <i>${_escHtml(profile.resolvePersonaTitle(summary))}</i> • '
           '<b>Rank ${_escHtml(summary.heroRank)}</b>',
       if (includeQuote && profile.greeting.trim().isNotEmpty)
         '<i>${_escHtml(profile.usesCircularAvatar ? profile.greeting : '“${profile.greeting}”')}</i> — '
             '<b>${_escHtml(profile.shortName)}</b> • <i>${_escHtml(profile.chapterLabel)}</i>',
-      '<b>${formatCount(summary.episodesWatched)}</b> Eps • '
-          '<b>${formatCount(summary.animeCompleted)}</b> Done • '
-          '<b>${formatCount(summary.hoursWatched.round())}h</b> • '
-          '<b>${_escHtml(animeMeanTxt)}</b> Mean<br>'
-          '🏅 <b>${_escHtml(summary.heroRank)}</b> • '
-          '${profile.fuelEmoji} <b>${formatCount(summary.udonBowlsEquivalent)}</b> ${profile.fuelMarkdownLabel} • '
-          '🔁 <b>${formatCount(summary.animeRewatches + summary.mangaRereads)}×</b> Rewatch',
+      bentoKpiLine,
     ];
     _appendCenteredHtml(buf, bentoHeroSections.join('<br><br>'));
 
@@ -392,52 +456,54 @@ class WrappedAniListMarkdownBuilder {
     );
 
     // Chapter 2 — Anime Showcase
-    _appendDivider(buf);
-    buf.writeln('### ~~~**ANIME SHOWCASE**~~~');
-    _appendCenteredHtml(
-      buf,
-      '<b>${formatCount(summary.episodesWatched)}</b> Episodes${_fmtDeltaHtml(summary, summary.episodesDelta)} • '
-      '<b>${formatCount(summary.animeCompleted)}</b> Completed${_fmtDeltaHtml(summary, summary.animeCompletedDelta)}<br>'
-      'Mean <b>${_escHtml(animeMeanTxt)}</b> • ${formatCount(summary.animeDropped)} Dropped • ${formatCount(summary.animePaused)} Paused',
-    );
-
-    if (summary.topAnime.isNotEmpty) {
-      _appendSpacer(buf);
-      final shownAnime = summary.topAnime.take(5).toList();
-      buf.writeln('#### ~~~**Top ${shownAnime.length} Anime**~~~');
-      _appendCoverRow(
+    if (includeAnime) {
+      _appendDivider(buf);
+      buf.writeln('### ~~~**ANIME SHOWCASE**~~~');
+      _appendCenteredHtml(
         buf,
-        shownAnime,
-        _coverWidthAttr(shownAnime.length),
-        maxItems: 5,
+        '<b>${formatCount(summary.episodesWatched)}</b> Episodes${_fmtDeltaHtml(summary, summary.episodesDelta)} • '
+        '<b>${formatCount(summary.animeCompleted)}</b> Completed${_fmtDeltaHtml(summary, summary.animeCompletedDelta)}<br>'
+        'Mean <b>${_escHtml(animeMeanTxt)}</b> • ${formatCount(summary.animeDropped)} Dropped • ${formatCount(summary.animePaused)} Paused',
       );
-      final crown = shownAnime.firstOrNull;
-      if (crown != null) {
-        final scorePart = crown.normalizedScore > 0
-            ? ' (${crown.normalizedScore.round()}%)'
-            : '';
-        _appendCenteredHtml(
+
+      if (summary.topAnime.isNotEmpty) {
+        _appendSpacer(buf);
+        final shownAnime = summary.topAnime.take(5).toList();
+        buf.writeln('#### ~~~**Top ${shownAnime.length} Anime**~~~');
+        _appendCoverRow(
           buf,
-          '👑 <b>#1</b> • ${_htmlLinkedTitle(crown, titleLanguage)}$scorePart',
+          shownAnime,
+          _coverWidthAttr(shownAnime.length),
+          maxItems: 5,
+        );
+        final crown = shownAnime.firstOrNull;
+        if (crown != null) {
+          final scorePart = crown.normalizedScore > 0
+              ? ' (${crown.normalizedScore.round()}%)'
+              : '';
+          _appendCenteredHtml(
+            buf,
+            '👑 <b>#1</b> • ${_htmlLinkedTitle(crown, titleLanguage)}$scorePart',
+          );
+        }
+      }
+
+      if (summary.year != null) {
+        _appendPodiumSection(
+          buf: buf,
+          heading: 'Best New ${summary.year}',
+          items: summary.topNewAnime,
+          topReference: summary.topAnime,
+          titleLanguage: titleLanguage,
+        );
+        _appendPodiumSection(
+          buf: buf,
+          heading: 'Rewatches ${summary.year}',
+          items: summary.topRewatchAnime,
+          topReference: summary.topAnime,
+          titleLanguage: titleLanguage,
         );
       }
-    }
-
-    if (summary.year != null) {
-      _appendPodiumSection(
-        buf: buf,
-        heading: 'Best New ${summary.year}',
-        items: summary.topNewAnime,
-        topReference: summary.topAnime,
-        titleLanguage: titleLanguage,
-      );
-      _appendPodiumSection(
-        buf: buf,
-        heading: 'Rewatches ${summary.year}',
-        items: summary.topRewatchAnime,
-        topReference: summary.topAnime,
-        titleLanguage: titleLanguage,
-      );
     }
 
     // Chapter 3 — Manga Showcase
@@ -445,10 +511,7 @@ class WrappedAniListMarkdownBuilder {
         summary.volumesRead > 0 ||
         summary.mangaCompleted > 0 ||
         summary.topManga.isNotEmpty;
-    if (includeManga && hasManga) {
-      final mangaMeanTxt = summary.mangaMeanScore > 0
-          ? '${summary.mangaMeanScore.toStringAsFixed(1)}%'
-          : '-';
+    if (effectiveIncludeManga && (hasManga || isMangaOnly)) {
       _appendDivider(buf);
       buf.writeln('### ~~~**MANGA SHOWCASE**~~~');
       _appendCenteredHtml(
@@ -670,7 +733,7 @@ class WrappedAniListMarkdownBuilder {
     // Minimalist Footer
     _appendDivider(buf);
     buf.write(
-      '<center>${profile.shareEmoji} <i>${_escHtml(profile.footerLinePrefix)} ${_escHtml(summary.periodLabel)} • '
+      '<center>${profile.shareEmoji} <i>${_escHtml(profile.footerLinePrefix)} ${_escHtml(periodHeading)} • '
       '${_escHtml(summary.userName)} • ${_escHtml(profile.name)}</i></center>',
     );
     return buf.toString();

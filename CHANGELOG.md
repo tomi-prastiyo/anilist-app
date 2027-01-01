@@ -4,6 +4,16 @@ All notable changes to **Mankai (満開)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2027-01-02
+
+### Added
+- **Madoka☆Magica 9th Character — Wasu (`27` Offline WebP Assets)**: Completed the *Walpurgis no Kaiten* cast by adding **Wasu** (`characterId: 42361`, `#D946EF` Imperial Plum accent, `ACT IX • WALPURGIS`, aliases `'wazu'`/`'walpurgis'`, `Horror` & `Thriller` Wrapped Auto-Match, and `Walpurgis Veil Enigmatist` persona) with 3 new offline WebP assets (`hero_wasu.webp` Full-HD *Shattered Mirror* banner, `ambient_wasu.webp` full-body Portrait Banner-Layout wallpaper clear of the `EmptyView` circle, and `avatar_wasu.webp` face-centered *School Uniform* avatar).
+- **Wrapped Media Type Filter (`Both` / `Anime` / `Manga`)**: Added `WrappedMediaScope` (`both`, `anime`, `manga`) with instant in-memory recalculation (`_filterRawByScope`), dedicated Manga reading-time estimation (`~8 min/chapter`), isolated First/Last Completed, Hottest Take, Top Genres, RPG Stats (`Reread Loyalty`, `primaryMeanScore`), Manga-only 22-persona unlockability (skipping the `manga > anime` shortcut), auto-stopped/hidden soundtrack in Manga mode, and scoped layouts across Story Mode, Portrait & Widescreen Bento Posters, and Post-to-AniList Markdown/Sheet.
+- **Wrapped Batch Download (`Save All` with Progress & Cancel)**: Added sequential single-slot offscreen staging export (`_handleBatchExport`) with cover pre-caching, deterministic zero-padded ordered filenames in `Pictures/Mankai` (`WrappedExportService.buildExportFileName`), GPU image cleanup (`ui.Image.dispose()` in `finally`), live progress overlay with Cancel + `PopScope`, Quick Export sheet (`Save This Slide`, `Download All Slides (Batch)` + *Include Widescreen Bento* toggle, `Save Bento Posters Only`), and a direct `Save All` button on Finale.
+
+### Fixed
+- **360dp Export Sheet Scrollability**: Enabled `isScrollControlled: true` and `SingleChildScrollView` on `_showExportOptionsSheet` so the batch export sheet never overflows on compact `360×780` screens.
+
 ## [1.13.1] - 2027-01-01
 
 ### Fixed

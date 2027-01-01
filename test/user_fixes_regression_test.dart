@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anilist_app/core/constants/madoka_assets.dart';
 import 'package:anilist_app/core/constants/pripri_assets.dart';
+import 'package:anilist_app/core/constants/yuyuyu_assets.dart';
 import 'package:anilist_app/core/network/api_client.dart';
 import 'package:anilist_app/core/storage/local_storage_service.dart';
 import 'package:anilist_app/core/storage/secure_storage_service.dart';
@@ -16,8 +17,11 @@ import 'package:anilist_app/features/mal_addon/data/mal_api_client.dart';
 import 'package:anilist_app/features/mal_addon/data/mal_models.dart';
 import 'package:anilist_app/features/mal_addon/presentation/widgets/mal_entry_editor_sheet.dart';
 import 'package:anilist_app/features/media_editor/presentation/media_editor_bottom_sheet.dart';
+import 'package:anilist_app/features/wrapped/data/wrapped_anilist_markdown.dart';
+import 'package:anilist_app/features/wrapped/data/wrapped_export_service.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_models.dart';
 import 'package:anilist_app/features/wrapped/data/wrapped_repository.dart';
+import 'package:anilist_app/features/wrapped/presentation/widgets/wrapped_bento_poster.dart';
 import 'package:anilist_app/features/wrapped/presentation/wrapped_screen.dart';
 
 class _RegGuestAuthController extends AuthController {
@@ -846,6 +850,384 @@ void main() {
           ).id,
           'princess',
         );
+      },
+    );
+
+    test(
+      'WrappedCalculator isolates both, anime, and manga scopes including reading hours & manga persona unlockability',
+      () {
+        final raw = WrappedRawData(
+          userId: 99,
+          userName: 'DualReader',
+          scoreFormat: 'POINT_100',
+          animeEntries: [
+            WrappedMediaEntry(
+              mediaId: 101,
+              type: 'ANIME',
+              format: 'TV',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Action Anime',
+              rawScore: 80,
+              normalizedScore: 80,
+              globalAverageScore: 75,
+              progress: 12,
+              progressVolumes: 0,
+              totalEpisodesOrChapters: 12,
+              durationMinutes: 24,
+              repeat: 0,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 1, 1),
+              completedAt: DateTime(2026, 1, 10),
+              genres: const ['Action'],
+              tags: const [],
+              studios: const ['MAPPA'],
+            ),
+          ],
+          mangaEntries: [
+            WrappedMediaEntry(
+              mediaId: 201,
+              type: 'MANGA',
+              format: 'MANGA',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Horror Manga',
+              rawScore: 90,
+              normalizedScore: 90,
+              globalAverageScore: 78,
+              progress: 60,
+              progressVolumes: 6,
+              totalEpisodesOrChapters: 60,
+              durationMinutes: 0,
+              repeat: 1,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 2, 1),
+              completedAt: DateTime(2026, 2, 20),
+              genres: const ['Horror'],
+              tags: const [],
+              studios: const [],
+            ),
+          ],
+          activities: const [],
+        );
+
+        final both = WrappedCalculator.compute(
+          raw,
+          year: 2026,
+          referenceYear: 2026,
+          scope: WrappedMediaScope.both,
+        );
+        final anime = WrappedCalculator.compute(
+          raw,
+          year: 2026,
+          referenceYear: 2026,
+          scope: WrappedMediaScope.anime,
+        );
+        final manga = WrappedCalculator.compute(
+          raw,
+          year: 2026,
+          referenceYear: 2026,
+          scope: WrappedMediaScope.manga,
+        );
+
+        expect(both.mediaScope, WrappedMediaScope.both);
+        expect(both.animeCompleted, 1);
+        expect(both.mangaCompleted, 1);
+        expect(both.firstCompleted?.mediaId, 101);
+        expect(both.lastCompleted?.mediaId, 201);
+
+        expect(anime.mediaScope, WrappedMediaScope.anime);
+        expect(anime.animeCompleted, 1);
+        expect(anime.mangaCompleted, 0);
+        expect(anime.chaptersRead, 0);
+        expect(anime.topManga, isEmpty);
+        expect(anime.topGenres, equals(['Action']));
+        expect(anime.firstCompleted?.mediaId, 101);
+        expect(
+          MadokaAssets.matchWrappedCharacter(topGenres: anime.rankedTopGenres).id,
+          'kyoko',
+        );
+
+        expect(manga.mediaScope, WrappedMediaScope.manga);
+        expect(manga.animeCompleted, 0);
+        expect(manga.episodesWatched, 0);
+        expect(manga.topAnime, isEmpty);
+        expect(manga.mangaCompleted, 1);
+        expect(manga.chaptersRead, 60);
+        expect(manga.hoursWatched, closeTo(60 * 8 / 60.0, 0.001));
+        expect(manga.primaryMeanScore, 90);
+        expect(manga.topGenres, equals(['Horror']));
+        expect(manga.firstCompleted?.mediaId, 201);
+        expect(
+          MadokaAssets.matchWrappedCharacter(topGenres: manga.rankedTopGenres).id,
+          'wasu',
+        );
+        expect(
+          manga.rpgStats.any((s) => s.label == 'Reread Loyalty'),
+          isTrue,
+        );
+        // Manga-only skips manga > anime shortcut, so 1 reread doesn't trap user on itsuki/hinata.
+        expect(manga.matchedHeroId, isNot('itsuki'));
+        expect(manga.matchedHeroId, isNot('hinata'));
+
+        // Markdown respects anime/manga scopes cleanly.
+        final animeMd = WrappedAniListMarkdownBuilder.build(
+          summary: anime,
+          hero: YuYuYuAssets.heroines.first,
+          titleLanguage: 'ROMAJI',
+          preset: WrappedPostPreset.bento,
+          includeManga: true,
+        );
+        expect(animeMd, contains('2026 • Anime'));
+        expect(animeMd, isNot(contains('MANGA SHOWCASE')));
+
+        final mangaMd = WrappedAniListMarkdownBuilder.build(
+          summary: manga,
+          hero: YuYuYuAssets.heroines.first,
+          titleLanguage: 'ROMAJI',
+          preset: WrappedPostPreset.bento,
+          includeManga: false,
+        );
+        expect(mangaMd, contains('2026 • Manga'));
+        expect(mangaMd, contains('MANGA SHOWCASE'));
+        expect(mangaMd, contains('<b>60</b> Chapters'));
+        expect(mangaMd, isNot(contains('ANIME SHOWCASE')));
+      },
+    );
+
+    test('WrappedExportService.buildExportFileName formats single and zero-padded batch filenames', () {
+      expect(
+        WrappedExportService.buildExportFileName(
+          prefix: 'Walpurgis_Wrapped',
+          periodLabel: '2026',
+          scopeSlug: 'both',
+          partnerId: 'wasu',
+          itemSlug: 'cover',
+          batchIndex: 1,
+        ),
+        'Walpurgis_Wrapped_2026_01_cover_wasu.png',
+      );
+      expect(
+        WrappedExportService.buildExportFileName(
+          prefix: 'Walpurgis_Wrapped',
+          periodLabel: '2026',
+          scopeSlug: 'manga',
+          partnerId: 'wasu',
+          itemSlug: 'bento_portrait',
+          batchIndex: 14,
+        ),
+        'Walpurgis_Wrapped_2026_manga_14_bento_portrait_wasu.png',
+      );
+      expect(
+        WrappedExportService.buildExportFileName(
+          prefix: 'Walpurgis_Wrapped',
+          periodLabel: '2026',
+          scopeSlug: 'anime',
+          partnerId: 'homura',
+          itemSlug: 'Bento_Wide',
+        ),
+        'Walpurgis_Wrapped_2026_anime_Bento_Wide_homura.png',
+      );
+    });
+
+    testWidgets(
+      'WrappedBentoPoster renders Anime-only & Manga-only scopes in Portrait and Widescreen cleanly',
+      (tester) async {
+        final raw = WrappedRawData(
+          userId: 50,
+          userName: 'ScopedPoster',
+          scoreFormat: 'POINT_100',
+          animeEntries: [
+            WrappedMediaEntry(
+              mediaId: 1,
+              type: 'ANIME',
+              format: 'TV',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Test Anime',
+              rawScore: 85,
+              normalizedScore: 85,
+              globalAverageScore: 75,
+              progress: 12,
+              progressVolumes: 0,
+              totalEpisodesOrChapters: 12,
+              durationMinutes: 24,
+              repeat: 0,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 1, 1),
+              completedAt: DateTime(2026, 1, 5),
+              genres: const ['Action'],
+              tags: const [],
+              studios: const ['Shaft'],
+            ),
+          ],
+          mangaEntries: [
+            WrappedMediaEntry(
+              mediaId: 2,
+              type: 'MANGA',
+              format: 'MANGA',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Test Manga',
+              rawScore: 90,
+              normalizedScore: 90,
+              globalAverageScore: 80,
+              progress: 40,
+              progressVolumes: 4,
+              totalEpisodesOrChapters: 40,
+              durationMinutes: 0,
+              repeat: 0,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 2, 1),
+              completedAt: DateTime(2026, 2, 5),
+              genres: const ['Drama'],
+              tags: const [],
+              studios: const [],
+            ),
+          ],
+          activities: const [],
+        );
+
+        for (final scope in [WrappedMediaScope.anime, WrappedMediaScope.manga]) {
+          final summary = WrappedCalculator.compute(
+            raw,
+            year: 2026,
+            referenceYear: 2026,
+            scope: scope,
+          );
+          for (final wide in [false, true]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: AppTheme.madokaTheme(MadokaAssets.byId('wasu')),
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SingleChildScrollView(
+                      child: WrappedBentoPoster(
+                        summary: summary,
+                        hero: YuYuYuAssets.heroines.first,
+                        isWidescreen: wide,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: '$scope wide=$wide');
+            expect(find.textContaining('2026 • ${scope.label}'), findsWidgets);
+            if (scope.isAnimeOnly) {
+              expect(find.text('Top Anime'), findsOneWidget);
+              expect(find.text('Top Manga'), findsNothing);
+            } else {
+              expect(find.text('Top Manga'), findsOneWidget);
+              expect(find.text('Top Anime'), findsNothing);
+            }
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'WrappedScreen switches Both/Anime/Manga cleanly and opens Batch Export sheet at 360x780',
+      (tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = WrappedRawData(
+          userId: 3003,
+          userName: 'ScopeTester',
+          scoreFormat: 'POINT_100',
+          animeEntries: [
+            WrappedMediaEntry(
+              mediaId: 11,
+              type: 'ANIME',
+              format: 'TV',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Anime One',
+              rawScore: 85,
+              normalizedScore: 85,
+              globalAverageScore: 76,
+              progress: 12,
+              progressVolumes: 0,
+              totalEpisodesOrChapters: 12,
+              durationMinutes: 24,
+              repeat: 0,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 1, 1),
+              completedAt: DateTime(2026, 1, 8),
+              genres: const ['Action'],
+              tags: const [],
+              studios: const ['Shaft'],
+            ),
+          ],
+          mangaEntries: [
+            WrappedMediaEntry(
+              mediaId: 22,
+              type: 'MANGA',
+              format: 'MANGA',
+              listStatus: 'COMPLETED',
+              titleRomaji: 'Manga One',
+              rawScore: 88,
+              normalizedScore: 88,
+              globalAverageScore: 80,
+              progress: 35,
+              progressVolumes: 4,
+              totalEpisodesOrChapters: 35,
+              durationMinutes: 0,
+              repeat: 0,
+              isAdult: false,
+              releaseYear: 2026,
+              startedAt: DateTime(2026, 2, 1),
+              completedAt: DateTime(2026, 2, 8),
+              genres: const ['Horror'],
+              tags: const [],
+              studios: const [],
+            ),
+          ],
+          activities: const [],
+        );
+
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              wrappedRepositoryProvider.overrideWithValue(_FakeWrappedRepo(raw)),
+              authControllerProvider.overrideWith(
+                (ref) => _RegGuestAuthController(ref.watch(authRepositoryProvider)),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.madokaTheme(MadokaAssets.byId('wasu')),
+              home: const WrappedScreen(userId: 3003, userName: 'ScopeTester'),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('wrapped_scope_both')), findsOneWidget);
+        expect(find.byKey(const ValueKey('wrapped_scope_anime')), findsOneWidget);
+        expect(find.byKey(const ValueKey('wrapped_scope_manga')), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('wrapped_scope_manga')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('2026 • Manga'), findsWidgets);
+
+        await tester.tap(find.byTooltip('Save / Batch Download'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('wrapped_export_single')), findsOneWidget);
+        expect(find.byKey(const ValueKey('wrapped_export_batch_all')), findsOneWidget);
+        expect(find.byKey(const ValueKey('wrapped_export_bento_pair')), findsOneWidget);
       },
     );
   });

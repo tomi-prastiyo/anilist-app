@@ -10,6 +10,21 @@ class WrappedExportService {
   static const MethodChannel _channel =
       MethodChannel('com.tomiprastiyo.mankai/wrapped_export');
 
+  /// Builds a consistent PNG filename for single or batch Wrapped exports.
+  static String buildExportFileName({
+    required String prefix,
+    required String periodLabel,
+    required String scopeSlug,
+    required String partnerId,
+    required String itemSlug,
+    int? batchIndex,
+  }) {
+    final idxPart =
+        batchIndex != null ? '${batchIndex.toString().padLeft(2, '0')}_' : '';
+    final scopePart = scopeSlug == 'both' ? '' : '${scopeSlug}_';
+    return '${prefix}_${periodLabel}_$scopePart$idxPart${itemSlug}_$partnerId.png';
+  }
+
   /// Captures the [RepaintBoundary] attached to [boundaryKey] as PNG bytes.
   static Future<Uint8List?> captureBoundaryPng(
     GlobalKey boundaryKey, {
@@ -18,8 +33,12 @@ class WrappedExportService {
     final renderObject = boundaryKey.currentContext?.findRenderObject();
     if (renderObject is! RenderRepaintBoundary) return null;
     final ui.Image image = await renderObject.toImage(pixelRatio: pixelRatio);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData?.buffer.asUint8List();
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      return byteData?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   /// Saves PNG bytes into Android Gallery (`Pictures/Mankai`).

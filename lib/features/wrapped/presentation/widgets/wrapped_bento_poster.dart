@@ -186,7 +186,7 @@ class WrappedBentoPoster extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                '${p.titlePrefix} ${summary.periodLabel}  •  ${p.shortName}',
+                                '${p.titlePrefix} ${summary.periodWithScopeLabel}  •  ${p.shortName}',
                                 maxLines: 1,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -353,97 +353,102 @@ class WrappedBentoPoster extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 7,
-                          child: _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 5,
-                          child: _buildMediaStatsCard(
-                            title: 'Anime Stats',
-                            primaryCount: summary.animeCompleted,
-                            primaryLabel: 'Completed',
-                            primaryDelta: summary.animeCompletedDelta,
-                            subCount: summary.episodesWatched,
-                            subLabel: 'Eps Watched',
-                            subDelta: summary.episodesDelta,
-                            dropped: summary.animeDropped,
-                            paused: summary.animePaused,
-                            meanScore: summary.animeMeanScore,
-                            accent: accent,
+                  if (summary.mediaScope.includesAnime) ...[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 7,
+                            child: _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 5,
+                            child: _buildMediaStatsCard(
+                              title: 'Anime Stats',
+                              primaryCount: summary.animeCompleted,
+                              primaryLabel: 'Completed',
+                              primaryDelta: summary.animeCompletedDelta,
+                              subCount: summary.episodesWatched,
+                              subLabel: 'Eps Watched',
+                              subDelta: summary.episodesDelta,
+                              dropped: summary.animeDropped,
+                              paused: summary.animePaused,
+                              meanScore: summary.animeMeanScore,
+                              accent: accent,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (summary.year != null &&
-                      (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
-                    const SizedBox(height: 10),
-                    _buildSplitSection(
-                      leftTitle: 'Best New ${summary.year}',
-                      leftItems: summary.topNewAnime,
-                      leftAccent: const Color(0xFF67E8F9),
-                      rightTitle: 'Rewatches ${summary.year}',
-                      rightItems: summary.topRewatchAnime,
-                      rightAccent: _p.secondaryAccentSoft,
-                      accent: accent,
-                      splitSlots: 4,
-                      isAnimeRow: true,
-                    ),
+                    if (summary.year != null &&
+                        (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
+                      const SizedBox(height: 10),
+                      _buildSplitSection(
+                        leftTitle: 'Best New ${summary.year}',
+                        leftItems: summary.topNewAnime,
+                        leftAccent: const Color(0xFF67E8F9),
+                        rightTitle: 'Rewatches ${summary.year}',
+                        rightItems: summary.topRewatchAnime,
+                        rightAccent: _p.secondaryAccentSoft,
+                        accent: accent,
+                        splitSlots: 4,
+                        isAnimeRow: true,
+                      ),
+                    ],
                   ],
-                  const SizedBox(height: 10),
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 5,
-                          child: _buildMediaStatsCard(
-                            title: 'Manga Stats',
-                            primaryCount: summary.mangaCompleted,
-                            primaryLabel: 'Completed',
-                            primaryDelta: summary.mangaCompletedDelta,
-                            subCount: summary.chaptersRead,
-                            subLabel: 'Chapters Read',
-                            subDelta: summary.chaptersDelta,
-                            dropped: summary.mangaDropped,
-                            paused: summary.mangaPaused,
-                            meanScore: summary.mangaMeanScore,
-                            accent: _p.secondaryAccent,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 7,
-                          child: _buildTop5Card(
-                            'Top Manga',
-                            summary.topManga,
-                            _p.secondaryAccent,
-                            maxSlots: 5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (summary.year != null &&
-                      (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
+                  if (summary.mediaScope == WrappedMediaScope.both)
                     const SizedBox(height: 10),
-                    _buildSplitSection(
-                      leftTitle: 'New Manga ${summary.year}',
-                      leftItems: summary.topNewManga,
-                      leftAccent: const Color(0xFF67E8F9),
-                      rightTitle: 'Rereads ${summary.year}',
-                      rightItems: summary.topRereadManga,
-                      rightAccent: _p.secondaryAccentSoft,
-                      accent: _p.secondaryAccent,
-                      splitSlots: 4,
-                      isAnimeRow: false,
+                  if (summary.mediaScope.includesManga) ...[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: _buildMediaStatsCard(
+                              title: 'Manga Stats',
+                              primaryCount: summary.mangaCompleted,
+                              primaryLabel: 'Completed',
+                              primaryDelta: summary.mangaCompletedDelta,
+                              subCount: summary.chaptersRead,
+                              subLabel: 'Chapters Read',
+                              subDelta: summary.chaptersDelta,
+                              dropped: summary.mangaDropped,
+                              paused: summary.mangaPaused,
+                              meanScore: summary.mangaMeanScore,
+                              accent: _p.secondaryAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 7,
+                            child: _buildTop5Card(
+                              'Top Manga',
+                              summary.topManga,
+                              _p.secondaryAccent,
+                              maxSlots: 5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    if (summary.year != null &&
+                        (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
+                      const SizedBox(height: 10),
+                      _buildSplitSection(
+                        leftTitle: 'New Manga ${summary.year}',
+                        leftItems: summary.topNewManga,
+                        leftAccent: const Color(0xFF67E8F9),
+                        rightTitle: 'Rereads ${summary.year}',
+                        rightItems: summary.topRereadManga,
+                        rightAccent: _p.secondaryAccentSoft,
+                        accent: _p.secondaryAccent,
+                        splitSlots: 4,
+                        isAnimeRow: false,
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 10),
                   IntrinsicHeight(
@@ -529,66 +534,71 @@ class WrappedBentoPoster extends StatelessWidget {
         const SizedBox(height: 8),
         _buildPulseList(accent, compactGrid: true),
         const SizedBox(height: 8),
-        _buildCompactStatsBar(
-          title: 'Anime',
-          subCount: summary.episodesWatched,
-          subLabel: 'Eps',
-          subDelta: summary.episodesDelta,
-          primaryCount: summary.animeCompleted,
-          primaryLabel: 'Done',
-          primaryDelta: summary.animeCompletedDelta,
-          dropped: summary.animeDropped,
-          paused: summary.animePaused,
-          meanScore: summary.animeMeanScore,
-          accent: accent,
-        ),
-        const SizedBox(height: 6),
-        _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
-        if (summary.year != null &&
-            (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
-          const SizedBox(height: 6),
-          _buildSplitSection(
-            leftTitle: 'Best New ${summary.year}',
-            leftItems: summary.topNewAnime,
-            leftAccent: const Color(0xFF67E8F9),
-            rightTitle: 'Rewatches ${summary.year}',
-            rightItems: summary.topRewatchAnime,
-            rightAccent: _p.secondaryAccentSoft,
+        if (summary.mediaScope.includesAnime) ...[
+          _buildCompactStatsBar(
+            title: 'Anime',
+            subCount: summary.episodesWatched,
+            subLabel: 'Eps',
+            subDelta: summary.episodesDelta,
+            primaryCount: summary.animeCompleted,
+            primaryLabel: 'Done',
+            primaryDelta: summary.animeCompletedDelta,
+            dropped: summary.animeDropped,
+            paused: summary.animePaused,
+            meanScore: summary.animeMeanScore,
             accent: accent,
-            splitSlots: 3,
-            isAnimeRow: true,
           ),
-        ],
-        const SizedBox(height: 8),
-        _buildCompactStatsBar(
-          title: 'Manga',
-          subCount: summary.chaptersRead,
-          subLabel: 'Chapters',
-          subDelta: summary.chaptersDelta,
-          primaryCount: summary.mangaCompleted,
-          primaryLabel: 'Done',
-          primaryDelta: summary.mangaCompletedDelta,
-          dropped: summary.mangaDropped,
-          paused: summary.mangaPaused,
-          meanScore: summary.mangaMeanScore,
-          accent: _p.secondaryAccent,
-        ),
-        const SizedBox(height: 6),
-        _buildTop5Card('Top Manga', summary.topManga, _p.secondaryAccent, maxSlots: 5),
-        if (summary.year != null &&
-            (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
           const SizedBox(height: 6),
-          _buildSplitSection(
-            leftTitle: 'New Manga ${summary.year}',
-            leftItems: summary.topNewManga,
-            leftAccent: const Color(0xFF67E8F9),
-            rightTitle: 'Rereads ${summary.year}',
-            rightItems: summary.topRereadManga,
-            rightAccent: _p.secondaryAccentSoft,
+          _buildTop5Card('Top Anime', summary.topAnime, accent, maxSlots: 5),
+          if (summary.year != null &&
+              (summary.topNewAnime.isNotEmpty || summary.topRewatchAnime.isNotEmpty)) ...[
+            const SizedBox(height: 6),
+            _buildSplitSection(
+              leftTitle: 'Best New ${summary.year}',
+              leftItems: summary.topNewAnime,
+              leftAccent: const Color(0xFF67E8F9),
+              rightTitle: 'Rewatches ${summary.year}',
+              rightItems: summary.topRewatchAnime,
+              rightAccent: _p.secondaryAccentSoft,
+              accent: accent,
+              splitSlots: 3,
+              isAnimeRow: true,
+            ),
+          ],
+        ],
+        if (summary.mediaScope == WrappedMediaScope.both)
+          const SizedBox(height: 8),
+        if (summary.mediaScope.includesManga) ...[
+          _buildCompactStatsBar(
+            title: 'Manga',
+            subCount: summary.chaptersRead,
+            subLabel: 'Chapters',
+            subDelta: summary.chaptersDelta,
+            primaryCount: summary.mangaCompleted,
+            primaryLabel: 'Done',
+            primaryDelta: summary.mangaCompletedDelta,
+            dropped: summary.mangaDropped,
+            paused: summary.mangaPaused,
+            meanScore: summary.mangaMeanScore,
             accent: _p.secondaryAccent,
-            splitSlots: 3,
-            isAnimeRow: false,
           ),
+          const SizedBox(height: 6),
+          _buildTop5Card('Top Manga', summary.topManga, _p.secondaryAccent, maxSlots: 5),
+          if (summary.year != null &&
+              (summary.topNewManga.isNotEmpty || summary.topRereadManga.isNotEmpty)) ...[
+            const SizedBox(height: 6),
+            _buildSplitSection(
+              leftTitle: 'New Manga ${summary.year}',
+              leftItems: summary.topNewManga,
+              leftAccent: const Color(0xFF67E8F9),
+              rightTitle: 'Rereads ${summary.year}',
+              rightItems: summary.topRereadManga,
+              rightAccent: _p.secondaryAccentSoft,
+              accent: _p.secondaryAccent,
+              splitSlots: 3,
+              isAnimeRow: false,
+            ),
+          ],
         ],
         const SizedBox(height: 8),
         IntrinsicHeight(
@@ -855,7 +865,7 @@ class WrappedBentoPoster extends StatelessWidget {
         ),
         const SizedBox(height: 7),
         _milestoneCard(
-          'Rewatch Lore',
+          summary.mediaScope.isMangaOnly ? 'Reread Lore' : 'Rewatch Lore',
           '${summary.animeRewatches + summary.mangaRereads}×',
           '${summary.daysWatched.toStringAsFixed(1)}d • ${summary.hoursWatched.round()}h',
           accent,
@@ -880,7 +890,7 @@ class WrappedBentoPoster extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: _milestoneCard(
-            'Rewatch',
+            summary.mediaScope.isMangaOnly ? 'Reread' : 'Rewatch',
             '${summary.animeRewatches + summary.mangaRereads}×',
             '${summary.daysWatched.toStringAsFixed(1)}d • ${summary.hoursWatched.round()}h',
             accent,
@@ -1101,9 +1111,11 @@ class WrappedBentoPoster extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'Top Studios & Pace',
-            style: TextStyle(
+          Text(
+            summary.mediaScope.isMangaOnly && summary.topStudios.isEmpty
+                ? 'Reading Pace & Era'
+                : 'Top Studios & Pace',
+            style: const TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               color: Colors.white,
@@ -1186,7 +1198,7 @@ class WrappedBentoPoster extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            '${_p.shareEmoji} ${_p.footerLinePrefix} ${summary.periodLabel}  •  ${summary.userName}  •  ${_p.name}',
+            '${_p.shareEmoji} ${_p.footerLinePrefix} ${summary.periodWithScopeLabel}  •  ${summary.userName}  •  ${_p.name}',
             maxLines: 1,
             textAlign: TextAlign.center,
             style: TextStyle(

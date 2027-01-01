@@ -122,26 +122,26 @@ WrappedSummary _sampleSummary({
 
 void main() {
   group('MadokaAssets integrity', () {
-    test('has exact 24 clean V3 assets (8 hero + 8 avatars + 8 portrait ambient), no wasu, zero orphans',
+    test('has exact 27 clean V3 assets (9 hero + 9 avatars + 9 portrait ambient), includes Wasu, zero orphans',
         () {
       expect(MadokaAssets.franchiseMediaId, 133007);
-      expect(MadokaAssets.characters.length, 8);
+      expect(MadokaAssets.characters.length, 9);
       expect(MadokaAssets.characters.first.id, 'homura');
-      expect(MadokaAssets.characters.map((c) => c.id).toSet().length, 8);
-      expect(MadokaAssets.characters.map((c) => c.characterId).toSet().length, 8);
+      expect(MadokaAssets.characters.map((c) => c.id).toSet().length, 9);
+      expect(MadokaAssets.characters.map((c) => c.characterId).toSet().length, 9);
       expect(
         MadokaAssets.characters.map((c) => c.heroBackdropAsset).toSet().length,
-        8,
+        9,
       );
       expect(
         MadokaAssets.characters.map((c) => c.avatarAsset).toSet().length,
-        8,
+        9,
       );
       expect(
         MadokaAssets.characters.map((c) => c.ambientWallpaperAsset).toSet().length,
-        8,
+        9,
       );
-      expect(MadokaAssets.characters.any((c) => c.id == 'wasu'), isFalse);
+      expect(MadokaAssets.characters.any((c) => c.id == 'wasu'), isTrue);
 
       final expectedFiles = <String>{
         for (final character in MadokaAssets.characters) ...[
@@ -176,12 +176,23 @@ void main() {
       expect(MadokaAssets.byId('kyouko').id, 'kyoko');
       expect(MadokaAssets.byId('choka').id, 'chouka');
       expect(MadokaAssets.byId('seluma').id, 'selema');
+      expect(MadokaAssets.byId('wazu').id, 'wasu');
+      expect(MadokaAssets.byId('walpurgis').id, 'wasu');
       expect(MadokaAssets.byId('MADOKA').characterId, 37832);
       expect(MadokaAssets.byId('selema').characterId, 402765);
+      expect(MadokaAssets.byId('wasu').characterId, 42361);
 
       expect(
         MadokaAssets.matchWrappedCharacter(topGenres: ['Psychological']).id,
         'homura',
+      );
+      expect(
+        MadokaAssets.matchWrappedCharacter(topGenres: ['Horror']).id,
+        'wasu',
+      );
+      expect(
+        MadokaAssets.matchWrappedCharacter(topGenres: ['Thriller']).id,
+        'wasu',
       );
       expect(
         MadokaAssets.matchWrappedCharacter(topGenres: ['Mahou Shoujo']).id,
@@ -240,6 +251,18 @@ void main() {
       expect(
         AppTheme.madokaTheme(chouka).colorScheme.onPrimary,
         Colors.black,
+      );
+      final wasu = MadokaAssets.byId('wasu');
+      final wasuTheme = AppTheme.madokaTheme(wasu);
+      expect(
+        wasuTheme.colorScheme.onPrimary,
+        AppColors.foregroundOn(wasu.accentColor),
+      );
+      final wasuProfile = WrappedThemeProfile.fromMadoka(wasu);
+      expect(wasuProfile.switcherSheetTitle, '9 Walpurgis Cast Themes');
+      expect(
+        wasuProfile.personaButtonLabel,
+        'Switch Theme (9 Walpurgis Characters)',
       );
       expect(
         AppTheme.getTheme(AppThemeMode.madoka, null, null, mami),

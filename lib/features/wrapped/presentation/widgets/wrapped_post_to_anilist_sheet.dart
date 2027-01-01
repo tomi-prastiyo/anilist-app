@@ -429,7 +429,7 @@ class _WrappedPostToAniListSheetState
                               ),
                             ),
                             Text(
-                              '${_p.titlePrefix} ${widget.summary.periodLabel} · ${_p.shortName}',
+                              '${_p.titlePrefix} ${widget.summary.periodWithScopeLabel} · ${_p.shortName}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -525,7 +525,8 @@ class _WrappedPostToAniListSheetState
                                   _regenerateTemplate();
                                 },
                               ),
-                            if (_hasManga)
+                            if (widget.summary.mediaScope == WrappedMediaScope.both &&
+                                _hasManga)
                               _buildOptionChip(
                                 label: 'Manga',
                                 icon: Icons.menu_book_rounded,

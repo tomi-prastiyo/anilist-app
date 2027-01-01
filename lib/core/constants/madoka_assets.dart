@@ -7,7 +7,7 @@ enum MadokaParticleStyle {
   baroqueStar,
 }
 
-/// Immutable profile describing one of the 8 spoiler-free characters
+/// Immutable profile describing one of the 9 characters
 /// for the *Mahou Shoujo Madoka☆Magica: Walpurgis no Kaiten* theme.
 @immutable
 class MadokaCharacter {
@@ -70,7 +70,7 @@ class MadokaAssets {
   static const Color velvetSecondary = Color(0xFFBDB6CE);
   static const Color velvetMuted = Color(0xFF7D7690);
 
-  /// 8 spoiler-free characters (Homura Akemi default).
+  /// 9 characters (Homura Akemi default).
   /// Modular list so additional characters can be appended cleanly later.
   static const List<MadokaCharacter> characters = [
     MadokaCharacter(
@@ -193,12 +193,30 @@ class MadokaAssets {
       ambientWallpaperAsset: 'assets/images/madoka/ambient_selema.webp',
       particleStyle: MadokaParticleStyle.baroqueStar,
     ),
+    MadokaCharacter(
+      id: 'wasu',
+      characterId: 42361,
+      name: 'Wasu',
+      shortName: 'Wasu',
+      roleTitle: 'Nameless Senior • Walpurgis',
+      stageCode: 'ACT IX • WALPURGIS',
+      quote: '“Welcome back—the stage remembers every name we left behind.”',
+      soulGemNote:
+          'Soul Gem: Imperial plum prism echoing beneath the Walpurgis veil.',
+      accentColor: Color(0xFFD946EF),
+      heroBackdropAsset: 'assets/images/madoka/hero_wasu.webp',
+      avatarAsset: 'assets/images/madoka/avatar_wasu.webp',
+      ambientWallpaperAsset: 'assets/images/madoka/ambient_wasu.webp',
+      particleStyle: MadokaParticleStyle.soulGemShard,
+    ),
   ];
 
   static const Map<String, String> _aliases = {
     'kyouko': 'kyoko',
     'choka': 'chouka',
     'seluma': 'selema',
+    'wazu': 'wasu',
+    'walpurgis': 'wasu',
   };
 
   static MadokaCharacter byId(String? id) {
@@ -219,8 +237,11 @@ class MadokaAssets {
   }) {
     for (final raw in topGenres) {
       final g = raw.trim().toLowerCase();
-      if (const {'psychological', 'thriller', 'sci-fi'}.contains(g)) {
+      if (const {'psychological', 'sci-fi'}.contains(g)) {
         return byId('homura');
+      }
+      if (const {'horror', 'thriller'}.contains(g)) {
+        return byId('wasu');
       }
       if (const {'mahou shoujo', 'fantasy'}.contains(g)) {
         return byId('madoka');
