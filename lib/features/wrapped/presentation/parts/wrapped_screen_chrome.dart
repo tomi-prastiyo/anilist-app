@@ -875,7 +875,60 @@ extension _WrappedScreenChrome on _WrappedScreenState {
           ),
         ),
         const SizedBox(height: 6),
-        _buildSoundtrackBar(summary, hero),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (int i = 0; i < WrappedMediaScope.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Builder(
+                    builder: (_) {
+                      final scope = WrappedMediaScope.values[i];
+                      final active = _selectedScope == scope;
+                      return GestureDetector(
+                        key: ValueKey('wrapped_scope_${scope.name}'),
+                        onTap: () => _selectMediaScope(scope),
+                        child: Container(
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: active
+                                ? accent.withValues(alpha: 0.22)
+                                : _pCard,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: active
+                                  ? accent
+                                  : Colors.white.withValues(alpha: 0.14),
+                              width: active ? 1.4 : 1.0,
+                            ),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              scope.label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: active
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
+                                color: active ? accent : _pTextSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (!summary.mediaScope.isMangaOnly) _buildSoundtrackBar(summary, hero),
       ],
     );
   }
@@ -1315,10 +1368,18 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     final accent = profile.accent;
     final chapters = <_WrappedChapter>[];
 
+    final coverHook = switch (summary.mediaScope) {
+      WrappedMediaScope.anime =>
+        'Your ${summary.periodLabel} anime film is ready.',
+      WrappedMediaScope.manga =>
+        'Your ${summary.periodLabel} manga chronicle is ready.',
+      WrappedMediaScope.both =>
+        'Your ${summary.periodLabel} anime & manga film is ready.',
+    };
     chapters.add(
       _WrappedChapter(
         slug: 'cover',
-        hookText: 'Your ${summary.periodLabel} anime & manga film is ready.',
+        hookText: coverHook,
         artworkUrl: summary.topAnime.firstOrNull?.coverUrl ??
             summary.topManga.firstOrNull?.coverUrl ??
             summary.bannerUrl,
@@ -1326,24 +1387,43 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       ),
     );
 
-    chapters.add(
-      _WrappedChapter(
-        slug: 'totals',
-        hookText:
-            'You pressed play ${summary.episodesWatched} times across ${summary.animeCompleted} anime.',
-        artworkUrl: summary.topAnime.elementAtOrNull(1)?.coverUrl ??
-            summary.topAnime.firstOrNull?.coverUrl ??
-            summary.bannerUrl,
-        builder: (snap) => _buildAnimeTotalsChapter(summary, hero, snap),
-      ),
-    );
+    if (summary.mediaScope.includesAnime) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'totals',
+          hookText:
+              'You pressed play ${summary.episodesWatched} times across ${summary.animeCompleted} anime.',
+          artworkUrl: summary.topAnime.elementAtOrNull(1)?.coverUrl ??
+              summary.topAnime.firstOrNull?.coverUrl ??
+              summary.bannerUrl,
+          builder: (snap) => _buildAnimeTotalsChapter(summary, hero, snap),
+        ),
+      );
+    }
+
+    if (summary.mediaScope.isMangaOnly) {
+      chapters.add(
+        _WrappedChapter(
+          slug: 'manga_totals',
+          hookText:
+              'You turned ${summary.chaptersRead} chapters across ${summary.mangaCompleted} manga.',
+          artworkUrl: summary.topManga.firstOrNull?.coverUrl ?? summary.bannerUrl,
+          secondaryColor: _pGold,
+          builder: (snap) => _buildMangaTotalsChapter(summary, snap),
+        ),
+      );
+    }
 
     chapters.add(
       _WrappedChapter(
         slug: 'udon',
-        hookText: 'What does ${summary.hoursWatched.round()} hours of anime look like?',
+        hookText: summary.mediaScope.isMangaOnly
+            ? 'What does ${summary.chaptersRead} chapters (~${summary.hoursWatched.round()}h) of reading look like?'
+            : 'What does ${summary.hoursWatched.round()} hours of anime look like?',
         artworkUrl: summary.topAnime.elementAtOrNull(2)?.coverUrl ??
+            summary.topManga.elementAtOrNull(1)?.coverUrl ??
             summary.topAnime.firstOrNull?.coverUrl ??
+            summary.topManga.firstOrNull?.coverUrl ??
             summary.bannerUrl,
         builder: (snap) => _buildUdonLoreChapter(summary, hero, snap),
       ),
@@ -1458,7 +1538,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       ),
     );
 
-    if (summary.year != null && summary.topNewAnime.isNotEmpty) {
+    if (summary.mediaScope.includesAnime &&
+        summary.year != null &&
+        summary.topNewAnime.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'best_new_anime',
@@ -1477,7 +1559,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.year != null && summary.topRewatchAnime.isNotEmpty) {
+    if (summary.mediaScope.includesAnime &&
+        summary.year != null &&
+        summary.topRewatchAnime.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'rewatch_anime',
@@ -1496,7 +1580,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.topAnime.isNotEmpty) {
+    if (summary.mediaScope.includesAnime && summary.topAnime.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'top5_anime',
@@ -1515,9 +1599,10 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.chaptersRead > 0 ||
-        summary.mangaCompleted > 0 ||
-        summary.topManga.isNotEmpty) {
+    if (summary.mediaScope == WrappedMediaScope.both &&
+        (summary.chaptersRead > 0 ||
+            summary.mangaCompleted > 0 ||
+            summary.topManga.isNotEmpty)) {
       chapters.add(
         _WrappedChapter(
           slug: 'manga_totals',
@@ -1529,7 +1614,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.year != null && summary.topNewManga.isNotEmpty) {
+    if (summary.mediaScope.includesManga &&
+        summary.year != null &&
+        summary.topNewManga.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'new_manga',
@@ -1548,7 +1635,9 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.year != null && summary.topRereadManga.isNotEmpty) {
+    if (summary.mediaScope.includesManga &&
+        summary.year != null &&
+        summary.topRereadManga.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'reread_manga',
@@ -1567,7 +1656,7 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    if (summary.topManga.isNotEmpty) {
+    if (summary.mediaScope.includesManga && summary.topManga.isNotEmpty) {
       chapters.add(
         _WrappedChapter(
           slug: 'top5_manga',
@@ -1778,10 +1867,12 @@ extension _WrappedScreenChrome on _WrappedScreenState {
               ),
               _storyExportIconButton(
                 icon: Icons.download_rounded,
-                tooltip: 'Save Slide PNG',
+                tooltip: 'Save / Batch Download',
                 fillColor: _pGold,
                 iconColor: profile.onSecondary,
-                onTap: _isExporting ? null : () => _handleExport(share: false),
+                onTap: _isExporting
+                    ? null
+                    : () => _showExportOptionsSheet(summary, hero, titleLanguage),
               ),
               const SizedBox(width: 5),
               _storyExportIconButton(
@@ -1859,6 +1950,91 @@ extension _WrappedScreenChrome on _WrappedScreenState {
     );
   }
 
+  Widget _buildStoryStageCard({
+    required _WrappedChapter chapter,
+    required YuYuYuHeroine hero,
+    required WrappedSummary summary,
+    required bool snap,
+  }) {
+    final profile = _resolveProfile(summary);
+    final accent = profile.accent;
+    final body = chapter.builder(snap);
+    final stagedBody = chapter.slug == 'cover'
+        ? body
+        : YtmTwoPhaseReveal(
+            animation: _slideAnimController,
+            hookText: chapter.hookText,
+            snap: snap,
+            climaxChild: body,
+          );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        width: 400,
+        constraints: const BoxConstraints(minHeight: 540),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: accent.withValues(alpha: 0.42),
+            width: 1.25,
+          ),
+        ),
+        child: YtmGlassFilmStage(
+          ambient: _ambientController,
+          artworkUrl: chapter.artworkUrl,
+          fallbackAsset: profile.usesCircularAvatar
+              ? profile.backdropAsset
+              : hero.chibiAsset,
+          accentColor: accent,
+          secondaryColor: chapter.secondaryColor,
+          bgColor: profile.bg,
+          isPriPri: profile.isPriPri,
+          themeStyle: profile.style,
+          snap: snap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                stagedBody,
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: YtmGlassSurface(
+                        borderColor: accent,
+                        borderRadius: 999,
+                        fillAlpha: 0.08,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          '${profile.shareEmoji} ${profile.titlePrefix} ${summary.periodWithScopeLabel} • ${summary.userName} • ${profile.shortName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: profile.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _wrapChapter({
     required _WrappedChapter chapter,
     required YuYuYuHeroine hero,
@@ -1872,18 +2048,6 @@ extension _WrappedScreenChrome on _WrappedScreenState {
       );
     }
 
-    final profile = _resolveProfile(summary);
-    final accent = profile.accent;
-    final body = chapter.builder(snap);
-    final stagedBody = chapter.slug == 'cover'
-        ? body
-        : YtmTwoPhaseReveal(
-            animation: _slideAnimController,
-            hookText: chapter.hookText,
-            snap: snap,
-            climaxChild: body,
-          );
-
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: MediaQuery(
@@ -1895,70 +2059,311 @@ extension _WrappedScreenChrome on _WrappedScreenState {
             alignment: Alignment.topCenter,
             child: RepaintBoundary(
               key: _boundaryKeyForSlug(chapter.slug),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  width: 400,
-                  constraints: const BoxConstraints(minHeight: 540),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.42),
-                      width: 1.25,
+              child: _buildStoryStageCard(
+                chapter: chapter,
+                hero: hero,
+                summary: summary,
+                snap: snap,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showExportOptionsSheet(
+    WrappedSummary summary,
+    YuYuYuHeroine hero,
+    String titleLanguage,
+  ) {
+    final profile = _resolveProfile(summary);
+    final storyCount = _buildChapters(summary, hero, titleLanguage)
+        .where((c) => c.slug != 'finale')
+        .length;
+    var includeWide = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: profile.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final batchCount = storyCount + 1 + (includeWide ? 1 : 0);
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: YtmGlassFilmStage(
-                    ambient: _ambientController,
-                    artworkUrl: chapter.artworkUrl,
-                    fallbackAsset: profile.usesCircularAvatar
-                        ? profile.backdropAsset
-                        : hero.chibiAsset,
-                    accentColor: accent,
-                    secondaryColor: chapter.secondaryColor,
-                    bgColor: profile.bg,
-                    isPriPri: profile.isPriPri,
-                    themeStyle: profile.style,
-                    snap: snap,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Export ${profile.titlePrefix}',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: profile.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${summary.periodWithScopeLabel} • Saved to Pictures/Mankai',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: profile.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ListTile(
+                      key: const ValueKey('wrapped_export_single'),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      tileColor: profile.card,
+                      leading: Icon(
+                        Icons.image_outlined,
+                        color: profile.secondaryAccent,
+                      ),
+                      title: Text(
+                        _showBentoView ? 'Save Current Poster' : 'Save This Slide',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: profile.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Exports only the currently visible PNG',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: profile.textSecondary,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _handleExport(share: false);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: profile.card,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: profile.accent.withValues(alpha: 0.55),
+                        ),
+                      ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          stagedBody,
-                          const SizedBox(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: YtmGlassSurface(
-                                  borderColor: accent,
-                                  borderRadius: 999,
-                                  fillAlpha: 0.08,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 5,
-                                  ),
+                          ListTile(
+                            key: const ValueKey('wrapped_export_batch_all'),
+                            leading: Icon(
+                              Icons.download_for_offline_rounded,
+                              color: profile.accent,
+                            ),
+                            title: Text(
+                              'Download All Slides (Batch)',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: profile.textPrimary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Saves $batchCount ordered PNGs ($storyCount slides + Portrait Bento${includeWide ? ' + Wide' : ''})',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: profile.textSecondary,
+                              ),
+                            ),
+                            onTap: () {
+                              Navigator.pop(sheetCtx);
+                              _handleBatchExport(
+                                includeStorySlides: true,
+                                includePortraitBento: true,
+                                includeWidescreenBento: includeWide,
+                              );
+                            },
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+                            child: Row(
+                              children: [
+                                Expanded(
                                   child: Text(
-                                    '${_resolveProfile(summary).shareEmoji} ${_resolveProfile(summary).titlePrefix} ${summary.periodLabel} • ${summary.userName} • ${_resolveProfile(summary).shortName}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    'Include Widescreen Bento',
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      color: _resolveProfile(summary).textPrimary,
+                                      color: profile.textSecondary,
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                Switch.adaptive(
+                                  value: includeWide,
+                                  activeTrackColor: profile.accent,
+                                  onChanged: (v) =>
+                                      setSheetState(() => includeWide = v),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    ListTile(
+                      key: const ValueKey('wrapped_export_bento_pair'),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      tileColor: profile.card,
+                      leading: Icon(
+                        Icons.view_quilt_rounded,
+                        color: profile.secondaryAccentSoft,
+                      ),
+                      title: Text(
+                        'Save Bento Posters Only',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: profile.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Saves Portrait + Widescreen Bento (2 PNGs)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: profile.textSecondary,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        _handleBatchExport(
+                          includeStorySlides: false,
+                          includePortraitBento: true,
+                          includeWidescreenBento: true,
+                        );
+                      },
+                    ),
+                  ],
                 ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildBatchProgressOverlay(WrappedThemeProfile profile) {
+    final pct = _batchTotal > 0 ? (_batchCompleted / _batchTotal).clamp(0.0, 1.0) : 0.0;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.72),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 310),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+              decoration: BoxDecoration(
+                color: profile.card,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: profile.accent.withValues(alpha: 0.6),
+                  width: 1.4,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (profile.usesCircularAvatar)
+                    ClipOval(
+                      child: Image.asset(
+                        profile.primaryAsset,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  else
+                    Image.asset(
+                      profile.primaryAsset,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.contain,
+                    ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _batchTotal > 0
+                        ? 'Saving $_batchCompleted / $_batchTotal'
+                        : 'Preparing Batch...',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: profile.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _batchStatusLabel,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: profile.accent,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: _batchCompleted > 0 ? pct : null,
+                      minHeight: 6,
+                      backgroundColor: Colors.white.withValues(alpha: 0.14),
+                      valueColor: AlwaysStoppedAnimation<Color>(profile.accent),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: _cancelBatchExport
+                        ? null
+                        : () => _updateState(() => _cancelBatchExport = true),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    label: Text(_cancelBatchExport ? 'Cancelling...' : 'Cancel'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: profile.textPrimary,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.25),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -2026,12 +2431,18 @@ extension _WrappedScreenChrome on _WrappedScreenState {
               ),
               const SizedBox(width: 6),
               Tooltip(
-                message: 'Save PNG',
+                message: 'Save / Batch Download',
                 child: SizedBox(
                   width: 34,
                   height: 34,
                   child: ElevatedButton(
-                    onPressed: _isExporting ? null : () => _handleExport(share: false),
+                    onPressed: _isExporting
+                        ? null
+                        : () => _showExportOptionsSheet(
+                              summary,
+                              hero,
+                              titleLanguage,
+                            ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _pGold,
                       foregroundColor: profile.onSecondary,

@@ -40,7 +40,7 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  '${profile.titlePrefix} ${summary.periodLabel}',
+                  '${profile.titlePrefix} ${summary.periodWithScopeLabel}',
                   maxLines: 1,
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -391,9 +391,11 @@ extension _WrappedScreenChaptersPart1 on _WrappedScreenState {
             const SizedBox(width: 10),
             Expanded(
               child: _glassMetricTile(
-                'Rewatch Lore',
+                summary.mediaScope.isMangaOnly ? 'Reread Lore' : 'Rewatch Lore',
                 '$totalRewatches×',
-                'Completed Loops 🔁',
+                summary.mediaScope.isMangaOnly
+                    ? 'Reread Loops 🔁'
+                    : 'Completed Loops 🔁',
                 accent,
               ),
             ),

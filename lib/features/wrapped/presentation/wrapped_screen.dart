@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,6 +66,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final PageController _pageController = PageController(initialPage: 0, keepPage: false);
   final GlobalKey _posterBoundaryKey = GlobalKey();
+  final GlobalKey _batchBoundaryKey = GlobalKey();
   final Map<String, GlobalKey> _slideBoundaryKeys = {};
 
   late final AnimationController _slideAnimController;
@@ -80,6 +82,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   WrappedRawData? _rawData;
   WrappedSummary? _summary;
   int? _selectedYear; // null => All-Time once initialized
+  WrappedMediaScope _selectedScope = WrappedMediaScope.both;
   bool _yearInitialized = false;
   bool _showBentoView = false;
   bool _bentoWidescreen = false;
@@ -88,6 +91,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   String? _agentOverrideId; // null => Auto sync PriPri matched agent
   String? _madokaOverrideId; // null => Auto sync Madoka matched character
   bool _isExporting = false;
+  bool _isBatchExporting = false;
+  bool _cancelBatchExport = false;
+  int _batchCompleted = 0;
+  int _batchTotal = 0;
+  String _batchStatusLabel = '';
+  Widget? _batchStageWidget;
   bool _isLoadingYearActivity = false;
   String? _activityLoadStatus;
   int _yearLoadRequestId = 0;
@@ -137,20 +146,27 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   }
 
   int _chapterCountFor(WrappedSummary summary) {
-    var count = 12;
+    var count = 11; // cover, udon, calendar, social, monthly, pace, radar, formats, scores, persona, finale
+    if (summary.mediaScope.includesAnime) count++; // totals
+    if (summary.mediaScope.isMangaOnly) count++; // manga_totals promoted to slide 2
     if (summary.firstCompleted != null || summary.lastCompleted != null) count++;
     if (summary.hottestTake != null || summary.guiltyPleasure != null) count++;
-    if (summary.year != null && summary.topNewAnime.isNotEmpty) count++;
-    if (summary.year != null && summary.topRewatchAnime.isNotEmpty) count++;
-    if (summary.topAnime.isNotEmpty) count++;
-    if (summary.chaptersRead > 0 ||
-        summary.mangaCompleted > 0 ||
-        summary.topManga.isNotEmpty) {
+    if (summary.mediaScope.includesAnime) {
+      if (summary.year != null && summary.topNewAnime.isNotEmpty) count++;
+      if (summary.year != null && summary.topRewatchAnime.isNotEmpty) count++;
+      if (summary.topAnime.isNotEmpty) count++;
+    }
+    if (summary.mediaScope == WrappedMediaScope.both &&
+        (summary.chaptersRead > 0 ||
+            summary.mangaCompleted > 0 ||
+            summary.topManga.isNotEmpty)) {
       count++;
     }
-    if (summary.year != null && summary.topNewManga.isNotEmpty) count++;
-    if (summary.year != null && summary.topRereadManga.isNotEmpty) count++;
-    if (summary.topManga.isNotEmpty) count++;
+    if (summary.mediaScope.includesManga) {
+      if (summary.year != null && summary.topNewManga.isNotEmpty) count++;
+      if (summary.year != null && summary.topRereadManga.isNotEmpty) count++;
+      if (summary.topManga.isNotEmpty) count++;
+    }
     return count;
   }
 
@@ -252,7 +268,11 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
       final defaultYear = _yearInitialized
           ? _selectedYear
           : WrappedCalculator.pickDefaultYear(raw);
-      final summary = WrappedCalculator.compute(raw, year: defaultYear);
+      final summary = WrappedCalculator.compute(
+        raw,
+        year: defaultYear,
+        scope: _selectedScope,
+      );
 
       if (!mounted) return;
       setState(() {
@@ -299,8 +319,34 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     });
   }
 
+  void _selectMediaScope(WrappedMediaScope scope) {
+    if (_selectedScope == scope || _isBatchExporting || _isExporting) return;
+    final raw = _rawData;
+    if (raw == null) return;
+    HapticFeedback.selectionClick();
+    final nextSummary = WrappedCalculator.compute(
+      raw,
+      year: _selectedYear,
+      scope: scope,
+    );
+    setState(() {
+      _selectedScope = scope;
+      _summary = nextSummary;
+      _lastChapterCount = _chapterCountFor(nextSummary);
+      _currentSlide = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isLoadingYearActivity) return;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _triggerSlideAnimations();
+    });
+    unawaited(_loadSoundtrackForSummary(nextSummary));
+  }
+
   Future<void> _selectYear(int? year) async {
-    if (_selectedYear == year) return;
+    if (_selectedYear == year || _isBatchExporting) return;
     final raw = _rawData;
     if (raw == null) return;
     HapticFeedback.selectionClick();
@@ -313,7 +359,11 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
 
     if (!needsFetch) {
       _yearLoadRequestId++;
-      final nextSummary = WrappedCalculator.compute(raw, year: year);
+      final nextSummary = WrappedCalculator.compute(
+        raw,
+        year: year,
+        scope: _selectedScope,
+      );
       setState(() {
         _selectedYear = year;
         _summary = nextSummary;
@@ -374,7 +424,11 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
               },
             );
       if (!mounted || reqId != _yearLoadRequestId) return;
-      final updatedSummary = WrappedCalculator.compute(updated, year: year);
+      final updatedSummary = WrappedCalculator.compute(
+        updated,
+        year: year,
+        scope: _selectedScope,
+      );
       setState(() {
         _rawData = updated;
         _summary = updatedSummary;
@@ -408,7 +462,7 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   String _buildSoundtrackKey(WrappedSummary summary) {
     final newIds = summary.topNewAnime.take(5).map((e) => e.mediaId).join(',');
     final topIds = summary.topAnime.take(5).map((e) => e.mediaId).join(',');
-    return '${summary.year ?? 'all'}|$newIds|$topIds';
+    return '${summary.year ?? 'all'}|${summary.mediaScope.name}|$newIds|$topIds';
   }
 
   Future<void> _loadSoundtrackForSummary(WrappedSummary summary) async {
@@ -432,6 +486,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         _currentTrackIndex = 0;
       });
     }
+
+    if (summary.mediaScope.isMangaOnly) return;
 
     final tracks = await ref.read(wrappedSoundtrackServiceProvider).fetchPlaylist(
           summary,
@@ -650,11 +706,15 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
         return;
       }
 
-      final partnerId = profile.id;
-      final prefix = profile.filePrefix;
-      final fileName = isPosterTarget
-          ? '${prefix}_${summary.periodLabel}_Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}_$partnerId.png'
-          : '${prefix}_${summary.periodLabel}_S${safeIdx + 1}_${activeChapter.slug}_$partnerId.png';
+      final fileName = WrappedExportService.buildExportFileName(
+        prefix: profile.filePrefix,
+        periodLabel: summary.periodLabel,
+        scopeSlug: summary.mediaScope.fileSlug,
+        partnerId: profile.id,
+        itemSlug: isPosterTarget
+            ? 'Bento_${_bentoWidescreen ? 'Wide' : 'Portrait'}'
+            : 'S${safeIdx + 1}_${activeChapter.slug}',
+      );
 
       if (share) {
         await WrappedExportService.sharePng(
@@ -686,6 +746,198 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
   }
 
 
+  Future<void> _precacheWrappedImages(WrappedSummary summary) async {
+    final urls = <String>{
+      if (summary.bannerUrl != null && summary.bannerUrl!.trim().isNotEmpty)
+        summary.bannerUrl!.trim(),
+      if (summary.avatarUrl != null && summary.avatarUrl!.trim().isNotEmpty)
+        summary.avatarUrl!.trim(),
+      for (final e in [
+        ...summary.topAnime,
+        ...summary.topNewAnime,
+        ...summary.topRewatchAnime,
+        ...summary.topManga,
+        ...summary.topNewManga,
+        ...summary.topRereadManga,
+        if (summary.firstCompleted != null) summary.firstCompleted!,
+        if (summary.lastCompleted != null) summary.lastCompleted!,
+        if (summary.hottestTake != null) summary.hottestTake!.entry,
+        if (summary.guiltyPleasure != null) summary.guiltyPleasure!,
+      ])
+        if (e.coverUrl != null && e.coverUrl!.trim().isNotEmpty)
+          e.coverUrl!.trim(),
+    };
+    if (urls.isEmpty || !mounted) return;
+    await Future.wait(
+      urls.map((url) {
+        return precacheImage(CachedNetworkImageProvider(url), context)
+            .timeout(const Duration(seconds: 4))
+            .catchError((_) {});
+      }),
+    );
+  }
+
+  Future<void> _handleBatchExport({
+    required bool includeStorySlides,
+    required bool includePortraitBento,
+    required bool includeWidescreenBento,
+  }) async {
+    final summary = _summary;
+    if (summary == null || _isExporting || _isBatchExporting) return;
+
+    final hero = _resolveHero(summary);
+    final profile = _resolveProfile(summary);
+    final titleLanguage = ref.read(titleLanguageProvider);
+    final chapters = _buildChapters(summary, hero, titleLanguage);
+
+    final items = <({String label, String fileName, Widget widget})>[];
+    var batchIdx = 1;
+
+    if (includeStorySlides) {
+      for (final ch in chapters) {
+        if (ch.slug == 'finale') continue;
+        final label = ch.slug.replaceAll('_', ' ');
+        final fileName = WrappedExportService.buildExportFileName(
+          prefix: profile.filePrefix,
+          periodLabel: summary.periodLabel,
+          scopeSlug: summary.mediaScope.fileSlug,
+          partnerId: profile.id,
+          itemSlug: ch.slug,
+          batchIndex: batchIdx++,
+        );
+        items.add((
+          label: label,
+          fileName: fileName,
+          widget: _buildStoryStageCard(
+            chapter: ch,
+            hero: hero,
+            summary: summary,
+            snap: true,
+          ),
+        ));
+      }
+    }
+
+    if (includePortraitBento) {
+      final fileName = WrappedExportService.buildExportFileName(
+        prefix: profile.filePrefix,
+        periodLabel: summary.periodLabel,
+        scopeSlug: summary.mediaScope.fileSlug,
+        partnerId: profile.id,
+        itemSlug: 'bento_portrait',
+        batchIndex: includeStorySlides ? batchIdx++ : null,
+      );
+      items.add((
+        label: 'Portrait Bento',
+        fileName: fileName,
+        widget: WrappedBentoPoster(
+          summary: summary,
+          hero: hero,
+          themeProfile: profile,
+          isWidescreen: false,
+          titleLanguage: titleLanguage,
+        ),
+      ));
+    }
+
+    if (includeWidescreenBento) {
+      final fileName = WrappedExportService.buildExportFileName(
+        prefix: profile.filePrefix,
+        periodLabel: summary.periodLabel,
+        scopeSlug: summary.mediaScope.fileSlug,
+        partnerId: profile.id,
+        itemSlug: 'bento_wide',
+        batchIndex: includeStorySlides ? batchIdx++ : null,
+      );
+      items.add((
+        label: 'Widescreen Bento',
+        fileName: fileName,
+        widget: WrappedBentoPoster(
+          summary: summary,
+          hero: hero,
+          themeProfile: profile,
+          isWidescreen: true,
+          titleLanguage: titleLanguage,
+        ),
+      ));
+    }
+
+    if (items.isEmpty) return;
+
+    _storyTimerController.stop();
+    setState(() {
+      _isExporting = true;
+      _isBatchExporting = true;
+      _cancelBatchExport = false;
+      _batchCompleted = 0;
+      _batchTotal = items.length;
+      _batchStatusLabel = 'Preparing cover art...';
+      _batchStageWidget = null;
+    });
+
+    var savedCount = 0;
+    var wasCancelled = false;
+    try {
+      await _precacheWrappedImages(summary);
+      for (int i = 0; i < items.length; i++) {
+        if (!mounted || _cancelBatchExport) {
+          wasCancelled = true;
+          break;
+        }
+        final item = items[i];
+        setState(() {
+          _batchStatusLabel = 'Saving ${i + 1}/${items.length} • ${item.label}';
+          _batchStageWidget = item.widget;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || _cancelBatchExport) {
+          wasCancelled = true;
+          break;
+        }
+        final bytes = await WrappedExportService.captureBoundaryPng(
+          _batchBoundaryKey,
+          pixelRatio: 2.0,
+        );
+        if (bytes != null) {
+          await WrappedExportService.savePngToGallery(
+            bytes: bytes,
+            fileName: item.fileName,
+          );
+          savedCount++;
+        }
+        if (mounted) {
+          setState(() => _batchCompleted = i + 1);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Batch save interrupted: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _batchStageWidget = null;
+          _isBatchExporting = false;
+          _isExporting = false;
+          _cancelBatchExport = false;
+        });
+        final msg = wasCancelled
+            ? 'Cancelled — saved $savedCount/${items.length} images to Pictures/Mankai'
+            : 'Saved $savedCount/${items.length} images to Pictures/Mankai';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+        if (!_showBentoView && !_isLoadingYearActivity) {
+          _triggerSlideAnimations();
+        }
+      }
+    }
+  }
+
   void _updateState(VoidCallback fn) {
     if (mounted) setState(fn);
   }
@@ -702,57 +954,95 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen>
     final profile = _resolveProfile(summary);
     final accent = profile.accent;
 
-    return Scaffold(
-      backgroundColor: profile.bg,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0.75, -0.75),
-            radius: 1.35,
-            colors: [
-              accent.withValues(alpha: 0.22),
-              profile.surface,
-              profile.bg,
-            ],
-            stops: const [0.0, 0.45, 1.0],
-          ),
-        ),
-        child: SafeArea(
-          child: _isLoading
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(color: accent),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Crafting your ${profile.titlePrefix}...',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: profile.textPrimary,
+    return PopScope(
+      canPop: !_isBatchExporting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isBatchExporting) {
+          setState(() => _cancelBatchExport = true);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: profile.bg,
+        body: Stack(
+          children: [
+            // Hidden active staging tree (painted behind opaque background, never Offstage)
+            if (_batchStageWidget != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(textScaler: TextScaler.noScaling),
+                        child: RepaintBoundary(
+                          key: _batchBoundaryKey,
+                          child: _batchStageWidget!,
                         ),
                       ),
-                    ],
-                  ),
-                )
-              : _error != null || summary == null
-                  ? ErrorView(
-                      message: _error ?? 'Failed to load Wrapped data.',
-                      onRetry: () => _loadData(forceRefresh: true),
-                    )
-                  : Column(
-                      children: [
-                        _buildTopBar(summary, hero),
-                        Expanded(
-                          child: _isLoadingYearActivity
-                              ? _buildYearLoadingCanvas(hero)
-                              : (_showBentoView
-                                  ? _buildBentoWorkspace(summary, hero, titleLanguage)
-                                  : _buildStoryMode(summary, hero, titleLanguage)),
-                        ),
-                      ],
                     ),
+                  ),
+                ),
+              ),
+            Positioned.fill(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0.75, -0.75),
+                    radius: 1.35,
+                    colors: [
+                      accent.withValues(alpha: 0.22),
+                      profile.surface,
+                      profile.bg,
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+                child: SafeArea(
+                  child: _isLoading
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(color: accent),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Crafting your ${profile.titlePrefix}...',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: profile.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : _error != null || summary == null
+                          ? ErrorView(
+                              message: _error ?? 'Failed to load Wrapped data.',
+                              onRetry: () => _loadData(forceRefresh: true),
+                            )
+                          : Column(
+                              children: [
+                                _buildTopBar(summary, hero),
+                                Expanded(
+                                  child: _isLoadingYearActivity
+                                      ? _buildYearLoadingCanvas(hero)
+                                      : (_showBentoView
+                                          ? _buildBentoWorkspace(
+                                              summary, hero, titleLanguage)
+                                          : _buildStoryMode(
+                                              summary, hero, titleLanguage)),
+                                ),
+                              ],
+                            ),
+                ),
+              ),
+            ),
+            if (_isBatchExporting) _buildBatchProgressOverlay(profile),
+          ],
         ),
       ),
     );
