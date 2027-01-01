@@ -1088,40 +1088,59 @@ void main() {
           activities: const [],
         );
 
-        for (final scope in [WrappedMediaScope.anime, WrappedMediaScope.manga]) {
-          final summary = WrappedCalculator.compute(
-            raw,
-            year: 2026,
-            referenceYear: 2026,
-            scope: scope,
-          );
-          for (final wide in [false, true]) {
-            await tester.pumpWidget(
-              MaterialApp(
-                theme: AppTheme.madokaTheme(MadokaAssets.byId('wasu')),
-                home: Scaffold(
-                  body: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SingleChildScrollView(
-                      child: WrappedBentoPoster(
-                        summary: summary,
-                        hero: YuYuYuAssets.heroines.first,
-                        isWidescreen: wide,
+        for (final scope in WrappedMediaScope.values) {
+          for (final yr in <int?>[2026, null]) {
+            final summary = WrappedCalculator.compute(
+              raw,
+              year: yr,
+              referenceYear: 2026,
+              scope: scope,
+            );
+            for (final wide in [false, true]) {
+              final posterKey = ValueKey('poster_${scope.name}_${yr ?? 'all'}_$wide');
+              await tester.pumpWidget(
+                MaterialApp(
+                  theme: AppTheme.madokaTheme(MadokaAssets.byId('wasu')),
+                  home: Scaffold(
+                    body: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SingleChildScrollView(
+                        child: WrappedBentoPoster(
+                          key: posterKey,
+                          summary: summary,
+                          hero: YuYuYuAssets.heroines.first,
+                          isWidescreen: wide,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: '$scope wide=$wide');
-            expect(find.textContaining('2026 • ${scope.label}'), findsWidgets);
-            if (scope.isAnimeOnly) {
-              expect(find.text('Top Anime'), findsOneWidget);
-              expect(find.text('Top Manga'), findsNothing);
-            } else {
-              expect(find.text('Top Manga'), findsOneWidget);
-              expect(find.text('Top Anime'), findsNothing);
+              );
+              await tester.pumpAndSettle();
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '$scope yr=$yr wide=$wide',
+              );
+              if (wide) {
+                final box = tester.renderObject<RenderBox>(find.byKey(posterKey));
+                expect(box.size.width, 1280.0);
+                expect(
+                  box.size.width,
+                  greaterThan(box.size.height),
+                  reason: 'Widescreen must be landscape for $scope yr=$yr (got ${box.size})',
+                );
+              }
+              if (scope == WrappedMediaScope.anime) {
+                expect(find.text('Top Anime'), findsOneWidget);
+                expect(find.text('Top Manga'), findsNothing);
+              } else if (scope == WrappedMediaScope.manga) {
+                expect(find.text('Top Manga'), findsOneWidget);
+                expect(find.text('Top Anime'), findsNothing);
+              } else {
+                expect(find.text('Top Anime'), findsOneWidget);
+                expect(find.text('Top Manga'), findsOneWidget);
+              }
             }
           }
         }

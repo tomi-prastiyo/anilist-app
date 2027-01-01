@@ -583,12 +583,14 @@ class WrappedScoreHistogram extends StatelessWidget {
 class WrappedFormatDonutChart extends StatelessWidget {
   final List<WrappedFormatSlice> slices;
   final Color accentColor;
+  final double diameter;
   final double animationProgress;
 
   const WrappedFormatDonutChart({
     super.key,
     required this.slices,
     required this.accentColor,
+    this.diameter = 78,
     this.animationProgress = 1.0,
   });
 
@@ -605,8 +607,8 @@ class WrappedFormatDonutChart extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: 78,
-          height: 78,
+          width: diameter,
+          height: diameter,
           child: CustomPaint(
             painter: _DonutPainter(
               slices: slices,
